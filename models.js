@@ -1,4 +1,4 @@
-import { finish } from './finish.js'
+import { finish, lightProbe, eyeSpace, noiseTexture } from './finish.js'
 import * as T from 'three'
 import { vec, mesh, group, box, rod, bake } from './world.js'
 const black = 0x161c21,
@@ -7,6 +7,44 @@ const black = 0x161c21,
   trim = 0x59636a,
   cloth = 0x49544e,
   orange = 0xf08031
+// Neutral centre, anti-reflective coating near the rim. The arena cubemap
+// is sampled in world space as the player turns or lowers their hands.
+function windowGlass(g) {
+  const glass = new T.ShaderMaterial({
+    uniforms: { environment: lightProbe, basis: eyeSpace, grainTex: { value: noiseTexture() } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 st;
+      varying vec3 reflectDir;
+      uniform mat3 basis;
+      void main(){
+        st=uv*2.-1.;
+        vec4 v=modelViewMatrix*vec4(position,1.);
+        vec3 N=normalize(normalMatrix*vec3(st*.19,1.));
+        reflectDir=basis*reflect(normalize(v.xyz),N);
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader: `
+      varying vec2 st;
+      varying vec3 reflectDir;
+      uniform samplerCube environment;
+      uniform sampler2D grainTex;
+      void main(){
+        vec3 R=normalize(reflectDir);
+        vec3 env=textureLod(environment,R,1.5).rgb;
+        float rim=smoothstep(.32,1.,max(abs(st.x),abs(st.y)));
+        float band=smoothstep(.76,1.,sin(st.y*4.2-st.x*2.4+R.y*3.));
+        vec4 dust=texture2D(grainTex,st*.21);
+        float glint=pow(max(0.,dot(R,normalize(vec3(-.68,.61,.42)))),52.);
+        vec3 coat=mix(vec3(.013,.08,.116),vec3(.29,.069,.046),smoothstep(.1,.81,st.y));
+        vec3 tint=env*vec3(.62,.89,1.)+coat+vec3(.072,.1,.18)*band+glint*vec3(.94,.72,.37);
+        gl_FragColor=vec4(tint,.046+.22*rim+.033*band+.072*glint+.16*smoothstep(.62,.92,dust.g*dust.r));
+        #include <colorspace_fragment>
+      }`,
+  })
+  mesh(new T.PlaneGeometry(0.141, 0.119), glass, g, 0, 0.177, -0.084)
+}
 export function gun(k) {
   const g = group(),
     b = (x, y, z, w, h, d, c = black) => box(g, x, y, z, w, h, d, c, true)
@@ -107,10 +145,13 @@ export function gun(k) {
     limb(g, m, e, 0.079, 0.06, rubber)
     oval(g, ...e, 0.061, 0.062, 0.073, rubber)
   }
+  g.userData.rigged = true
+  const right = g.children.length
   arm([0.295, -0.4, 0.39], [0.046, -0.21, 0.07], [0.007, -0.146, -0.011])
+  const left = g.children.length
   if (k > 1 && !side) {
     arm([-0.455, -0.34, 0.28], [-0.15, -0.144, -0.235], [-0.068, -0.063, -0.345])
-    for (let i = 0; i < 4; i++) b(-0.054, -0.047, -0.29 - i * 0.033, 0.084, 0.09, 0.03, steel)
+    for (let i = 0; i < 4; i++) b(-0.054, -0.047, -0.29 - i * 0.033, 0.084, 0.09, 0.03, rubber)
     b(-0.068, -0.006, -0.35, 0.052, 0.06, 0.136, rubber)
     // The seam curves around the tapered wrist, with a distinct padded thumb.
     const cuff = vec(-0.15, -0.144, -0.235),
@@ -140,8 +181,10 @@ export function gun(k) {
       rod(g, a, end, 0.0037, i === 1 ? 0x978765 : 0x363731)
     }
   }
+  for (let i = right; i < g.children.length; i++) g.children[i].userData.arm = i < left ? 1 : 2
   bake(g, false)
   finish(g.children[0].material, 'hand')
+  if (k > 1 && !side) windowGlass(g)
   return g
 }
 // Each section is an elliptical profile with its own centre and radius.

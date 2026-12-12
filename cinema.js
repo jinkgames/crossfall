@@ -139,6 +139,33 @@ export function cinema(renderer, world, camera, hands, closeup) {
         for (const m of hidden) m.visible = true
       }
     },
+    model(group) {
+      if (!engine) return group
+      const { geometry: g, material: m } = group.children[0]
+      const src = g.attributes.position.array,
+        indices = g.index.array
+      const scratch = new Float32Array(engine.memory.buffer, engine.model_begin(), 8192 * 9)
+      let offset = 0
+      for (let base = 0; base < indices.length; base += 8192 * 3) {
+        const n = Math.min(8192 * 3, indices.length - base)
+        for (let i = 0; i < n; i++) {
+          const a = indices[base + i] * 3
+          scratch[i * 3] = src[a]
+          scratch[i * 3 + 1] = src[a + 1]
+          scratch[i * 3 + 2] = src[a + 2]
+        }
+        offset = engine.model_add(n / 3)
+      }
+      const data = new Uint8Array(engine.memory.buffer, offset, 96 * 96 * 192).slice()
+      const micro = new T.Data3DTexture(data, 96, 96, 192)
+      micro.format = T.RedFormat
+      micro.minFilter = T.LinearMipmapLinearFilter
+      micro.magFilter = T.LinearFilter
+      micro.generateMipmaps = true
+      micro.needsUpdate = true
+      m.userData.micro = micro
+      return group
+    },
     bake(blocks) {
       if (!engine) return
       engine.clear()

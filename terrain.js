@@ -59,46 +59,83 @@ export function landscape(root, density = 108) {
   function lookup(x, y) {
     return noise[4 * ((Math.floor(x) & 511) + 512 * (Math.floor(y) & 511))] / 255
   }
-  let strips = 360,
-    layers = 43,
-    points = [],
-    colors = [],
-    uvs = [],
+  // Angular rings keep relief where it reads on the skyline. Broad ridges
+  // continue downhill, branching into smaller gullies as elevation drops.
+  const strips = density < 50 ? 600 : 520,
+    layers = 49
+  const points = new Float32Array((layers + 1) * (strips + 1) * 3),
     idx = []
-  for (let j = 0; j <= layers; j++)
+  const ridge = (x, z) => 1 - Math.abs(lookup(x, z) - 0.49) * 1.95
+  for (let j = 0; j <= layers; j++) {
     for (let i = 0; i <= strips; i++) {
-      let u = (i / strips) * Math.PI * 2,
+      const u = ((i % strips) / strips) * 2 * Math.PI,
         t = j / layers,
-        r = 40 + 65 * t,
+        r = 37 + 68 * t,
         x = r * Math.cos(u),
         z = r * Math.sin(u)
-      let ridge = 1 - Math.abs(lookup(x * 3, z * 3) - 0.49) * 1.6
-      let h =
-        -7 +
-        Math.min(1, t * 1.55) * (10 + ridge * 26 + lookup(x * 1.7, z * 1.7) * 21) +
-        lookup(x * 8, z * 8) * 5
-      points.push(x, h, z)
-      uvs.push(i / strips, t)
-      let k = i + j * (strips + 1)
+      const spine = ridge(x * 1.36, z * 1.36),
+        fold = ridge(x * 3.72, z * 3.72)
+      const summit =
+        12 + 19 * spine + 10 * fold + 5.8 * ridge(x * 7, z * 7) + 2.6 * ridge(14 * x, 14 * z)
+      const shelf = 6 * Math.sin(u * 7 + 0.4) + 4.3 * Math.cos(u * 5 + 0.6)
+      const h = -5 + Math.min(1, 1.48 * t) * (summit + shelf) + 1.32 * ridge(x * 21, z * 21)
+      const k = i + j * (strips + 1)
+      points[k * 3] = x
+      points[k * 3 + 1] = h
+      points[k * 3 + 2] = z
       if (j && i) idx.push(k - strips - 2, k - strips - 1, k, k - strips - 2, k, k - 1)
-      let tint = new T.Color(
-        h > 31 + lookup(x * 9, z * 9) * 13 ? 0xd5dce0 : h > 16 ? 0x788894 : 0x485954,
-      )
-      tint.multiplyScalar(0.65 + ridge * 0.5)
-      colors.push(tint.r, tint.g, tint.b)
     }
-  let geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(points, 3))
   geo.setIndex(idx)
   geo.computeVertexNormals()
-  let mt = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  const mt = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: {
+      strata: { value: noiseTexture() },
+      sunward: { value: new T.Vector3(...(density < 50 ? [-36, 26, 21] : [-28, 37, -17])).normalize() },
+    },
+    vertexShader: `
+      varying vec3 p,n;
+      void main(){
+        p=position;n=normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D strata;
+      uniform vec3 sunward;
+      varying vec3 p,n;
+      void main(){
+        vec3 face=normalize(n);
+        vec2 uv=vec2(p.x-p.z*.67,p.y+p.z*.23+p.x*.11);
+        float macro=texture2D(strata,uv*.025).r;
+        float coarse=texture2D(strata,uv*vec2(.092,.047)+macro*.08).r;
+        float fine=texture2D(strata,uv*vec2(.25,1.06)+coarse*.19).r;
+        float vein=texture2D(strata,uv*vec2(.71,.16)).r;
+        float chip=coarse*.56+fine*.22+vein*.22;
+        float height=p.y+8.*macro+chip*9.;
+        vec3 rock=mix(vec3(.055,.063,.075),vec3(.34,.292,.242),smoothstep(.21,.74,chip));
+        vec3 pine=mix(vec3(.012,.029,.023),vec3(.11,.172,.062),smoothstep(.16,.72,coarse));
+        vec3 soil=mix(pine,rock,smoothstep(17.,27.,height));
+        float cover=smoothstep(38.,41.,height+7.8*face.y+fine*5.);
+        vec3 snow=mix(vec3(.39,.47,.57),vec3(.85,.87,.9),coarse);
+        vec3 col=mix(soil,snow,cover);
+        float diffuse=clamp(dot(face,sunward)+.56*(chip-.46),0.,1.);
+        col*=vec3(.29,.42,.62)+vec3(1.57,1.28,.95)*diffuse;
+        float aerial=length(p-cameraPosition);
+        float mist=exp(-.0077*aerial)*(.62+.45*smoothstep(6.,36.,p.y));
+        col=mix(mix(vec3(.54,.55,.478),vec3(.329,.418,.547),smoothstep(10.,42.,p.y)),col,mist);
+        gl_FragColor=vec4(col,1.);
+        #include <colorspace_fragment>
+      }`,
+  })
   root.add(new T.Mesh(geo, mt))
   trees ??= [pine(16029), pine(462)]
   for (let tree of trees) {
     let m = new T.MeshBasicMaterial({ map: tree, alphaTest: 0.39, side: T.DoubleSide })
-    let o = new T.InstancedMesh(new T.PlaneGeometry(1, 1), m, density * 2),
+    const extra = density < 50 ? 180 : 90
+    let o = new T.InstancedMesh(new T.PlaneGeometry(1, 1), m, density * 2 + extra),
       dummy = new T.Object3D()
     for (let i = 0; i < density; i++) {
       let x = (rng() > 0.5 ? 1 : -1) * (21.9 + rng() * 26),
@@ -113,6 +150,23 @@ export function landscape(root, density = 108) {
         o.setMatrixAt(i * 2 + k, dummy.matrix)
         o.setColorAt(i * 2 + k, col)
       }
+    }
+    for (let i = 0; i < extra; i++) {
+      const u = rng() * Math.PI * 2,
+        r = 42 + rng() * 21,
+        h = 5 + rng() * 10
+      const b = Math.round((u * strips) / (2 * Math.PI)),
+        y = Math.round(((r - 37) * layers) / 68)
+      const bed = points[(b + y * (strips + 1)) * 3 + 1]
+      dummy.position.set(Math.cos(u) * r, bed + h * 0.28, Math.sin(u) * r)
+      dummy.scale.set(0.54 * h, h, 1)
+      dummy.rotation.y = Math.PI * 0.5 - u
+      dummy.updateMatrix()
+      o.setMatrixAt(density * 2 + i, dummy.matrix)
+      o.setColorAt(
+        density * 2 + i,
+        new T.Color(0.31 + rng() * 0.43, 0.47 + rng() * 0.36, 0.55 + rng() * 0.39),
+      )
     }
     root.add(o)
   }

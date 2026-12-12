@@ -1,3 +1,4 @@
+import { reach } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
 import * as T from 'three'
@@ -396,14 +397,13 @@ function init() {
     renderer.shadowMap.type = mobile ? T.BasicShadowMap : T.PCFShadowMap
     scene.userData.onSkyReady = () => {
       if (level) composer.capture(S.map, people)
-      if (phase === 'menu') preview()
     }
     sun = lighting(scene, mobile)
     composer = cinema(renderer, scene, cam, weaponScene, handCam)
     size()
     quality()
-    models = weapons.slice(0, 5).map((w, i) => {
-      let g = gun(i)
+    models = weapons.slice(0, 3).map((w, i) => {
+      let g = composer.model(gun(i))
       hand.add(g)
       return g
     })
@@ -463,33 +463,11 @@ function init() {
     navigation()
   }
 }
+// The menu can compare levels without building geometry or starting WebGL.
+const postcards = '@level_previews'.split(',')
 function preview() {
-  try {
-    init()
-    for (let a of people) {
-      a.root.visible = a.blob.visible = false
-    }
-    cam.aspect = 16 / 9
-    if (S.map === 2) cam.position.set(4, 3.4, 19)
-    else if (S.map === 3) cam.position.set(-2.6, 2.1, 18.6)
-    else if (S.map === 4) cam.position.set(4, 4.26, 20)
-    else cam.position.set(10, 6.2, 8.4)
-    cam.lookAt(S.map >= 2 ? 0 : -5, 2.8, -3)
-    cam.fov = 57
-    cam.updateProjectionMatrix()
-    level.animate?.(1.78)
-    composer.draw(false, S.map, S.quality, S.lens, mobile, skipCinema)
-    let t = document.createElement('canvas')
-    t.width = 720
-    t.height = 405
-    t.getContext('2d').drawImage(view, 0, 0, t.width, t.height)
-    cam.aspect = width / height
-    $('thumb').src = t.toDataURL('image/jpeg', 0.9)
-    refreshScenery()
-  } catch (e) {
-    console.error(e)
-    $('thumb').hidden = true
-  }
+  $('thumb').src = 'data:image/jpeg;base64,' + postcards[S.map]
+  refreshScenery()
 }
 function enableAudio() {
   fx.init()
@@ -1138,7 +1116,7 @@ function doReload() {
 function equip(i) {
   if (!me.hp || phase !== 'active' || slot === i) return
   if (!models[i]) {
-    models[i] = gun(i)
+    models[i] = composer.model(gun(i))
     hand.add(models[i])
   }
   me.kit.previous = slot
@@ -1190,6 +1168,7 @@ addEventListener('keydown', (e) => {
   }
   if (modal) {
     if (
+      !entering &&
       !e.repeat &&
       (k === 'Escape' || (k === 'KeyP' && modal === 'pause') || (k === 'KeyB' && modal === 'shop'))
     )
@@ -1498,9 +1477,32 @@ function newAgent(i) {
     p: vec(),
   }
 }
+let entering = false
 function start(event, explore = false) {
-  roaming = explore
+  if (entering) return
   enableAudio()
+  if (room || (mapID === S.map && level?.cheap === (mobile || S.quality === 1)))
+    return enterMatch(explore)
+  entering = true
+  $('entryName').textContent = maps[S.map]
+  $('entryArt').src = $('thumb').src
+  $('entry').hidden = false
+  $('home').inert = $('dialog').inert = true
+  // Present the level image before the first synchronous shader compilation.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      try {
+        enterMatch(explore)
+      } finally {
+        entering = false
+        $('entry').hidden = true
+        $('dialog').inert = false
+      }
+    }),
+  )
+}
+function enterMatch(explore) {
+  roaming = explore
   try {
     init()
   } catch (e) {
@@ -2325,6 +2327,18 @@ function render() {
     const progress = reload && self ? 1 - reload / me.duration : 0
     const smooth = T.MathUtils.smoothstep
     const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
+    // Independent support arm motion. Keep the elbow anchored while the wrist
+    // releases, arcs below the frame, returns and settles into the grip.
+    const release = smooth(progress, 0.045, 0.29) * (1 - smooth(progress, 0.63, 0.925))
+    const drawBack = smooth(progress, 0.15, 0.51) * (1 - smooth(progress, 0.74, 0.94))
+    const curl = smooth(progress, 0.51, 0.73) * (1 - smooth(progress, 0.75, 0.92))
+    reach.value
+      .set(
+        -0.09 * release + 0.085 * curl,
+        -0.34 * release + 0.174 * curl,
+        0.218 * drawBack - 0.05 * curl,
+      )
+      .multiplyScalar(reduced.matches ? 0 : 1)
     const settle = sin(progress * PI * 5) * tilt * 0.015
     const draw = self ? smooth(me.draw, 0, 0.19) : 0
     handCam.fov = 58 + (1 - narrow) * 14
@@ -2643,7 +2657,10 @@ function hud(self, a) {
   )
   html('award', hintT > 0 ? bonus : '')
   $('buyHint').hidden =
-    !!room || !(phase == 'active' && me.hp && (mobile || roaming || (shopTime > 0 && atBase())))
+    !!room ||
+    a > 0.15 ||
+    spy ||
+    !(phase == 'active' && me.hp && (mobile || roaming || (shopTime > 0 && atBase())))
   if (!$('buyHint').hidden)
     html(
       'buyHint',
@@ -2933,6 +2950,18 @@ function waiting() {
       action('go', host ? 'Start duel' : 'Ready up'),
     exitRoom,
   )
+  // Both peers prepare the map while the room is open, before the countdown.
+  const preparing = room
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (room !== preparing || modal !== 'lobby' || duelMatch) return
+      try {
+        init()
+      } catch (e) {
+        console.warn('Could not prewarm lobby', e.message)
+      }
+    }),
+  )
   $('you').textContent = S.name
   if (host && !room.manual) {
     $('url').value = room.url
@@ -3215,6 +3244,4 @@ function frame(t) {
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
-requestAnimationFrame(() => {
-  if (phase == 'menu') preview()
-})
+preview()

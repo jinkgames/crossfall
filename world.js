@@ -3,7 +3,6 @@ import { grove } from './grove.js'
 import { finish } from './finish.js'
 import { landscape, atmosphere } from './terrain.js'
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 export const vec = (x, y, z) => new T.Vector3(x, y, z)
 export const group = (p) => {
@@ -44,31 +43,82 @@ export function rod(p, a, b, r, c, r2 = r, n = 10) {
   o.quaternion.setFromUnitVectors(vec(0, 1, 0), v.normalize())
   return o
 }
-export function bake(root, lit = true) {
-  let groups = new Map()
+// Bake static parts into pre-sized buffers. Preserve the index and the true distance
+// to each panel edge even on atlas tiles with shifted or repeated texture UVs.
+export function bake(root, lit = true, edges = lit) {
+  const groups = new Map()
   root.updateMatrixWorld(true)
   root.traverse((o) => {
     if (!o.isMesh) return
-    let key = o.material.map ? o.material : null
-    if (!groups.has(key)) groups.set(key, [])
-    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(),
-      col = o.material.color
-    g.applyMatrix4(o.matrixWorld)
-    let count = g.attributes.position.count,
-      c = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) col.toArray(c, i * 3)
-    g.setAttribute('color', new T.BufferAttribute(c, 3))
-    groups.get(key).push(g)
+    const key = o.material.map ?? null
+    if (!groups.has(key)) groups.set(key, { parts: [], vertices: 0, indices: 0 })
+    const batch = groups.get(key),
+      g = o.geometry,
+      n = g.attributes.position.count
+    batch.parts.push(o)
+    batch.vertices += n
+    batch.indices += g.index?.count ?? n
   })
   root.clear()
-  for (let [k, geos] of groups) {
-    let m = k ? k.clone() : new T.MeshStandardMaterial({ roughness: 0.84 })
+  const normalMatrix = new T.Matrix3(),
+    p = vec(),
+    n = vec()
+  for (const [map, { parts, vertices, indices }] of groups) {
+    const geo = new T.BufferGeometry()
+    const make = (name, size) => {
+      const data = new Float32Array(vertices * size)
+      geo.setAttribute(name, new T.BufferAttribute(data, size))
+      return data
+    }
+    const pos = make('position', 3),
+      normal = make('normal', 3),
+      uv = make('uv', 2),
+      color = make('color', 3)
+    const skin = root.userData.rigged ? make('armIndex', 1) : null
+    const edge = edges ? make('margin', 4) : null
+    const index = vertices >= 65535 ? new Uint32Array(indices) : new Uint16Array(indices)
+    let base = 0,
+      cursor = 0
+    for (const part of parts) {
+      const g = part.geometry,
+        a = g.attributes,
+        src = g.index?.array,
+        len = a.position.count
+      const panel = edge && g.type === 'BoxGeometry'
+      normalMatrix.getNormalMatrix(part.matrixWorld)
+      if (skin) skin.fill(part.userData.arm || 0, base, base + len)
+      if (a.uv) uv.set(a.uv.array, base * 2)
+      for (let i = 0; i < len; i++) {
+        const at = base + i
+        p.fromBufferAttribute(a.position, i)
+        n.fromBufferAttribute(a.normal, i)
+        if (edge) {
+          if (panel) {
+            const w = n.x ? part.scale.z : part.scale.x,
+              h = n.y ? part.scale.z : part.scale.y
+            const u = n.x ? p.z : p.x,
+              v = n.y ? p.z : p.y
+            edge[4 * at] = (0.5 + u) * w
+            edge[4 * at + 1] = (0.5 - u) * w
+            edge[4 * at + 2] = (0.5 + v) * h
+            edge[4 * at + 3] = (0.5 - v) * h
+          } else edge.fill(1, 4 * at, 4 * at + 4)
+        }
+        p.applyMatrix4(part.matrixWorld).toArray(pos, at * 3)
+        n.applyNormalMatrix(normalMatrix).toArray(normal, at * 3)
+        part.material.color.toArray(color, at * 3)
+      }
+      if (src) for (let i = 0; i < src.length; i++) index[cursor++] = base + src[i]
+      else for (let i = 0; i < len; i++) index[cursor++] = base + i
+      base += len
+    }
+    geo.setIndex(new T.BufferAttribute(index, 1))
+    const m = map ? parts[0].material.clone() : new T.MeshStandardMaterial({ roughness: 0.84 })
     m.vertexColors = true
     m.color.set(0xffffff)
     if (lit) finish(m, 'world')
-    let o = mesh(mergeGeometries(geos), m, root, 0, 0, 0)
+    const o = mesh(geo, m, root, 0, 0, 0)
     o.receiveShadow = o.castShadow = lit
-    for (let g of geos) g.dispose()
   }
   return root
 }
@@ -270,7 +320,15 @@ export function world(scene, arena, cheap = false) {
     for (let a of [-1, 1])
       for (let b of [-1, 1]) {
         for (let offset of [0.15, h - 0.15])
-          trim(x + a * (w * 0.5 - 0.06), y + offset, z + b * (w / 2 + 0.025), 0.065, 0.065, 0.025, steel)
+          trim(
+            x + a * (w * 0.5 - 0.06),
+            y + offset,
+            z + b * (w / 2 + 0.025),
+            0.065,
+            0.065,
+            0.025,
+            steel,
+          )
         trim(x + a * w * 0.5, y + 0.17, z + b * (w / 2 - 0.12), 0.06, 0.22, 0.27, steel)
       }
 
@@ -457,7 +515,8 @@ export function world(scene, arena, cheap = false) {
         block(x, 0, z, 5, height, 9)
         for (let j of [-0.49, 0.49])
           trim(x + j, height * 0.5 + 0.34, z + 4.74 * s, 0.089, height + 0.68, 0.089, yellow)
-        for (let j = 0.26; j < height + 0.5; j += 0.32) trim(x, j, z + 4.74 * s, 1, 0.064, 0.064, yellow)
+        for (let j = 0.26; j < height + 0.5; j += 0.32)
+          trim(x, j, z + 4.74 * s, 1, 0.064, 0.064, yellow)
         for (let i of [-1, 1]) {
           trim(x + 1.98 * i, height + 0.45, z, 0.1, 0.85, 9, steel)
           trim(x + 1.98 * i, height + 0.91, z, 0.14, 0.1, 9, yellow)
@@ -724,7 +783,11 @@ export function world(scene, arena, cheap = false) {
     )
     root.add(specks)
     animate = (t) => {
-      specks.position.set(0.38 * Math.sin(t * 0.53), 0.18 * Math.sin(t * 0.9), 0.31 * Math.cos(t * 0.46))
+      specks.position.set(
+        0.38 * Math.sin(t * 0.53),
+        0.18 * Math.sin(t * 0.9),
+        0.31 * Math.cos(t * 0.46),
+      )
     }
   }
   // Contact shading and grit at the foot of solids
@@ -759,7 +822,7 @@ export function world(scene, arena, cheap = false) {
     0,
   )
   ao.rotation.x = -Math.PI / 2
-  bake(vil, false)
+  bake(vil, false, true)
   bake(solid, true)
   for (let o of vil.children) finish(o.material, 'world')
   if (indoor || arena >= 2)

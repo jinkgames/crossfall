@@ -67,6 +67,51 @@ API(bake) byte* bake(){
 }
 }
 
+// Close-up surface occupancy, independent of the much coarser arena field.
+// Rasterise the actual model triangles in object space, so the contact shadows
+// remain stable during camera motion. Reuse the baking scratch buffers.
+namespace closeup {
+constexpr int X=96,Y=96,Z=192,N=X*Y*Z,Capacity=8192;
+struct V {
+  float x,y,z;
+  V operator+(V a)const{return {x+a.x,y+a.y,z+a.z};}
+  V operator-(V a)const{return {x-a.x,y-a.y,z-a.z};}
+  V operator*(float a)const{return {x*a,y*a,z*a};}
+  float length()const{return __builtin_sqrtf(x*x+y*y+z*z);}
+};
+static V tris[Capacity*3];
+static byte mask[N];
+API(model_begin) V* model_begin(){
+  for(int i=0;i<N;i++)mask[i]=0;
+  return tris;
+}
+inline V grid(V p){return p*200.f+V{65.f,44.f,136.f};}
+inline int steps(V v){
+  const float n=v.length()*1.37f;
+  return n<320.f?int(n)+1:320;
+}
+API(model_add) byte* model_add(int count){
+  if(count<0||count>Capacity)return nullptr;
+  for(int i=0;i<count*3;i+=3){
+    V a=grid(tris[i]),b=grid(tris[i+1]),c=grid(tris[i+2]);
+    V ab=b-a,ac=c-a;
+    const int m=steps(ab),n=steps(ac),rows=m>n?m:n;
+    for(int j=0;j<=rows;j++){
+      float t=float(j)/rows;
+      V origin=a+ab*t,span=(ac-ab)*t;
+      int cols=steps(span);
+      V inc=span*(1.f/cols);
+      for(int k=0;k<=cols;k++){
+        V p=origin+inc*float(k);
+        if(p.x>=0&&p.x<X&&p.y>=0&&p.y<Y&&p.z>=0&&p.z<Z)
+          mask[int(p.x)+X*(int(p.y)+Y*int(p.z))]=255;
+      }
+    }
+  }
+  return mask;
+}
+}
+
 namespace camera {
 const char* stages[]={
 // Collect highlights in linear space, using four bilinear taps with a soft knee.

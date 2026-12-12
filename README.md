@@ -4,7 +4,7 @@
 
 [Play Crossfall](https://crossfall-spillway.parsakhaz.chatgpt.site) · [Player guide](GUIDE.md) · [Run locally](#run-locally)
 
-![A passing train reflected in wet asphalt on Night Line](screens/night-line.jpg)
+![Station signs and lamps reflected in the wet street on Night Line](screens/night-line.jpg)
 
 **December 12, 2026** — Crossfall launches today with five original arenas, one-on-one friend duels and team games with up to 12 players including bots. Desktop and mobile players can share the same room. Open a tab, send the link and race to four round wins.
 
@@ -26,6 +26,8 @@ We built Crossfall for the kind of match you could squeeze in between classes. B
 
 On **Spillway**, wind and rushing water fill the gaps between short, distant echoes. In **Foundry**, machinery hums under the galleries and sound lingers a little longer. Walk from the yard onto a crate, then climb the metal stairs. Even with your eyes on the bridge, you can hear the surface change.
 
+![Looking toward the central bridge in Spillway](screens/spillway.jpg)
+
 The browser synthesizes every sound. Headphones help place footsteps to your left or right. You can adjust the ambience and interface cues independently, or check your stereo mix in **Settings → Sound**.
 
 ![Looking over a player’s shoulder toward the Foundry skylights](screens/foundry.jpg)
@@ -33,6 +35,8 @@ The browser synthesizes every sound. Headphones help place footsteps to your lef
 ## A closer look
 
 Look down as the train crosses Night Line. Station lights glide across the wet pavement. At Sunport, the buildings and sky shift with the waves. A new C++ and WebAssembly renderer gives bright lights a horizontal flare, shades the spaces under stairs and picks up the colors of the arena on your gloves.
+
+As you move, the glass catches a hint of the sky. Fabric and metal respond differently to sunlight. Close up, shadows follow your hands through each animation.
 
 Try **Settings → Lens effects → Cinema** for the full treatment. **Subtle** dials back the flare. **Fast** skips the extra lens passes to keep movement responsive.
 

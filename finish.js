@@ -5,6 +5,7 @@ const empty = new T.Data3DTexture(new Uint8Array(2), 1, 1, 1)
 empty.format = T.RGFormat
 empty.needsUpdate = true
 export const lightProbe = { value: null }
+export const reach = { value: new T.Vector3() }
 export const eyeSpace = { value: new T.Matrix3() }
 export const visibility = { value: empty }
 
@@ -33,7 +34,8 @@ export function noiseTexture() {
         let e = (i + 1) % k
         sum[x + y * n] +=
           amp *
-          ((1 - v) * (a[t + i] + h * (a[t + e] - a[t + i])) + v * (a[u + i] + h * (a[u + e] - a[u + i])))
+          ((1 - v) * (a[t + i] + h * (a[t + e] - a[t + i])) +
+            v * (a[u + i] + h * (a[u + e] - a[u + i])))
       }
     }
   }
@@ -63,20 +65,36 @@ export function finish(material, style) {
     if (!held) s.uniforms.bounce = visibility
     if (held) {
       s.uniforms.roomLight = lightProbe
+      s.uniforms.micro = { value: material.userData.micro || empty }
       s.uniforms.eyeSpace = eyeSpace
+      s.uniforms.reach = reach
     }
     s.vertexShader =
+      (held ? 'attribute float armIndex;uniform vec3 reach;varying float fabricMask;\n' : '') +
+      (world ? 'attribute vec4 margin;varying vec4 faceEdges;\n' : '') +
       'varying vec3 probe;varying vec3 rawPoint; varying vec3 faceN; varying vec2 localUV;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
  #include <begin_vertex>
+ ${world ? 'faceEdges=margin;' : ''}
+ ${
+   held
+     ? `
+    fabricMask=step(.5,armIndex);
+    float swing=step(1.5,armIndex)*smoothstep(-.455,-.212,position.x);
+    transformed+=reach*swing;
+ `
+     : ''
+ }
  rawPoint=position; faceN=normal;localUV=uv;
  probe=(modelMatrix*vec4(position+normal*.28,1.)).xyz;
  `,
       )
     s.fragmentShader =
-      'uniform highp sampler3D bounce;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
+      (held ? 'varying float fabricMask;\n' : '') +
+      (world ? 'varying vec4 faceEdges;\n' : '') +
+      'uniform highp sampler3D bounce;uniform highp sampler3D micro;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -109,6 +127,23 @@ export function finish(material, style) {
  paint*=.57+.43*smoothstep(.0001,.0018+fw,seam);
  paint=mix(paint,vec3(.067,.059,.051),smoothstep(.57,.81,coarse.r+grain.r*.24)*.72);
  }
+ // Worn rims follow geometry, not texture repeats. Rust accumulates by the
+ // bottom edge and abrasion is strongest on the exposed top lip of a step.
+ float rim=min(min(faceEdges.x,faceEdges.y),min(faceEdges.z,faceEdges.w));
+ float patchiness=grain.r*.86+coarse.r*.26+speck*.24;
+ float width=.006+.051*smoothstep(.49,.97,patchiness);
+ float pixel=min(.068,fwidth(rim));
+ float chipped=(1.-smoothstep(width,width*1.52+pixel,rim))*smoothstep(.56,.9,patchiness);
+ float ridge=(1.-smoothstep(.002,.008+pixel,rim))*(1.-smoothstep(.011,.088,pixel));
+ float sediment=(1.-smoothstep(.0,.18+stain*.45,faceEdges.z))*vertical;
+ float worn=1.-smoothstep(.035,.16,min(min(faceEdges.x+faceEdges.y,faceEdges.z+faceEdges.w),1.));
+ float paintMask=smoothstep(.019,.22,paint.r-paint.b);
+ float wear=chipped*mix(.54,.24,worn);
+ vec3 undercoat=mix(vec3(.42,.36,.29),vec3(.102,.063,.038),paintMask);
+ paint=mix(paint,undercoat,wear);
+ paint+=vec3(.129,.118,.093)*ridge*(.18+patchiness)*(1.-worn*.63);
+ paint*=1.-sediment*(.15+.48*stain);
+ paint*=1.-smoothstep(.63,.89,grime.r+.16*grain.r)*vertical*.28;
  diffuseColor.rgb=paint;
  `
               : actor
@@ -120,7 +155,7 @@ export function finish(material, style) {
  float camoMask=step(.39,value)*.36+step(.56,value)*.28+step(.68,value)*.29;
  diffuseColor.rgb*=mix(.78+grain.g*.31,.56+camoMask*.89+(grain.g-.5)*.47,cloth);
  diffuseColor.rgb*=.67+.33*smoothstep(-.7,.44,faceN.y);
- float fibre=sin(fabricUV.x*1330.)*sin(fabricUV.y*1120.);
+ float fibre=sin(fabricUV.x*1330.)*sin(fabricUV.y*1120.)*(1.-smoothstep(.001,.003,length(fwidth(fabricUV))));
  diffuseColor.rgb*=1.+(.15*fibre+.12*(grain.g-.5))*cloth;
  diffuseColor.rgb*=.89+.15*smoothstep(1.,1.71,pp.y);
 
@@ -132,11 +167,28 @@ export function finish(material, style) {
  float grit=grain.g-.5;
  float scuff=smoothstep(.63,.9,grain.r+pat.r*.25)*smoothstep(.67,.97,pat.g+grain.r*.21);
  float edge=1.-max(0.,dot(normalize(vViewPosition),normalize(vNormal)));
- float cloth=step(.096,-pp.x);
- float weave=sin(940.*p.x)*sin(1250.*p.y);
+ float cloth=fabricMask;
+ float weave=sin(940.*p.x)*sin(1250.*p.y)*(1.-smoothstep(.0014,.0037,length(fwidth(p))));
+ float stitching=smoothstep(.55,.87,sin(800.*p.x))*(1.-smoothstep(.0004,.002,abs(pp.y+.085+.53*(pp.x+.173))));
+ diffuseColor.rgb+=vec3(.12,.089,.055)*stitching*cloth;
  float fabric=.68+smoothstep(.36,.41,grain.r)*.4+smoothstep(.59,.64,grain.r)*.32;
  diffuseColor.rgb*=.92+grit*.42+.26*pat.r;
- diffuseColor.rgb*=mix(1.,fabric+.11*weave,cloth);
+ vec2 weaveUV=vec2(241.*p.x+107.*p.y,188.*p.y-69.*p.x);
+ vec2 warp=fract(weaveUV);
+ float yarn=smoothstep(.12,.44,abs(warp.x-.5))*smoothstep(.09,.38,abs(warp.y-.5));
+ float ridgeThread=.5+.5*sin(weaveUV.y*3.14+sin(weaveUV.x*3.14));
+ float thread=mix(.86+.36*ridgeThread-.52*yarn,1.,smoothstep(.32,1.,length(fwidth(weaveUV))));
+ float suede=smoothstep(.31,.63,pat.r+grain.g*.16);
+ vec3 knit=vec3(.081,.071,.046)*(.43+.74*grain.r)*thread*fabric;
+ diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*1.46,knit,.19+.6*suede)*(.88+.17*weave+.14*grain.g),cloth);
+ // A pattern of cuts, polished borders and tiny enamel identification marks.
+ vec2 sideUV=vec2(pp.z,pp.y);
+ float label=step(.067,abs(pp.x))*step(abs(sideUV.x+.084),.022)*step(abs(pp.y-.157),.006);
+ float dash=step(.41,fract((pp.z+.102)*428.));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.52,.4),label*dash*(.63+.32*grain.r));
+ float enamel=step(.07,abs(pp.x))*step(.041,-pp.z)*step(-pp.z,.044)*step(abs(pp.y-.129),.004);
+ diffuseColor.rgb+=vec3(.82,.27,.051)*enamel;
+
  float bevel=smoothstep(.008,.29,1.-max(max(an.x,an.y),an.z));
  vec3 viewRay=normalize(vViewPosition);
  vec3 brushed=reflect(-viewRay,normalize(vNormal));
@@ -150,7 +202,7 @@ export function finish(material, style) {
  float cut=smoothstep(.75,.84,wear.r+grain.g*.32);
  diffuseColor.rgb*=.63+.67*texture2D(patina,p*6.4).r+.46*(grain.g-.5);
  diffuseColor.rgb+=vec3(.26,.249,.226)*(scuff*(.34+.56*edge)+(.037*cut+.53*bevel*chips+.073*chips)*(1.-cloth));
- diffuseColor.rgb+=vec3(.024,.029,.03)*pow(abs(sin(1060.*p.y)),12.)*(1.-cloth);
+ diffuseColor.rgb+=vec3(.017,.019,.02)*pow(abs(sin(1060.*p.y)),12.)*(1.-cloth)*(1.-smoothstep(.0005,.0021,fwidth(p.y)));
  diffuseColor.rgb*=.7+.34*smoothstep(-.085,.12,pp.y);
  `),
         )
@@ -159,6 +211,7 @@ export function finish(material, style) {
           `
  #include <normal_fragment_maps>
  normal=normalize(normal+vec3(grain.ba-.5,0.)*${held ? '.18' : actor ? '.155' : '.29'});
+ ${held ? 'metalnessFactor*=1.-cloth;roughnessFactor=mix(roughnessFactor,.89,cloth);' : ''}
  roughnessFactor=clamp(roughnessFactor+(grain.r-.5)*${held ? '.82' : '.32'},.21,.99);
  `,
         )
@@ -249,7 +302,7 @@ export function finish(material, style) {
  vec3 envRay=eyeSpace*reflect(-normalize(vViewPosition),normal);
  vec3 coated=textureLod(roomLight,envRay,1.2+3.*roughnessFactor).rgb;
  vec3 ambientLight=textureLod(roomLight,eyeSpace*normal,5.).rgb;
- float specWeight=.036+.126*edge*edge;
+ float specWeight=.022+.081*edge*edge;
  outgoingLight=outgoingLight*mix(vec3(.77),vec3(.95),min(ambientLight*1.6,1.))
               +coated*specWeight*(1.-cloth*.88)*(.67+.72*chips)
               +ambientLight*diffuseColor.rgb*.29;
@@ -258,8 +311,32 @@ export function finish(material, style) {
  }
  float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
  float grazing=pow(1.-facing,3.);
- outgoingLight+=grazing*vec3(.19,.23,.26)*${held ? '.64' : actor ? '.31' : '.055'};
- ${held ? 'outgoingLight+=vec3(.17,.196,.219)*pow(max(dot(normal,normalize(vec3(-.4,.7,.6))),0.),7.)*.46;outgoingLight+=vec3(.16,.18,.19)*bevel*chips*(1.-cloth)*(.25+.76*grazing);' : ''}
+ outgoingLight+=grazing*vec3(.19,.23,.26)*${held ? '.29' : actor ? '.31' : '.055'};
+ ${held ? 'outgoingLight+=vec3(.17,.196,.219)*pow(max(dot(normal,normalize(vec3(-.4,.7,.6))),0.),7.)*.27;outgoingLight+=vec3(.12,.135,.14)*bevel*chips*(1.-cloth)*(.21+.66*grazing);' : ''}
+ ${
+   held
+     ? `
+ // Integrate density over three expanding cones in the surface hemisphere.
+ vec3 vol=pp*200.+vec3(65.,44.,136.);
+ vec3 dims=vec3(96.,96.,192.);
+ vec3 border=min(vol,dims-vol);
+ float inside=smoothstep(.1,6.,min(border.x,min(border.y,border.z)));
+ vec3 localN=normalize(faceN);
+ vec3 side=normalize(cross(localN,abs(localN.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+ vec3 along=cross(localN,side);
+ vec3 front=vol+localN*2.4;
+ float shade=textureLod(micro,(front+side*2.5)/dims,1.).r+
+             textureLod(micro,(front-side*2.5)/dims,1.).r+
+             textureLod(micro,(front+along*2.5)/dims,1.).r+
+             textureLod(micro,(front-along*2.5)/dims,1.).r;
+ shade+=1.8*textureLod(micro,(vol+localN*4.2)/dims,2.).r;
+ shade+=2.4*textureLod(micro,(vol+localN*8.)/dims,3.).r;
+ outgoingLight*=mix(1.,.28+.72*exp(-shade*.91),inside);
+ outgoingLight*=mix(vec3(1.),vec3(.92,.857,.75)*(.84+.32*thread+.21*(grain.g-.5)),cloth);
+
+ `
+     : ''
+ }
  #include <opaque_fragment>
  `,
         )

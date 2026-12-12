@@ -25,7 +25,11 @@ const result = await build({
   write: false,
   target: 'es2020',
 })
+const previews = ['spillway', 'foundry', 'alder-mill', 'night-line', 'sunport']
+  .map((id) => fs.readFileSync('screens/previews/level-' + id + '.jpg').toString('base64'))
+  .join(',')
 const js = result.outputFiles[0].text
+  .replace('@level_previews', previews)
   .replace('@renderer_binary', fs.readFileSync('scripts/renderer.wasm').toString('base64'))
   .replace('@sky', fs.readFileSync('sky.jpg').toString('base64'))
   .replaceAll('</script', '<\\/script')

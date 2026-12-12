@@ -56,3 +56,54 @@ console.log(
     cost.toFixed(1) +
     ' ms.',
 )
+
+const triangles = new Float32Array(mod.memory.buffer, mod.model_begin(), 9)
+triangles.set([-0.1, 0, -0.1, 0.1, 0, -0.1, 0, 0, 0.1])
+const mask = new Uint8Array(mod.memory.buffer, mod.model_add(1), 96 * 96 * 192)
+assert.equal(mask[65 + 96 * (44 + 96 * 136)], 255)
+assert.equal(mask[65 + 96 * (45 + 96 * 136)], 0)
+assert.equal(mod.model_add(8193), 0)
+assert.equal(mod.model_add(-1), 0)
+mod.model_begin()
+assert(mask.every((v) => !v))
+console.log('PASS • close-up volume, triangle coverage, bounds and reset')
+
+// The shipped mesh path must retain panel dimensions, baked tints, texture
+// coordinates, and the two disjoint glove weights, including alternate kits.
+const stub = new Proxy(() => stub, {
+  get: (o, k) => (k === 'canvas' ? {} : k === 'createImageData' ? () => ({ data: [] }) : stub),
+})
+global.document = { createElement: () => ({ getContext: stub }) }
+const T = await import('three')
+const { group, box, bake } = await import('../world.js')
+const { gun } = await import('../models.js')
+const parts = group(),
+  tex = new T.Texture()
+for (const i of [0, 1]) {
+  const mat = new T.MeshStandardMaterial({ map: tex, color: i ? 0xff0000 : 0x00ff00 })
+  box(parts, i * 5, 1, 0, 2, 3, 4, mat)
+}
+bake(parts, true)
+assert.equal(parts.children.length, 1)
+const geom = parts.children[0].geometry
+assert.equal(geom.index.count, 72)
+assert.equal(geom.attributes.position.count, 48)
+assert.equal(geom.attributes.color.getY(0), 1)
+assert.equal(geom.attributes.color.getX(24), 1)
+assert.equal(geom.attributes.margin.getX(0) + geom.attributes.margin.getY(0), 4)
+assert.equal(geom.attributes.position.getX(24) - geom.attributes.position.getX(0), 5)
+for (let k = 0; k < 10; k++) {
+  const model = gun(k)
+  const g = model.children[0].geometry
+  const weights = g.attributes.armIndex.array
+  assert(weights.includes(1))
+  assert.equal(weights.includes(2), k >= 2 && k < 8)
+  assert(g.index.array.every((i) => i < weights.length))
+  assert(g.attributes.position.array.every(Number.isFinite))
+  assert.equal(model.children.length, k >= 2 && k < 8 ? 2 : 1)
+}
+const page = readFileSync('dist/index.html', 'utf8')
+for (const map of ['night-line', 'alder-mill', 'foundry', 'spillway', 'sunport']) {
+  assert(page.includes(readFileSync('screens/previews/level-' + map + '.jpg').toString('base64')))
+}
+console.log('PASS • indexed batches, all ten first-person models, five embedded previews')

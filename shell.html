@@ -281,14 +281,42 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel:has(#solo) h3{margin:10px 0 6px}
  #panel:has(#solo) .choice{padding:9px 3px}
 }
+#hud:not(.mobile) #vitals{position:absolute;bottom:max(5%,env(safe-area-inset-bottom));left:max(3%,env(safe-area-inset-left))}
+#hud:not(.mobile) #vitals #hpBox,#hud:not(.mobile) #vitals #utility{position:static}
+#hud:not(.mobile) #utility{margin-bottom:6px;pointer-events:none}
+#hud.mobile #vitals{display:contents}
+#panel .inventory #go{flex-shrink:0;padding-inline:8px;white-space:nowrap;overflow-wrap:normal}
+#panel .inventory span{line-height:1.2}
+@media(max-aspect-ratio:1/1){
+ #hud:not(.mobile) #buyHint{top:74%}
+ #hud:not(.mobile) #award{top:62%}
+ #hud:not(.mobile) #vitals,#hud:not(.mobile) #gunBox{font-size:min(4vw,18px)}
+ #hud #held{font-size:.88em}
+}
+@media(max-width:370px){
+ #panel:has(#shelf){padding:14px}
+ #panel:has(#shelf) h2{font-size:30px}
+ #panel:has(#shelf) .aisles button{font-size:12px}
+ #panel:has(#shelf) .item{gap:6px}
+}
+#entry{z-index:20;background:#0a1419;display:flex;flex-direction:column;justify-content:flex-end;padding:var(--edge);isolation:isolate}
+#entry img,#entry:before{inset:0;position:absolute;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(4px);transform:scale(1.05)}
+#entry:before{z-index:-1;content:'';background:linear-gradient(25deg,#02080cee,transparent 82%)}
+#entry small{color:#ffb57a;letter-spacing:.17em}
+#entry strong{font:clamp(44px,9vw,100px)/1.18 Anton;text-transform:uppercase;margin:10px 0 24px}
+#entry i{height:3px;background:#edf4ef57;overflow:hidden;width:min(420px,76vw)}
+#entry i:before{content:'';display:block;width:45%;height:100%;background:#ff8b41;animation:enterArena 1.18s infinite ease-in-out}
+@keyframes enterArena{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
+@media(prefers-reduced-motion:reduce){#entry i:before{animation:none;width:100%}}
 </style></head>
 <body>
 <canvas id="view"></canvas>
+<div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
 <div id="hud" class="screen" hidden>
 <div class="mono" hidden id="fps" style="position:absolute;right:3%;top:17%;background:#0a141ac9;padding:4px 8px"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas>
 <div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span></div>
 <div id="feed"></div>
-<button id="utility" hidden></button><div id="hpBox"><div id="health"></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="energy"></i></div><div id="funds"></div></div>
+<div id="vitals"><button id="utility" hidden></button><div id="hpBox"><div id="health"></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="energy"></i></div><div id="funds"></div></div></div>
 <div id="gunBox"><div id="held"></div><div id="ammo"></div></div>
 <div id="center"><div id="aim" hidden></div></div><div id="message"></div><div id="tip"></div><div id="award"></div><button id="buyHint" hidden></button>
 <div id="topBtns"><button id="camera" class="icon" data-icon="camera" aria-label="Change view" title="Change view (V)"></button><button class="icon" id="scores" aria-label="Scoreboard" data-icon="score"></button><button class="icon" id="pause" aria-label="Pause" data-icon="pause"></button></div>
