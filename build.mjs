@@ -1,0 +1,46 @@
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname } from 'node:path'
+import { build } from 'esbuild'
+const req = createRequire(import.meta.url)
+const read = (p) => fs.readFileSync(p, 'utf8')
+let h = read('shell.html'),
+  notes = read(dirname(req.resolve('three')) + '/../LICENSE')
+for (const [font, weight] of [
+  ['anton', 400],
+  ['barlow-condensed', 700],
+  ['ibm-plex-mono', 500],
+]) {
+  const p = dirname(req.resolve('@fontsource/' + font + '/index.css'))
+  h = h.replace(
+    '@' + font,
+    fs.readFileSync(p + '/files/' + font + '-latin-' + weight + '-normal.woff2').toString('base64'),
+  )
+  notes += '\n' + read(p + '/LICENSE')
+}
+const result = await build({
+  entryPoints: ['game.js'],
+  bundle: true,
+  minify: true,
+  write: false,
+  target: 'es2020',
+})
+const js = result.outputFiles[0].text.replaceAll('</script', '<\\/script')
+fs.mkdirSync('dist', { recursive: true })
+fs.writeFileSync(
+  'dist/index.html',
+  h.replace('@cover', fs.readFileSync('cover.jpg').toString('base64')).replace('/*SCRIPT*/', () => js) +
+    '\n<!--\n' +
+    notes.replaceAll('-->', '-- >') +
+    '\n-->',
+)
+fs.mkdirSync('dist/server', { recursive: true })
+fs.mkdirSync('dist/.openai', { recursive: true })
+if (fs.existsSync('.openai/hosting.json'))
+  fs.copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json')
+else fs.writeFileSync('dist/.openai/hosting.json', JSON.stringify({ d1: 'DB' }))
+fs.cpSync('drizzle', 'dist/drizzle', { recursive: true })
+fs.writeFileSync(
+  'dist/server/index.js',
+  'const GAME_PAGE=' + JSON.stringify(read('dist/index.html')) + ';\n' + read('worker.js'),
+)

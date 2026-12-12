@@ -1,0 +1,412 @@
+// Short mono sounds are synthesized once, then shared by every player.
+// The world has one stereo reflection path. Interface cues stay dry and centered.
+let ctx,
+  master,
+  world,
+  ui,
+  bed,
+  wind,
+  motor,
+  space,
+  volumeLevel = 0.65,
+  ambience = 0.7,
+  cues = 0.8
+let indoors = false,
+  running = false,
+  nextHover = 0,
+  foot = 1
+const bank = new Map(),
+  rooms = [],
+  voices = new Set()
+const random = Math.random,
+  tau = Math.PI * 2
+function gain(parent, level = 1) {
+  const node = ctx.createGain()
+  node.gain.value = level
+  node.connect(parent)
+  return node
+}
+function fade(node, value, time = 0.025) {
+  node.gain.setTargetAtTime(value, ctx.currentTime, time)
+}
+export function volume(v, background = 0.7, feedback = 0.8) {
+  volumeLevel = v
+  ambience = background
+  cues = feedback
+  if (!master) return
+  fade(master, v)
+  fade(ui, cues)
+  fade(bed, running ? ambience : 0, 0.09)
+}
+function panTo(node, p) {
+  if (!ctx.createStereoPanner) return node
+  const stereo = ctx.createStereoPanner()
+  stereo.pan.value = Math.min(0.97, Math.max(-0.97, p))
+  stereo.connect(node)
+  return stereo
+}
+function atmosphere() {
+  wind = gain(bed, 0)
+  motor = gain(bed, 0)
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
+  const a = noise.getChannelData(0)
+  for (let i = 0; i < a.length; i++) a[i] = random() * 2 - 1
+  // Independent wind gusts and high spray at opposite ends of the spillway.
+  for (const [bus, pan, hz, depth, speed, v] of [
+    [wind, -0.53, 380, 165, 0.093, 0.148],
+    [wind, 0.64, 1320, 370, 0.066, 0.062],
+    [motor, 0.26, 244, 48, 0.24, 0.126],
+  ]) {
+    const src = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      lfo = ctx.createOscillator()
+    src.buffer = noise
+    src.loop = true
+    filter.type = 'bandpass'
+    filter.frequency.value = hz
+    filter.Q.value = 0.85
+    lfo.frequency.value = speed
+    lfo.connect(gain(filter.frequency, depth))
+    lfo.start()
+    src.connect(filter).connect(gain(panTo(bus, pan), v))
+    src.start(0, random() * 3)
+  }
+  // Machinery and a slow beating pair under the Foundry vents.
+  for (const [hz, v, pan] of [
+    [60, 0.018, -0.22],
+    [60.46, 0.01, 0.28],
+    [120, 0.009, 0.14],
+    [180.4, 0.003, -0.35],
+  ]) {
+    const o = ctx.createOscillator()
+    o.frequency.value = hz
+    o.connect(gain(panTo(motor, pan), v))
+    o.start()
+  }
+}
+function impulse(indoor) {
+  const sr = ctx.sampleRate,
+    b = ctx.createBuffer(2, (sr * (indoor ? 0.79 : 0.45)) | 0, sr)
+  for (let c = 0; c < 2; c++) {
+    const a = b.getChannelData(c)
+    let low = 0
+    for (let i = Math.round(sr * (indoor ? 0.019 : 0.062)); i < a.length; i++) {
+      low += 0.32 * (random() * 2 - 1 - low)
+      a[i] = low * Math.exp((-6 * i) / a.length) * (indoor ? 0.029 : 0.018)
+    }
+    const taps = indoor
+      ? [
+          [0.023, 0.17],
+          [0.047, 0.12],
+          [0.068, 0.08],
+          [0.115, 0.055],
+        ]
+      : [
+          [0.084, 0.085],
+          [0.156, 0.055],
+          [0.226, 0.031],
+        ]
+    for (const [time, amount] of taps) {
+      let index = Math.round((time + random() * 0.01) * sr)
+      for (let i = 0; i < 80; i++) a[index + i] += amount * 0.3 * Math.exp(-i / 12)
+    }
+  }
+  return b
+}
+export function init() {
+  if (ctx) {
+    if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    return
+  }
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })
+  } catch {
+    return
+  }
+  const limiter = ctx.createDynamicsCompressor()
+  limiter.threshold.value = -9
+  limiter.knee.value = 8
+  limiter.ratio.value = 9
+  limiter.attack.value = 0.003
+  limiter.release.value = 0.16
+  limiter.connect(ctx.destination)
+  master = gain(limiter, volumeLevel)
+  world = gain(master)
+  ui = gain(master, cues)
+  bed = gain(master, 0)
+  atmosphere()
+  air(running, indoors)
+}
+export function air(on, map = indoors) {
+  running = on
+  indoors = !!map
+  if (!bed) return
+  if (ctx.createConvolver) {
+    const i = +indoors
+    rooms[i] ??= impulse(indoors)
+    if (space?.buffer !== rooms[i]) {
+      if (space) {
+        world.disconnect(space)
+        space.disconnect()
+      }
+      space = ctx.createConvolver()
+      space.normalize = false
+      space.buffer = rooms[i]
+      world.connect(space).connect(master)
+    }
+  }
+  fade(bed, on ? ambience : 0, 0.14)
+  fade(wind, indoors ? 0 : 1, 0.1)
+  fade(motor, indoors ? 1 : 0, 0.1)
+}
+// Each layer specifies onset, length, start and end frequency, gain and texture.
+// Texture 0 is a swept sine. 1 and 2 are soft and bright filtered noise.
+function synth(layers) {
+  const sr = ctx.sampleRate
+  const b = ctx.createBuffer(1, Math.ceil(sr * Math.max(...layers.map((l) => l[0] + l[1]))), sr)
+  const a = b.getChannelData(0)
+  for (const [offset, duration, f, end, level, texture = 0, attack = 0.0015] of layers) {
+    const n = Math.floor(duration * sr),
+      start = Math.floor(offset * sr),
+      bend = Math.pow(end / f, 1 / n)
+    let phase = 0,
+      low = 0,
+      slow = 0,
+      hz = f
+    for (let j = 0; j < n; j++, hz *= bend) {
+      let x
+      if (texture) {
+        const k = Math.min(0.93, (hz * tau) / sr)
+        low += k * (random() * 2 - 1 - low)
+        slow += k * 0.29 * (low - slow)
+        x = texture === 2 ? low - slow : low
+      } else {
+        phase += (tau * hz) / sr
+        x = Math.sin(phase)
+      }
+      const env = Math.min(1, j / (sr * attack)) * Math.exp((-6 * j) / n)
+      a[start + j] += level * x * env
+    }
+  }
+  return b
+}
+function play(id, layers, v = 1, p = 0, rate = 1, delay = 0, dry = false) {
+  if (!ctx || !volumeLevel || v < 0.008 || (dry && !cues)) return
+  if (voices.size >= 48 || (voices.size >= 32 && v < 0.4)) return
+  if (!bank.has(id)) bank.set(id, synth(layers))
+  const s = ctx.createBufferSource(),
+    amp = gain(panTo(dry ? ui : world, p), v)
+  s.buffer = bank.get(id)
+  s.playbackRate.value = rate
+  s.connect(amp)
+  voices.add(s)
+  s.onended = () => {
+    voices.delete(s)
+    s.disconnect()
+    amp.disconnect()
+  }
+  s.start(ctx.currentTime + delay)
+}
+function note(f, d, v, l = 0) {
+  play(
+    'n' + f + '/' + d,
+    [
+      [0, d, f, f, 0.82, 0, 0.004],
+      [0, d * 0.48, f * 2.01, f * 2, 0.18],
+      [0, d * 0.8, f * 0.997, f, 0.18],
+    ],
+    v,
+    0,
+    1,
+    l,
+    true,
+  )
+}
+export function tone(f = 610, d = 0.08, v = 0.12, l = 0) {
+  note(f, d, v, l)
+}
+export function menu(kind) {
+  if (!ctx) return
+  if (kind === 'hover') {
+    if (ctx.currentTime < nextHover) return
+    nextHover = ctx.currentTime + 0.065
+    play(
+      'hover',
+      [
+        [0, 0.036, 3100, 900, 0.13, 2],
+        [0, 0.045, 1060, 920, 0.034],
+      ],
+      0.68,
+      0,
+      1,
+      0,
+      true,
+    )
+  } else {
+    play(
+      'tap',
+      [
+        [0, 0.056, 3600, 920, 0.24, 2],
+        [0.009, 0.098, 340, 114, 0.12],
+        [0.027, 0.06, 1720, 880, 0.13, 2],
+      ],
+      0.89,
+      0,
+      kind === 'back' ? 0.78 : 1,
+      0,
+      true,
+    )
+  }
+}
+export function round(result, final = false) {
+  const notes =
+    result === undefined
+      ? [294, 440]
+      : result === 0
+        ? [440, 554, 659]
+        : result === 1
+          ? [330, 294, 220]
+          : [330, 330]
+  if (final) notes.push(result === 0 ? 880 : 165)
+  notes.forEach((f, i) => note(f, i === notes.length - 1 ? 0.78 : 0.32, 0.115, i * 0.114))
+  play(
+    'round',
+    [
+      [0, 0.54, 132, 48, 0.25],
+      [0.008, 0.39, 2800, 410, 0.12, 2, 0.04],
+    ],
+    0.83,
+    0,
+    1,
+    0,
+    true,
+  )
+}
+export function shot(k = 2, v = 1, p = 0) {
+  const variant = random() < 0.5 ? 0 : 1,
+    rate = 0.963 + random() * 0.074
+  if (!k) {
+    play('swish', [[0, 0.29, 2400, 340, 0.47, 2, 0.038]], v, p, rate)
+    return
+  }
+  const f = [1, 1.3, 1.07, 0.76, 0.91][k]
+  const far = v < 0.38
+  play(
+    'report' + k + variant + far,
+    [
+      [0, 0.054, far ? 1460 : 7200, 1040, far ? 0.47 : 0.73, 2, 0.00038],
+      [0.001, 0.21 / f, (far ? 840 : 1430) * f, 156, 0.98, 1],
+      [0.001, 0.2 / f, 167 * f, 43, 0.4],
+      [0.009, 0.18, 740, 175, 0.48, 2],
+      [0.032, 0.15, far ? 1350 : 4230, 410, 0.28, 2],
+      [0.052, 0.46 / f, 950, 290, 0.36, 1, 0.01],
+      [0.074, 0.094, far ? 1400 : 3100, 870, 0.14, 2],
+      [0.106, 0.32, 700, 185, 0.24, 1, 0.016],
+    ],
+    v,
+    p,
+    rate,
+  )
+}
+export function step(v, p = 0, surface = 'stone', local = false) {
+  if (local) {
+    foot = -foot
+    p = foot * 0.095
+  }
+  const layers = [
+    [0, 0.19, 342, 88, 0.58, 1, 0.006],
+    [0.004, 0.162, 119, 55, 0.186, 0, 0.005],
+    [0.014, 0.126, 1950, 580, 0.16, 2],
+    [0.061, 0.17, 1140, 345, 0.26, 2, 0.012],
+    [0.046, 0.162, 420, 138, 0.42, 1, 0.009],
+  ]
+  if (surface === 'metal')
+    layers.push(
+      [0, 0.14, 4800, 1250, 0.29, 2],
+      [0.004, 0.235, 474, 467, 0.058],
+      [0.01, 0.263, 728, 724, 0.029],
+    )
+  else if (surface === 'wood')
+    layers.push([0.007, 0.148, 227, 174, 0.13], [0.024, 0.18, 1350, 690, 0.24, 2])
+  else layers.push([0.028, 0.178, 3860, 620, 0.104, 2], [0.071, 0.086, 1700, 910, 0.135, 2])
+  play('sole' + surface + (random() < 0.5 ? 0 : 1), layers, v, p, 0.91 + random() * 0.17)
+}
+export function land(surface) {
+  step(1.1, 0, surface, true)
+  play(
+    'land',
+    [
+      [0, 0.26, 110, 42, 0.25],
+      [0.024, 0.285, 690, 120, 0.58, 1],
+      [0.09, 0.19, 1850, 380, 0.23, 2],
+    ],
+    0.94,
+  )
+}
+export function click(stage = 0) {
+  play(
+    'gear',
+    [
+      [0, 0.076, 6100, 1370, 0.35, 2],
+      [0, 0.089, 820, 188, 0.51, 1],
+      [0.028, 0.095, 3450, 1150, 0.42, 2],
+      [0.03, 0.113, 322, 142, 0.12],
+      [0.04, 0.071, 1624, 1622, 0.024],
+    ],
+    stage === 1 ? 0.76 : 1,
+    0.1,
+    [1, 0.82, 1.16][stage],
+  )
+  if (stage === 1) play('cloth', [[0, 0.28, 2400, 310, 0.26, 2, 0.021]], 1, 0.15)
+}
+export function hit(dead) {
+  play(
+    'hit',
+    [
+      [0, 0.088, 3970, 1290, 0.53, 2],
+      [0.006, 0.08, 1800, 580, 0.21, 1],
+    ],
+    1,
+    0,
+    1,
+    0,
+    true,
+  )
+  note(dead ? 880 : 740, 0.1, 0.127)
+  if (dead) note(1320, 0.26, 0.105, 0.058)
+}
+export function hurt() {
+  play('hurt', [
+    [0, 0.31, 510, 114, 0.79, 1],
+    [0, 0.27, 114, 45, 0.29],
+    [0.012, 0.18, 2850, 210, 0.22, 2],
+  ])
+}
+export function test(map) {
+  if (!ctx || !volumeLevel) return
+  air(false, map)
+  play(
+    'testLeft',
+    [
+      [0, 0.21, 340, 96, 0.73, 1],
+      [0.01, 0.14, 149, 65, 0.2],
+      [0.02, 0.15, 1950, 620, 0.32, 2],
+    ],
+    1,
+    -0.82,
+  )
+  play(
+    'testRight',
+    [
+      [0, 0.23, 415, 96, 0.74, 1],
+      [0.006, 0.24, 470, 460, 0.094],
+      [0.02, 0.13, 3400, 890, 0.34, 2],
+    ],
+    1,
+    0.82,
+    1,
+    0.34,
+  )
+  note(440, 0.32, 0.13, 0.67)
+  note(659, 0.5, 0.12, 0.78)
+}

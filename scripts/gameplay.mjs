@@ -1,0 +1,50 @@
+// Use the same simulation routines as the game, with rendering and audio stubbed out.
+import * as T from 'three'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+let dummy = new Proxy(() => dummy, {
+  get: (f, k) => (k == 'createImageData' ? () => ({ data: [] }) : dummy),
+})
+global.document = { createElement: () => ({ getContext: dummy }) }
+const { world, vec } = await import('../world.js')
+const src = readFileSync('game.js', 'utf8')
+const test = new Function(
+  'world',
+  'vec',
+  'T',
+  'assert',
+  `
+let room=null,atBase=()=>me.p.z>18,roaming=false,decals=[],S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sway,sprint,aim,hit,injury,flashT,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,fall,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
+let fx=new Proxy({},{get:()=>()=>{}}),$=()=>({hidden:true,classList:{remove(){}}}),save=()=>{}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.sin,cos=Math.cos,PI=Math.PI,rnd=()=>((seed=seed*16807%2147483647)/2147483647);let seed=1248
+` +
+    src.slice(src.indexOf('const weapons'), src.indexOf('let models')) +
+    src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
+    src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
+    `
+for(let m of [0,1]){
+ let w=world(new T.Scene(),m)
+ blocks=w.blocks;navigation()
+ people=Array.from({length:10},(_,i)=>({team:+(i>=5),name:'A'+i,p:vec(),root:{},blob:{},k:0,d:0}))
+ me=people[0];side=[0,0];round=0
+ nextRound()
+ const run=(t)=>{for(let i=0;i<Math.round(t*90);i++)player(1/90)}
+ keys={ShiftLeft:true};run(.5);assert.equal(me.energy,100)
+ assert(w.blocks.some(b=>b.surface==='wood')&&w.blocks.some(b=>b.surface==='metal'))
+ keys={KeyW:true,ShiftLeft:true};run(1)
+ console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
+ assert(Math.abs(me.energy-83)<.01)
+ me.p.set(8,0,9);run(1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
+ me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
+ me.p.set(0,0,15);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
+ keys={};round=0
+ while(!side.includes(4)&&round<9){
+ nextRound()
+ for(let i=0;i<8150&&phase=='active';i++)update(1/90)
+ console.log('Round',round,side,'duration',Math.round(90-time),'s','bot kills',people.reduce((n,a)=>n+a.k,0))
+ }
+ assert(side.includes(4))
+}
+`,
+)
+test(world, vec, T, assert)

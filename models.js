@@ -1,0 +1,481 @@
+import { finish } from './finish.js'
+import * as T from 'three'
+import { vec, mesh, group, box, rod, bake } from './world.js'
+const black = 0x161c21,
+  steel = 0x374249,
+  rubber = 0x252a2a,
+  trim = 0x59636a,
+  cloth = 0x49544e,
+  orange = 0xf08031
+export function gun(k) {
+  const g = group(),
+    b = (x, y, z, w, h, d, c = black) => box(g, x, y, z, w, h, d, c, true)
+  const tube = (z, z1, r, c, y = 0) => rod(g, vec(0, y, z), vec(0, y, z1), r, c, r, 12)
+  let side = k == 1,
+    long = k == 3,
+    base = k == 2,
+    accent = long ? 0x81705b : base ? 0x404a50 : 0x334048
+  if (k == 0) {
+    b(0, 0, -0.26, 0.048, 0.077, 0.27, trim)
+    b(0, 0, -0.08, 0.053, 0.08, 0.15, black)
+    b(0, 0, -0.16, 0.056, 0.13, 0.025, steel)
+  } else {
+    b(0, 0, -0.095, 0.105, 0.117, 0.36, accent)
+    b(0, -0.055, -0.105, 0.1, 0.08, 0.32, black)
+    b(0, -0.154, -0.03, 0.078, 0.174, 0.09, rubber).rotation.x = -0.23
+    b(0, 0.046, -0.095, 0.09, 0.053, 0.36, steel)
+    b(0, 0.07, -0.09, 0.08, 0.019, 0.36, black)
+    for (let i = 0; i < 16; i++) b(0, 0.084, 0.058 - i * 0.02, 0.087, 0.016, 0.011, trim)
+    for (let s of [-1, 1]) {
+      b(s * 0.053, 0.008, -0.093, 0.009, 0.043, 0.167, black)
+      b(s * 0.06, 0.015, -0.05, 0.019, 0.02, 0.06, trim)
+      b(s * 0.052, -0.024, 0.01, 0.008, 0.01, 0.035, orange)
+      for (let i = 0; i < 3; i++) b(s * 0.054, -0.022, -0.132 - i * 0.033, 0.008, 0.009, 0.017, trim)
+    }
+    if (!side) {
+      b(0, 0, 0.175, 0.094, 0.106, 0.21, black)
+      b(0, -0.18, -0.194, 0.085, 0.225, 0.12, base ? black : steel).rotation.x = 0.16
+      let len = long ? 0.42 : base ? 0.205 : 0.33
+      tube(-0.26, -0.37 - len, 0.032, steel)
+      tube(-0.36 - len, -0.46 - len, 0.04, black)
+      tube(-0.4 - len, -0.41 - len, 0.041, trim)
+      b(0, -0.003, -0.27 - len / 2, 0.1, 0.105, len, accent)
+      for (let i = 0; i < len / 0.028; i++) {
+        b(0, 0.057, -0.27 - i * 0.028, 0.07, 0.016, 0.014, steel)
+        for (let s of [-1, 1]) b(s * 0.05, 0.006, -0.27 - i * 0.028, 0.01, 0.036, 0.014, black)
+      }
+      b(0, 0, -0.25, 0.119, 0.14, 0.04, black)
+      b(0, 0, -0.27, 0.105, 0.112, 0.012, orange)
+      b(0, 0.092, -0.087, 0.122, 0.044, 0.144, steel)
+      // enclosed reflex window
+      for (let s of [-1, 1]) {
+        b(s * 0.076, 0.164, -0.085, 0.016, 0.147, 0.075, black)
+        b(s * 0.065, 0.233, -0.085, 0.016, 0.039, 0.075, black).rotation.z = s * 0.76
+        b(s * 0.077, 0.125, -0.084, 0.024, 0.046, 0.085, steel)
+        b(s * 0.079, 0.125, -0.043, 0.011, 0.01, 0.003, orange)
+      }
+      b(0, 0.245, -0.085, 0.13, 0.016, 0.075, black)
+      b(0, 0.112, -0.085, 0.149, 0.014, 0.074, black)
+      for (let s of [-1, 1]) {
+        for (let j = 0; j < 3; j++) tube(-0.102 - j * 0.008, -0.105 - j * 0.008, 0.021, black, 0.13)
+        for (let y of [0.128, 0.222]) {
+          let x = s * 0.074
+          rod(g, vec(x, y, -0.054), vec(x, y, -0.044), 0.008, trim)
+          rod(g, vec(x, y, -0.045), vec(x, y, -0.042), 0.004, black, 0.004, 6)
+        }
+        for (let i = 0; i < 6; i++) b(0.084 * s, 0.175 + i * 0.005, -0.079, 0.003, 0.002, 0.054, trim)
+      }
+      b(0, 0.082, -0.004, 0.06, 0.023, 0.018, orange)
+    } else {
+      b(0, 0.08, 0.04, 0.09, 0.054, 0.044, black)
+      b(0, 0.1, -0.245, 0.014, 0.032, 0.02, orange)
+    }
+  }
+  // gloved hands and sleeves
+  function arm(a, m, e) {
+    limb(g, a, m, 0.105, 0.079, 0x566057)
+    let axis = vec(...m).sub(vec(...a))
+    for (let j = 1; j <= 7; j++) {
+      let start = vec(...a).addScaledVector(axis, j * 0.114)
+      rod(
+        g,
+        start,
+        start.clone().addScaledVector(axis, 0.036),
+        0.113 - j * 0.003,
+        j == 7 ? black : cloth,
+        0.104 - j * 0.003,
+        14,
+      )
+    }
+    limb(g, m, e, 0.079, 0.06, rubber)
+    oval(g, ...e, 0.061, 0.062, 0.073, rubber)
+  }
+  arm([0.295, -0.4, 0.39], [0.046, -0.21, 0.07], [0.007, -0.146, -0.011])
+  if (k > 1) {
+    arm([-0.455, -0.34, 0.28], [-0.15, -0.144, -0.235], [-0.068, -0.063, -0.345])
+    for (let i = 0; i < 4; i++) b(-0.054, -0.047, -0.29 - i * 0.033, 0.084, 0.09, 0.03, steel)
+    b(-0.068, -0.006, -0.35, 0.052, 0.06, 0.136, rubber)
+    b(-0.15, -0.145, -0.236, 0.154, 0.15, 0.05, black).rotation.y = -0.6
+  }
+  bake(g, false)
+  finish(g.children[0].material, 'hand')
+  return g
+}
+// Each section is an elliptical profile with its own centre and radius.
+function loft(g, rows, c, n = 12) {
+  let verts = [],
+    idx = [],
+    uv = []
+  rows.forEach(([y, x, z, w, d], j) => {
+    for (let i = 0; i < n; i++) {
+      let a = (i * 2 * Math.PI) / n,
+        k = j * n + i,
+        l = j * n + ((i + 1) % n)
+      verts.push(x + w * Math.sin(a), y, z + d * Math.cos(a))
+      uv.push(i / n, j / rows.length)
+      if (j) idx.push(k - n, l - n, k, k, l - n, l)
+    }
+  })
+  for (let i = 1, k = (rows.length - 1) * n; i < n - 1; i++) idx.push(0, i + 1, i, k, k + i, k + i + 1)
+  let geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  geo.computeVertexNormals()
+  return mesh(geo, new T.MeshStandardMaterial({ color: c }), g, 0, 0, 0)
+}
+function oval(g, x, y, z, w, h, d, c) {
+  let o = mesh(new T.SphereGeometry(1, 12, 8), new T.MeshStandardMaterial({ color: c }), g, x, y, z)
+  o.scale.set(w, h, d)
+  return o
+}
+function limb(g, start, end, r, r1, c) {
+  let a = vec(...start),
+    v = vec(...end).sub(a),
+    h = v.length()
+  let o = loft(
+    g,
+    [
+      [0, 0, 0, r * 0.85, r * 0.8],
+      [h * 0.13, 0, 0, r, r],
+      [h * 0.41, 0, 0, r * 1.02, r],
+      [h * 0.49, 0, 0, r * 0.94, r * 0.92],
+      [h * 0.6, 0, 0, r * 0.97, r],
+      [h * 0.9, 0, 0, r1, r1],
+      [h, 0, 0, r1 * 0.81, r1 * 0.87],
+    ],
+    c,
+  )
+  o.position.copy(a)
+  o.quaternion.setFromUnitVectors(vec(0, 1, 0), v.normalize())
+  return o
+}
+function ready(g) {
+  bake(g, false)
+  let o = g.children[0]
+  o.material = finish(o.material, 'agent')
+  o.receiveShadow = true
+  return g
+}
+const templates = []
+function rig(enemy) {
+  let torso = group(),
+    suit = enemy ? 0xb08b60 : 0x536879,
+    gear = enemy ? 0x564a37 : 0x303f48,
+    web = enemy ? 0x776449 : 0x4a5657,
+    band = enemy ? 0xff5d18 : 0x28bce5,
+    sole = 0x151914
+  const b = (...a) => box(torso, ...a),
+    r = (...a) => box(torso, ...a, true)
+  loft(
+    torso,
+    [
+      [0.79, 0, 0.04, 0.13, 0.105],
+      [0.86, 0, 0.054, 0.191, 0.146],
+      [0.97, 0, 0.054, 0.177, 0.112],
+      [1.12, 0, 0.02, 0.162, 0.127],
+      [1.34, 0, -0.025, 0.224, 0.135],
+      [1.435, 0, -0.04, 0.204, 0.108],
+      [1.49, 0, -0.058, 0.1, 0.081],
+    ],
+    suit,
+  )
+  loft(
+    torso,
+    [
+      [1.008, 0, 0.025, 0.18, 0.143],
+      [1.065, 0, 0.021, 0.204, 0.158],
+      [1.26, 0, -0.023, 0.226, 0.17],
+      [1.398, 0, -0.04, 0.192, 0.144],
+      [1.43, 0, -0.039, 0.164, 0.133],
+    ],
+    gear,
+  )
+  r(0, 1.235, -0.16, 0.318, 0.287, 0.093, gear).rotation.x = -0.18
+  r(0, 1.225, 0.142, 0.326, 0.38, 0.162, gear).rotation.x = -0.14
+  r(0, 1.2, 0.229, 0.294, 0.271, 0.093, web).rotation.x = -0.14
+  for (let j = 0; j < 5; j++) {
+    b(0, 1.076 + j * 0.049, 0.294 - 0.007 * j, 0.284, 0.023, 0.014, gear)
+    b(0, 1.135 + j * 0.047, -0.2, 0.303, 0.021, 0.021, web)
+  }
+  b(0, 1.364, 0.234, 0.145, 0.052, 0.017, band)
+  for (let i = -1; i <= 1; i++) {
+    r(i * 0.092, 1.117, -0.189, 0.089, 0.172, 0.078, web)
+    b(i * 0.092, 1.158, -0.229, 0.083, 0.044, 0.019, gear)
+    b(i * 0.092, 1.114, -0.239, 0.018, 0.076, 0.012, black)
+  }
+  loft(
+    torso,
+    [
+      [0.93, 0, 0.055, 0.206, 0.15],
+      [1.005, 0, 0.04, 0.204, 0.146],
+    ],
+    black,
+  )
+  for (let i = 0; i < 10; i++) {
+    let a = i * 0.628
+    b(0.198 * Math.sin(a), 0.965, 0.045 + 0.15 * Math.cos(a), 0.084, 0.091, 0.043, gear).rotation.y = a
+  }
+  // Hood, helmet shell, ear cups, goggle lenses, nose bridge and microphone.
+  loft(
+    torso,
+    [
+      [1.39, 0, -0.082, 0.087, 0.079],
+      [1.47, 0, -0.092, 0.086, 0.084],
+      [1.507, 0, -0.135, 0.081, 0.083],
+      [1.56, 0, -0.125, 0.097, 0.103],
+      [1.626, 0, -0.11, 0.104, 0.119],
+      [1.721, 0, -0.1, 0.1, 0.105],
+    ],
+    black,
+  )
+  for (let j = 0; j < 3; j++)
+    oval(torso, 0, 1.435 + j * 0.025, -0.091, 0.126, 0.044, 0.115, gear).rotation.z = j * 0.19
+  loft(
+    torso,
+    [
+      [1.628, 0, -0.086, 0.131, 0.143],
+      [1.662, 0, -0.095, 0.145, 0.157],
+      [1.727, 0, -0.091, 0.141, 0.153],
+      [1.78, 0, -0.092, 0.115, 0.127],
+      [1.802, 0, -0.09, 0.071, 0.085],
+      [1.81, 0, -0.09, 0.012, 0.014],
+    ],
+    gear,
+    16,
+  )
+  oval(torso, 0, 1.662, -0.17, 0.147, 0.031, 0.118, black)
+  b(0, 1.717, -0.252, 0.066, 0.086, 0.036, steel)
+  b(0, 1.729, -0.273, 0.047, 0.032, 0.018, black)
+  b(0, 1.59, -0.235, 0.028, 0.036, 0.025, steel)
+  oval(torso, 0.062, 1.511, -0.234, 0.029, 0.016, 0.017, black)
+  rod(torso, vec(0.137, 1.572, -0.114), vec(0.069, 1.515, -0.235), 0.006, steel)
+  for (let s of [-1, 1]) {
+    oval(torso, 0.051 * s, 1.608, -0.217, 0.064, 0.043, 0.032, 0x10161a).rotation.y = -s * 0.21
+    oval(torso, 0.051 * s, 1.611, -0.232, 0.056, 0.031, 0.024, enemy ? 0xed681b : 0x42798e).rotation.y =
+      -s * 0.23
+    b(0.051 * s, 1.623, -0.255, 0.066, 0.006, 0.005, 0xffdda3).rotation.y = -s * 0.23
+    oval(torso, 0.129 * s, 1.599, -0.084, 0.039, 0.072, 0.064, black)
+    oval(torso, 0.152 * s, 1.599, -0.088, 0.023, 0.051, 0.046, web)
+    b(s * 0.134, 1.691, -0.108, 0.024, 0.045, 0.156, steel)
+    b(s * 0.13, 1.44, -0.02, 0.074, 0.057, 0.256, web)
+    b(s * 0.15, 1.224, 0.268, 0.032, 0.294, 0.021, black).rotation.x = -0.14
+    r(s * 0.206, 0.947, 0.061, 0.092, 0.148, 0.156, web)
+    let shoulder = [s * 0.219, 1.378, -0.044],
+      elbow = s > 0 ? [0.299, 1.186, -0.207] : [-0.167, 1.172, -0.263],
+      fist = s > 0 ? [0.081, 1.334, -0.315] : [0.016, 1.369, -0.576]
+    oval(torso, ...shoulder, 0.102, 0.102, 0.11, suit)
+    limb(torso, shoulder, elbow, 0.097, 0.074, suit)
+    let v = vec(...elbow).sub(vec(...shoulder))
+    rod(
+      torso,
+      vec(...shoulder).addScaledVector(v, 0.24),
+      vec(...shoulder).addScaledVector(v, 0.49),
+      0.101,
+      band,
+      0.095,
+    )
+    oval(torso, ...elbow, 0.078, 0.081, 0.083, gear)
+    limb(torso, elbow, fist, 0.074, 0.054, suit)
+    oval(torso, ...fist, 0.06, 0.068, 0.076, black)
+  }
+  b(-0.153, 1.402, 0.201, 0.02, 0.36, 0.021, black).rotation.z = 0.09
+  b(0.075, 1.408, -0.307, 0.084, 0.105, 0.476, black)
+  b(0.045, 1.409, -0.561, 0.074, 0.078, 0.286, steel)
+  b(0.076, 1.453, -0.23, 0.085, 0.081, 0.153, black)
+  b(0.065, 1.499, -0.382, 0.058, 0.073, 0.1, black)
+  b(0.055, 1.296, -0.436, 0.065, 0.165, 0.088, black).rotation.x = 0.14
+  rod(torso, vec(0.045, 1.41, -0.67), vec(0.045, 1.41, -0.851), 0.019, black)
+  ready(torso)
+  const legs = [-1, 1].map((s) => {
+    let thigh = group(),
+      calf = group()
+    loft(
+      thigh,
+      [
+        [-0.416, 0, 0, 0.083, 0.09],
+        [-0.339, 0.006, 0, 0.095, 0.101],
+        [-0.308, 0, 0, 0.086, 0.097],
+        [-0.27, 0, 0, 0.094, 0.105],
+        [-0.17, 0, 0, 0.101, 0.121],
+        [-0.08, 0, 0, 0.107, 0.131],
+        [0.035, 0, 0, 0.105, 0.125],
+      ],
+      suit,
+    )
+    rod(thigh, vec(0, -0.27, 0), vec(0, -0.233, 0), 0.108, gear)
+    box(thigh, 0.082 * s, -0.153, 0.036, 0.089, 0.153, 0.14, web, true)
+    box(thigh, 0.128 * s, -0.119, 0.036, 0.021, 0.053, 0.142, gear)
+    loft(
+      calf,
+      [
+        [-0.41, 0, 0, 0.063, 0.077],
+        [-0.323, 0, 0.012, 0.078, 0.081],
+        [-0.3, 0, 0.016, 0.069, 0.077],
+        [-0.279, 0, 0.017, 0.081, 0.092],
+        [-0.192, 0, 0.021, 0.086, 0.098],
+        [-0.121, 0, 0.012, 0.085, 0.084],
+        [0, 0, 0, 0.076, 0.08],
+      ],
+      suit,
+    )
+    oval(calf, 0, 0, 0, 0.082, 0.081, 0.085, suit)
+    oval(calf, 0, -0.026, -0.067, 0.076, 0.097, 0.042, gear)
+    box(calf, 0, -0.025, -0.104, 0.102, 0.107, 0.03, steel, true)
+    rod(calf, vec(0, -0.102, 0), vec(0, -0.074, 0), 0.092, gear)
+    loft(
+      calf,
+      [
+        [-0.48, 0, -0.039, 0.072, 0.142],
+        [-0.426, 0, -0.048, 0.075, 0.15],
+        [-0.38, 0, -0.006, 0.069, 0.093],
+        [-0.31, 0, 0, 0.069, 0.079],
+      ],
+      gear,
+    )
+    box(calf, 0, -0.48, -0.046, 0.15, 0.054, 0.285, sole, true)
+    for (let i = 0; i < 4; i++)
+      box(calf, 0, -0.409 + i * 0.022, -0.119 + i * 0.013, 0.099, 0.01, 0.02, black)
+    ready(calf)
+    ready(thigh)
+    calf.position.y = -0.403
+    thigh.add(calf)
+    return thigh
+  })
+  return { torso, legs }
+}
+let shadowMap
+export function soldier(p, enemy) {
+  let src = (templates[enemy] ??= rig(enemy)),
+    root = group(p),
+    body = src.torso.clone(),
+    legs = src.legs.map((a) => a.clone())
+  root.add(body, ...legs)
+  if (!shadowMap) {
+    let c = document.createElement('canvas')
+    c.width = c.height = 64
+    let g = c.getContext('2d'),
+      f = g.createRadialGradient(32, 32, 2, 32, 32, 32)
+    f.addColorStop(0, '#050912bf')
+    f.addColorStop(0.55, '#05091255')
+    f.addColorStop(1, '#05091200')
+    g.fillStyle = f
+    g.fillRect(0, 0, 64, 64)
+    shadowMap = new T.CanvasTexture(c)
+  }
+  let blob = mesh(
+    new T.PlaneGeometry(1.3, 1.14),
+    new T.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }),
+    p,
+    0,
+    0.018,
+    0,
+  )
+  blob.rotation.x = -Math.PI / 2
+  let proxy = (simplified[enemy] ??= distant(enemy)).clone()
+  root.add(proxy)
+  return { root, body, legs, blob, proxy }
+}
+export function pose(a, far) {
+  let speed = Math.min(1, a.speed / 3.1),
+    t = a.walk,
+    weight = Math.abs(Math.cos(t)) * speed
+  a.proxy.visible = far
+  a.body.visible = a.legs[0].visible = a.legs[1].visible = !far
+  if (far) {
+    for (let i = 0; i < 2; i++) {
+      let l = a.proxy.children[i + 1],
+        s = i ? 1 : -1
+      l.position.set(s * 0.114, 0.89, 0.036)
+      l.rotation.set(s * (Math.sin(t) * speed * 0.45 + 0.127 * (1 - speed)), s * 0.09, s * 0.113)
+    }
+    return
+  }
+  let angle = a.pitch * 0.72,
+    turn = Math.sin(t) * 0.075 * speed
+  a.body.rotation.set(angle, turn, Math.cos(t) * 0.033 * speed, 'YXZ')
+  a.body.position.set(
+    Math.sin(t) * 0.023 * speed,
+    -0.039 - weight * 0.032 - a.alert * 0.19 + 1.26 * (1 - Math.cos(angle)),
+    -1.26 * Math.sin(angle),
+  )
+  for (let i = 0; i < 2; i++) {
+    let thigh = a.legs[i],
+      s = i ? 1 : -1,
+      v = t + Math.PI * i
+    let advance = Math.sin(v) * 0.49 * speed,
+      knee = 0.35 + Math.max(0, -Math.cos(v)) * 0.93 * speed
+    thigh.position.set(s * 0.102, 0.886 - weight * 0.03, 0.04 + s * 0.059 * (1 - speed))
+    thigh.rotation.set(
+      0.17 + advance + 0.22 * knee * speed - s * 0.13 * (1 - speed),
+      s * 0.08,
+      s * (0.168 - 0.086 * speed),
+    )
+    thigh.children[1].rotation.x = -knee
+  }
+}
+// Silhouette rig for distant figures. Three draws and no per-pixel fabric pass.
+function distant(enemy) {
+  let g = group(),
+    s = enemy ? 0xa87d50 : 0x4d6173,
+    h = enemy ? 0x594935 : 0x273845,
+    c = enemy ? 0xff691f : 0x3fdcff
+  loft(
+    g,
+    [
+      [0.79, 0, 0, 0.174, 0.115],
+      [0.96, 0, 0, 0.194, 0.157],
+      [1.1, 0, 0, 0.169, 0.151],
+      [1.375, 0, -0.03, 0.249, 0.184],
+      [1.46, 0, -0.07, 0.172, 0.12],
+    ],
+    s,
+    8,
+  )
+  box(g, 0, 1.21, -0.01, 0.383, 0.431, 0.43, h)
+  box(g, 0, 1.28, 0.212, 0.283, 0.28, 0.102, h)
+  box(g, 0, 1.37, 0.269, 0.16, 0.05, 0.014, c)
+  loft(
+    g,
+    [
+      [1.421, 0, -0.097, 0.085, 0.08],
+      [1.627, 0, -0.09, 0.136, 0.143],
+      [1.735, 0, -0.09, 0.143, 0.151],
+      [1.804, 0, -0.09, 0.082, 0.097],
+    ],
+    h,
+    8,
+  )
+  box(g, 0, 1.623, -0.231, 0.227, 0.052, 0.047, c)
+  for (let i of [-1, 1]) {
+    let elbow = vec(0.246 * i, 1.19, -0.197)
+    rod(g, vec(0.223 * i, 1.406, -0.045), elbow, 0.105, s, 0.071, 7)
+    rod(g, vec(0.227 * i, 1.369, -0.073), vec(0.234 * i, 1.288, -0.117), 0.106, c, 0.102, 7)
+    rod(g, elbow, vec(0.038, 1.325, -0.412 + i * 0.127), 0.074, h, 0.064, 6)
+  }
+  box(g, 0.051, 1.377, -0.477, 0.103, 0.126, 0.567, black)
+  box(g, 0.051, 1.459, -0.318, 0.069, 0.088, 0.153, black)
+  bake(g, false)
+  let legs = [-1, 1].map((s) => {
+    let l = group()
+    loft(
+      l,
+      [
+        [-0.88, 0, 0, 0.066, 0.078],
+        [-0.52, 0, 0, 0.084, 0.105],
+        [-0.43, 0, -0.055, 0.081, 0.099],
+        [-0.234, 0, -0.01, 0.096, 0.122],
+        [0.03, 0, 0, 0.113, 0.112],
+      ],
+      h,
+      7,
+    )
+    box(l, 0, -0.84, -0.06, 0.142, 0.105, 0.28, black)
+    bake(l, false)
+    return l
+  })
+  for (let x of [g, ...legs]) x.children[0].material = new T.MeshLambertMaterial({ vertexColors: true })
+  g.add(...legs)
+  return g
+}
+const simplified = []

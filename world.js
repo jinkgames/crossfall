@@ -1,0 +1,598 @@
+import { finish } from './finish.js'
+import { landscape, atmosphere } from './terrain.js'
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+export const vec = (x, y, z) => new T.Vector3(x, y, z)
+export const group = (p) => {
+  let g = new T.Group()
+  p?.add(g)
+  return g
+}
+export function mesh(g, m, p, x, y, z) {
+  let o = new T.Mesh(g, m)
+  o.position.set(x, y, z)
+  p.add(o)
+  return o
+}
+const unit = new T.BoxGeometry(),
+  bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.12)
+const materials = {}
+export function box(p, x, y, z, w, h, d, c, b = false) {
+  let o = mesh(
+    b ? bevel : unit,
+    c.isMaterial ? c : (materials[c] ??= new T.MeshStandardMaterial({ color: c, roughness: 0.72 })),
+    p,
+    x,
+    y,
+    z,
+  )
+  o.scale.set(w, h, d)
+  return o
+}
+export function rod(p, a, b, r, c, r2 = r, n = 10) {
+  let v = b.clone().sub(a),
+    mid = a.clone().lerp(b, 0.5),
+    o = mesh(
+      new T.CylinderGeometry(r2, r, v.length(), n),
+      c.isMaterial ? c : (materials[c] ??= new T.MeshStandardMaterial({ color: c })),
+      p,
+      ...mid.toArray(),
+    )
+  o.quaternion.setFromUnitVectors(vec(0, 1, 0), v.normalize())
+  return o
+}
+export function bake(root, lit = true) {
+  let groups = new Map()
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    let key = o.material.map ? o.material : null
+    if (!groups.has(key)) groups.set(key, [])
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(),
+      col = o.material.color
+    g.applyMatrix4(o.matrixWorld)
+    let count = g.attributes.position.count,
+      c = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) col.toArray(c, i * 3)
+    g.setAttribute('color', new T.BufferAttribute(c, 3))
+    groups.get(key).push(g)
+  })
+  root.clear()
+  for (let [k, geos] of groups) {
+    let m = k ? k.clone() : new T.MeshStandardMaterial({ roughness: 0.84 })
+    m.vertexColors = true
+    m.color.set(0xffffff)
+    if (lit) finish(m, 'world')
+    let o = mesh(mergeGeometries(geos), m, root, 0, 0, 0)
+    o.receiveShadow = o.castShadow = lit
+    for (let g of geos) g.dispose()
+  }
+  return root
+}
+function surface(base, kind) {
+  let c = document.createElement('canvas')
+  c.width = c.height = 512
+  let ctx = c.getContext('2d')
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, 512, 512)
+  for (let size = 128; size >= 1; size /= 2) {
+    let n = document.createElement('canvas')
+    n.width = n.height = 512 / size
+    let a = n.getContext('2d'),
+      data = a.createImageData(n.width, n.width)
+    for (let j = 0; j < data.data.length; j += 4) {
+      let v = Math.random() * 255
+      data.data.set([v, v, v, 255], j)
+    }
+    a.putImageData(data, 0, 0)
+    ctx.globalAlpha = size == 1 ? (kind == 1 ? 0.32 : 0.19) : 0.085
+    ctx.drawImage(n, 0, 0, 512, 512)
+  }
+  ctx.globalAlpha = 1
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = i % 2 ? '#fff6dc27' : '#19151033'
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 4, Math.random() * 3)
+  }
+  if (kind == 0) {
+    for (let i = 0; i < 512; i += 128) {
+      ctx.fillStyle = '#181a1e55'
+      ctx.fillRect(i, 0, 2, 512)
+      ctx.fillStyle = '#fff6'
+      ctx.fillRect(i + 2, 0, 1, 512)
+      for (let j = 0; j < 512; j += 256) {
+        ctx.fillStyle = '#0005'
+        ctx.fillRect(i, j, 128, 2)
+        for (let dx of [14, 114])
+          for (let dy of [20, 126, 236]) {
+            ctx.beginPath()
+            ctx.arc(i + dx, j + dy, 2.5, 0, 7)
+            ctx.fill()
+          }
+      }
+    }
+    for (let i = 0; i < 190; i++) {
+      ctx.fillStyle = '#37271a0b'
+      ctx.fillRect(Math.random() * 512, (i % 2) * 256, Math.random() * 10, Math.random() * 146)
+    }
+  }
+  if (kind == 3) {
+    for (let i = 0; i < 1700; i++) {
+      ctx.fillStyle = randTint()
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 3, Math.random() * 117)
+    }
+    function randTint() {
+      return Math.random() < 0.6 ? '#2516111b' : '#ffe2b917'
+    }
+    for (let i = 0; i < 512; i += 32) {
+      ctx.fillStyle = '#160c0755'
+      ctx.fillRect(i, 0, 2, 512)
+      ctx.fillStyle = '#ffffea66'
+      ctx.fillRect(i + 2, 0, 1, 512)
+    }
+  }
+  if (kind == 4)
+    for (let y = 0; y < 512; y += 16) {
+      for (let x = y % 32 == 0 ? -24 : 0; x < 512; x += 48) {
+        ctx.fillStyle = '#1008001b'
+        ctx.fillRect(x, y, 47, 15)
+        ctx.fillStyle = 'rgba(73,46,32,' + Math.random() * 0.28 + ')'
+        ctx.fillRect(x + 1, y + 1, 45, 13)
+        ctx.fillStyle = '#302b2850'
+        ctx.fillRect(x, y, 48, 1)
+        ctx.fillRect(x, y, 1, 16)
+      }
+    }
+  if (kind == 2)
+    for (let i = 0; i < 512; i += 22) {
+      ctx.fillStyle = '#130f0e40'
+      ctx.fillRect(i, 0, 6, 512)
+      ctx.fillStyle = '#fff3'
+      ctx.fillRect(i + 6, 0, 3, 512)
+    }
+  let map = new T.CanvasTexture(c)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.anisotropy = 4
+  map.colorSpace = T.SRGBColorSpace
+  return new T.MeshStandardMaterial({ map })
+}
+const concrete = surface('#d3cdc0', 0),
+  gravel = surface('#bbb7aa', 1),
+  siding = surface('#b4b4ad', 2)
+function sign(root, x, y, z, w, h, text, bg = '#243e45', fg = '#f6e9ce', ang = 0) {
+  let c = document.createElement('canvas')
+  c.width = 512
+  c.height = 256
+  let a = c.getContext('2d')
+  a.fillStyle = bg
+  a.fillRect(0, 0, 512, 256)
+  a.textAlign = 'center'
+  a.textBaseline = 'middle'
+  a.font = 'bold 196px Arial'
+  a.fillStyle = fg
+  a.fillText(text, 256, 138, 470)
+  for (let i = 0; i < 1600; i++) {
+    a.fillStyle = '#170f0030'
+    a.fillRect(Math.random() * 512, Math.random() * 256, 3, 3)
+  }
+  let t = new T.CanvasTexture(c)
+  t.colorSpace = T.SRGBColorSpace
+  t.anisotropy = 4
+  let o = mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t }), root, x, y, z)
+  o.rotation.y = ang
+}
+const wood = surface('#977a56', 3),
+  brick = surface('#b1a59a', 4)
+const steelTex = surface('#9e9c94', 2),
+  olive = surface('#64684c', 3)
+export function world(scene, indoor) {
+  let root = group(scene),
+    solid = group(root),
+    vil = group(root),
+    blocks = [],
+    seed = 1833
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const steel = 0x43545b,
+    light = 0xcfd1c5,
+    orange = 0xd86129,
+    yellow = 0xffab2f,
+    ink = 0x273842,
+    blue = 0x417383
+  function block(x, y, z, w, h, d, c = concrete, collision = true) {
+    let o = box(solid, x, y + h / 2, z, w, h, d, c)
+    if (c.isMaterial) {
+      o.geometry = unit.clone()
+      let { uv, normal } = o.geometry.attributes
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(
+          i,
+          (uv.getX(i) * (normal.getX(i) ? d : w)) / 5,
+          (uv.getY(i) * (normal.getY(i) ? d : h)) / 5,
+        )
+    }
+    if (collision) {
+      const bounds = new T.Box3(vec(x - w / 2, y, z - d / 2), vec(x + w / 2, y + h, z + d / 2))
+      bounds.surface =
+        c === wood || c === olive
+          ? 'wood'
+          : typeof c === 'number' || c.map === steelTex.map
+            ? 'metal'
+            : 'stone'
+      blocks.push(bounds)
+    }
+    return o
+  }
+  let trim = (...a) => box(solid, ...a)
+  let pipe = (a, b, r, c) => rod(solid, vec(...a), vec(...b), r, c)
+  function line(a, b, r, c) {
+    rod(vil, vec(...a), vec(...b), r, c, r, 6)
+  }
+  function crate(x, z, h = 1.08, w = 1.65, y = 0) {
+    block(x, y, z, w, h, w, indoor ? olive : wood)
+    for (let a of [-1, 1])
+      for (let b of [-1, 1]) {
+        for (let offset of [0.15, h - 0.15])
+          trim(x + a * (w * 0.5 - 0.06), y + offset, z + b * (w / 2 + 0.025), 0.065, 0.065, 0.025, steel)
+        trim(x + a * w * 0.5, y + 0.17, z + b * (w / 2 - 0.12), 0.06, 0.22, 0.27, steel)
+      }
+
+    for (let s of [-1, 1]) {
+      for (let t of [-1, 1])
+        trim(
+          x + s * (w / 2 - 0.06),
+          y + h / 2,
+          z + t * (w / 2 - 0.06),
+          0.16,
+          h,
+          0.16,
+          indoor ? 0x6d7351 : 0xbe9c6f,
+        )
+      for (let i of [0.08, h - 0.08]) {
+        trim(x, y + i, z + (s * w) / 2, w, 0.12, 0.06, indoor ? 0x6d7351 : 0xbe9c6f)
+        trim(x + (s * w) / 2, y + i, z, 0.06, 0.12, w, indoor ? 0x6d7351 : 0xbe9c6f)
+      }
+      trim(
+        x,
+        y + h / 2,
+        z + s * (w / 2 + 0.012),
+        Math.hypot(w - 0.1, h - 0.25),
+        0.1,
+        0.05,
+        indoor ? 0x797e57 : 0xb69165,
+      ).rotation.z = s * Math.atan2(h - 0.25, w - 0.1)
+      trim(x + 0.24, y + h * 0.66, z + s * (w / 2 + 0.04), 0.35, 0.23, 0.02, 0xe0d8b4)
+    }
+  }
+  function container(x, z, wide, c, y = 0) {
+    let w = wide ? 6.1 : 2.6,
+      d = wide ? 2.6 : 6.1
+    let mat = steelTex.clone()
+    mat.color.set(c).multiplyScalar(2.1)
+    block(x, y, z, w, 2.65, d, mat)
+    for (let s of [-1, 1]) {
+      for (let t of [-1, 1])
+        trim(x + s * (w / 2 - 0.06), y + 1.325, z + t * (d / 2 - 0.06), 0.18, 2.65, 0.18, steel)
+      for (let i of [0.07, 2.58]) {
+        trim(x, y + i, z + (s * d) / 2, w, 0.12, 0.09, c)
+        trim(x + (s * w) / 2, y + i, z, 0.09, 0.12, d, c)
+      }
+      for (let i = -2.72; i < 2.9; i += 0.32)
+        trim(
+          x + (wide ? i : (s * w) / 2),
+          y + 1.31,
+          z + (wide ? (s * d) / 2 : i),
+          wide ? 0.14 : 0.08,
+          2.4,
+          wide ? 0.08 : 0.14,
+          c,
+        )
+      for (let i of [-0.85, -0.31, 0.31, 0.85])
+        trim(
+          x + (wide ? (s * w) / 2 : i),
+          y + 1.33,
+          z + (wide ? i : (s * d) / 2),
+          0.07,
+          2.45,
+          0.07,
+          light,
+        )
+    }
+    sign(root, x, y + 1.86, z + d / 2 + 0.07, wide ? 2.2 : 1.3, 0.58, '//  APEX', '#e4dfce', '#203342')
+  }
+  function rail(x, z, w, y = 3, axis = 0) {
+    for (let h of [0.52, 1]) trim(x, y + h, z, axis ? 0.07 : w, 0.07, axis ? w : 0.07, yellow)
+    for (let i = -w / 2; i <= w / 2 + 0.01; i += w / Math.ceil(w / 2))
+      trim(x + (axis ? 0 : i), y + 0.5, z + (axis ? i : 0), 0.075, 1, 0.075, yellow)
+  }
+  block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
+  for (let x of [-17, -9, 9, 17]) {
+    for (let z = -24; z <= 24; z += 3) trim(x, 0.004, z, 0.11, 0.008, 1.8, 0xe8bf64)
+  }
+  for (let s of [-1, 1]) {
+    block(0, 0, 28 * s, 44, indoor ? 11 : 4, 1, indoor ? brick : concrete)
+    block(21 * s, 0, 0, 1, indoor ? 11 : 3.6, 56, indoor ? brick : concrete)
+    trim(0, 1.22, 27.48 * s, 41, 0.32, 0.05, s > 0 ? blue : orange)
+    trim(20.48 * s, 1.24, 0, 0.05, 0.32, 55, s > 0 ? orange : blue)
+    for (let i = -18; i <= 18; i += 6) {
+      trim(i, 2, 27.4 * s, 0.38, 4, 0.34, steel)
+      trim(20.45 * s, 1.88, i, 0.4, 3.76, 0.46, steel)
+    }
+    // Outer service halls and skylights
+    for (let side of [-1, 1]) {
+      let x = side * 18,
+        z = s * 12,
+        height = side * s == 1 ? 7.5 : 5.7
+      block(x, 0, z, 5, height, 9)
+      for (let j of [-0.49, 0.49])
+        trim(x + j, height * 0.5 + 0.34, z + 4.74 * s, 0.089, height + 0.68, 0.089, yellow)
+      for (let j = 0.26; j < height + 0.5; j += 0.32) trim(x, j, z + 4.74 * s, 1, 0.064, 0.064, yellow)
+      for (let i of [-1, 1]) {
+        trim(x + 1.98 * i, height + 0.45, z, 0.1, 0.85, 9, steel)
+        trim(x + 1.98 * i, height + 0.91, z, 0.14, 0.1, 9, yellow)
+      }
+      trim(x, height, z, 5.55, 0.26, 9.5, ink)
+      trim(x - side * 2.52, 1.44, z, 0.06, 0.4, 9, side * s == 1 ? blue : orange)
+      // Weathered roofline, vents and service conduits
+      for (let j of [-2.45 * s]) {
+        block(x, height, z + j, 3.21, 1.35, 2.6, 0x8b9090)
+        for (let n = 0; n < 8; n++)
+          trim(x - 1.62 * side, height + 0.25 + n * 0.121, z + j, 0.06, 0.06, 2.15, ink)
+        trim(x, height + 1.39, z + j, 3.29, 0.11, 2.7, steel)
+      }
+      for (let dx of [-1.9, 1.9])
+        pipe([x + dx, 0.2, z + 4.58 * s], [x + dx, height, z + 4.58 * s], 0.077, steel)
+      for (let j = -3; j <= 3; j++) {
+        trim(x - side * 2.52, height - 1.4, z + j, 0.1, 1.5, 0.92, 0x344857)
+        trim(x - side * 2.6, height - 1.4, z + j, 0.08, 0.06, 1, steel)
+      }
+      trim(x, 1.7, z + 4.53 * s, 3.8, 3.4, 0.1, siding)
+      for (let y = 0; y < 3.3; y += 0.24) trim(x, y, z + 4.59 * s, 3.8, 0.03, 0.08, steel)
+      sign(
+        root,
+        x,
+        4.43,
+        z + 4.52 * s,
+        2.3,
+        0.95,
+        side * s == 1 ? 'PUMP 4' : 'BAY 2',
+        '#293c41',
+        '#f9c761',
+        s > 0 ? 0 : Math.PI,
+      )
+    }
+    // A walkable central freight bridge
+    let x = s * 8
+    block(x, 0, 0, 3.4, 3, 4.2)
+    for (let t of [-1, 1]) {
+      for (let i = 0; i < 14; i++) {
+        let h = (3 * (14 - i)) / 14,
+          z = t * (2.31 + i * 0.42)
+        block(x, 0, z, 3.1, h, 0.42, steel)
+        trim(x, h - 0.04, z + t * 0.21, 3.12, 0.08, 0.03, 0xc39a53)
+      }
+      pipe([x + s * 1.53, 4, t * 2.1], [x + s * 1.53, 1, t * 8], 0.045, yellow)
+      for (let i = 0; i < 4; i++)
+        trim(x + s * 1.53, 3.5 - i, t * (2.1 + i * 1.96), 0.08, 1, 0.08, yellow)
+    }
+    if (!indoor) rail(x + s * 1.62, 0, 4.2, 3, 1)
+    rail(2.15 * s, s * 1.34, 4.3)
+    trim(0, 2.66, 1.28 * s, 13, 0.38, 0.16, orange)
+    block(4.65 * s, 2.99, 0, 2.1, 1.16, 1.68, steel)
+    // Divergent routes off spawn
+    container(-6 * s, 16 * s, true, s == 1 ? blue : orange)
+    crate(-2.05 * s, 16 * s)
+    crate(5.5 * s, 19.2 * s, 1.05, 2.1)
+    crate(7.7 * s, 19.2 * s, 2.1, 2.1)
+    block(1.5 * s, 0, 12 * s, 5.1, 1.18, 1.12)
+    trim(1.5 * s, 1, 12 * s, 5.14, 0.2, 1.16, yellow)
+    container(11.85 * s, 11.8 * s, false, 0x496874)
+    block(-4.3 * s, 0, 7.4 * s, 3, 4.25, 3.45)
+    trim(-4.3 * s, 4.24, 7.4 * s, 3.3, 0.24, 3.75, steel)
+    trim(-4.3 * s, 2.95, 7.4 * s, 3.04, 2.38, 3.49, s == 1 ? orange : blue)
+    sign(
+      root,
+      -4.3 * s,
+      2.98,
+      9.16 * s,
+      2.5,
+      1.9,
+      s == 1 ? 'A' : 'B',
+      s == 1 ? '#c55223' : '#345963',
+      '#efe7d5',
+      s == 1 ? 0 : Math.PI,
+    )
+    crate(3.4 * s, 5.3 * s, 1.82, 1.84)
+    crate(1.65 * s, 5.3 * s)
+    crate(-13.4 * s, 6 * s, 1.12, 2.2)
+    block(-13.4 * s, 0, 8.7 * s, 3.7, 1.04, 0.8)
+    if (indoor) {
+      crate(14 * s, 1 * s, 2.41, 2.15)
+      crate(12 * s, -1.5 * s, 1.05, 2.1)
+      container(-13 * s, 18 * s, false, 0x646854)
+      crate(1.5 * s, 10.35 * s, 2.1, 1.9)
+    } else {
+      container(13.8 * s, 0.4 * s, false, s == 1 ? orange : blue)
+      crate(18 * s, 1 * s, 1.14, 2.1)
+      crate(18 * s, -1.15 * s, 2.28, 2.1)
+    }
+    // Overhead mains
+    for (let i = 0; i < 2; i++) {
+      let z = s * (11 + i * 0.95)
+      pipe([-21, 5.2, z], [21, 5.2, z], 0.35, i ? steel : 0xc46133)
+      for (let j = -18; j <= 18; j += 3) pipe([j, 5.2, z], [j + 0.12, 5.2, z], 0.4, ink)
+    }
+    for (let i of [-10.2, 10.2]) {
+      block(i, 0, s * 11.45, 0.36, 5, 0.48, steel)
+      trim(i, 4.72, s * 11.45, 0.62, 0.24, 2.4, ink)
+      trim(i, 1.2, s * 11.45, 0.39, 0.45, 0.53, yellow)
+    }
+    if (indoor) {
+      // Two overhead galleries lead from the main bridge to the service roofs
+      block(13 * s, 2.73, 0, 7, 0.27, 2.35, steel)
+      block(16.9 * s, 2.73, 0, 2.35, 0.27, 14.9, steel)
+      for (let t of [-1, 1]) {
+        rail(12.64 * s, t * 1.13, 5.9)
+        for (let j = 0; j < 5; j++) trim(16.9 * s, 2.66, t * (j * 1.45 + 0.1), 2.45, 0.21, 0.12, ink)
+        rail(18 * s, t * 3.6, 7.2, 3, 1)
+      }
+      crate(-1.2 * s, 17.45 * s, 1.13, 1.85)
+      for (let j = 0; j < 9; j++) trim((j - 4) * 4.8, 11.5, s * 16, 1.8, 0.16, 5.4, steel)
+      for (let x of [-16, -10, 11, 16]) {
+        crate(x, 22 * s, 2.18, 2.15)
+        crate(x, 22 * s, 1.1, 2.12, 2.18)
+        crate(x + (x < 0 ? 2.15 : -2.15), 22 * s, 1.1, 2.12)
+      }
+      for (let i = -24; i <= 24; i += 3) {
+        trim(20.42 * s, 9, i, 0.16, 2.25, 2.76, 0x9ab9c2)
+        for (let y of [8.4, 9.3]) trim(20.28 * s, y, i, 0.14, 0.08, 3, steel)
+      }
+      for (let i = -24; i <= 24; i += 6) {
+        trim(20 * s, 5, i, 0.53, 10, 0.55, ink)
+        trim(13 * s, 11, i, 15, 0.3, 5.9, siding)
+        trim(0, 10.3, i, 41, 0.45, 0.32, ink)
+        trim(0, 8.94, i, 41, 0.17, 0.21, steel)
+        for (let j = 0; j < 20; j += 1.6)
+          trim(s * (j + 0.7), 9.62, i, 0.13, 2.1, 0.12, steel).rotation.z = j % 3.2 < 1 ? 0.82 : -0.82
+      }
+    } else {
+      // dam buttresses
+      for (let i = -6; i <= 6; i++) {
+        rand()
+        block(i * 7, -3, s * 43, 7, 18, 6, concrete, false)
+        for (let j of [-2.25, -0.85, 0.85, 2.25]) {
+          box(vil, i * 7 + j, 13.4, s * 39.2, 0.11, 3, 0.13, ink)
+          box(vil, i * 7 + j, 16.4, s * 39.9, 0.064, 1.28, 0.064, steel)
+        }
+        for (let j of [16.2, 16.93]) box(vil, i * 7, j, s * 39.9, 7, 0.09, 0.09, yellow)
+        if (i % 3 == 1) {
+          for (let j = 0; j < 10; j++)
+            box(vil, i * 7, 0.75 + j * 1.15, 39.82 * s, 6.2, 0.34, 0.42, steel)
+        }
+        box(vil, i * 7, 7, s * 39, 1.7, 18, 2.6, 0xb4b3a9).rotation.x = 0.21 * s
+        box(vil, i * 7, 13.1, s * 39.9, 6.1, 3, 1, steel)
+        box(vil, i * 7, 16, s * 40, 0.37, 4, 0.37, steel)
+        box(vil, i * 7, 17.6, s * 40, 6.95, 0.15, 0.15, yellow)
+        if (i % 3 == 0) {
+          box(vil, i * 7, 18, s * 42, 5, 6, 6, light)
+          box(vil, i * 7, 19.4, s * 38.99, 4.6, 1.1, 0.3, ink)
+          box(vil, i * 7, 21, s * 42, 5.6, 0.36, 6.45, steel)
+        }
+      }
+    }
+    // Industrial pipe collars, structural braces, lighting poles and insulators
+    for (let x of [-10.22, 10.22]) {
+      for (let i = 0; i < 4; i++) trim(x, 3.95 + i * 0.17, 11.37 * s, 0.44, 0.065, 0.51, 0x927045)
+      for (let j of [-1, 1]) pipe([x, 3.2, 11.5 * s], [x + j * 1.72, 4.86, 11.5 * s], 0.085, steel)
+      box(vil, x, 4.32, s * 26, 0.13, 8.65, 0.15, ink)
+      for (let j of [-1, 1]) {
+        box(vil, x + j * 0.34, 8.6, s * 26, 0.62, 0.46, 0.38, ink)
+        box(vil, x + j * 0.34, 8.59, s * 25.8, 0.53, 0.38, 0.07, 0xffecd1)
+      }
+    }
+    for (let j = 0; j < 3; j++) {
+      for (let i = -20; i < 20; i += 2) {
+        let h = (x) => 7.9 + 0.005 * x * x - j * 0.22
+        line([i, h(i), s * (17 + j * 0.4)], [i + 2, h(i + 2), s * (17 + j * 0.4)], 0.022, ink)
+      }
+    }
+    for (let i of [-1, 1]) {
+      line([i * 20, 0, s * 17.45], [i * 20, 10.2, s * 17.45], 0.11, steel)
+      for (let j = 0; j < 3; j++)
+        line([i * 20, 9.89 - 0.22 * j, s * 16.3], [i * 20, 9.89 - 0.22 * j, s * 18.6], 0.054, ink)
+    }
+    // Substation towers and hanging cables
+    for (let i of [-1, 1]) {
+      let x = s * 26,
+        z = i * 24
+      for (let t of [-1, 1]) {
+        line([x + 3 * t, 0, z], [x + 0.45 * t, 20, z], 0.15, steel)
+        for (let j = 0; j < 5; j++)
+          line(
+            [x + (3 - j * 0.51) * t, j * 4, z],
+            [x - (2.49 - j * 0.51) * t, j * 4 + 4, z],
+            0.08,
+            steel,
+          )
+      }
+      for (let h of [14, 17, 20]) {
+        line([x - 4, h, z], [x + 4, h, z], 0.15, steel)
+        for (let j = -26; j < 26; j += 2) {
+          let y = (u) => h - 0.0045 * (676 - u * u)
+          line([j, y(j), z], [j + 2, y(j + 2), z], 0.028, ink)
+        }
+      }
+    }
+  }
+  block(0, 2.58, 0, 12.65, 0.42, 2.65, steel)
+  for (let x of [-4.9, 4.9]) block(x, 0, 0, 0.46, 2.6, 2.5, ink)
+  // Forest, escarpment, weeds
+  if (!indoor) landscape(root)
+  for (let i = 0; i < 850; i++) {
+    let x = (rand() > 0.5 ? -1 : 1) * (18 + rand() * 2.6),
+      z = rand() * 54 - 27
+    if (i < 380) {
+      x = rand() * 40 - 20
+      z = (rand() > 0.5 ? -1 : 1) * (25 + rand() * 2.4)
+    }
+    rod(
+      vil,
+      vec(x, 0, z),
+      vec(x + rand() * 0.5 - 0.25, rand() * 0.62, z + 0.12),
+      rand() * 0.13 + 0.02,
+      rand() > 0.4 ? 0x878044 : 0xaf9959,
+      0.001,
+      3,
+    )
+  }
+  // Contact shading and grit at the foot of solids
+  let layer = document.createElement('canvas')
+  layer.width = 768
+  layer.height = 1024
+  let a = layer.getContext('2d')
+  a.scale(768 / 44, 1024 / 58)
+  a.translate(22, 29)
+  for (let b of blocks)
+    if (b.min.y == 0) {
+      for (let i = 1; i <= 12; i++) {
+        let h = i * i * 0.006
+        a.fillStyle = 'rgba(19,15,13,' + 0.04 * (1 - i / 15) + ')'
+        a.fillRect(b.min.x - h, b.min.z - h, b.max.x - b.min.x + h * 2, b.max.z - b.min.z + h * 2)
+      }
+    }
+  for (let j = 0; j < 350; j++) {
+    a.save()
+    a.translate(rand() * 43 - 21.5, rand() * 57 - 28.5)
+    a.rotate(rand() * 6.3)
+    a.fillStyle = '#1e130f23'
+    for (let i = 0; i < 35; i++) a.fillRect(rand() * 1.8, rand() * 0.53, rand() * 0.125, rand() * 0.15)
+    a.restore()
+  }
+  let ao = mesh(
+    new T.PlaneGeometry(44, 58),
+    new T.MeshBasicMaterial({ map: new T.CanvasTexture(layer), transparent: true, depthWrite: false }),
+    root,
+    0,
+    0.014,
+    0,
+  )
+  ao.rotation.x = -Math.PI / 2
+  bake(vil, false)
+  bake(solid, true)
+  for (let o of vil.children) finish(o.material, 'world')
+  return { blocks, root }
+}
+export function lighting(s, low) {
+  s.fog = new T.FogExp2(0xc7d4d9, 0.0106)
+  atmosphere(s)
+  let sun = new T.DirectionalLight(0xffdfae, 3.34)
+  sun.position.set(-28, 41, -17)
+  sun.castShadow = true
+  let n = low ? 1024 : 2048
+  sun.shadow.mapSize.set(n, n)
+  Object.assign(sun.shadow.camera, { left: -36, right: 36, bottom: -36, top: 36, near: 1, far: 100 })
+  sun.shadow.normalBias = 0.024
+  sun.shadow.bias = -0.00019
+  sun.shadow.radius = 2
+  s.add(sun, new T.HemisphereLight(0xd0e3ff, 0x9d8b79, 1.49))
+  return sun
+}

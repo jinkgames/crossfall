@@ -1,0 +1,2533 @@
+import { Room } from './link.js'
+import * as T from 'three'
+import { vec, group, world, lighting, mesh } from './world.js'
+import { gun, soldier, pose } from './models.js'
+import * as fx from './audio.js'
+const $ = (id) => document.getElementById(id)
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function html(id, t) {
+  const el = $(id)
+  if (el.lastValue === t) return
+  el.innerHTML = t
+  el.lastValue = t
+  if (!t || reduced.matches || !el.animate) return
+  if (id === 'award' || id === 'message')
+    el.animate(
+      [
+        { opacity: 0, translate: '0 5px', scale: '.96' },
+        { opacity: 1, translate: '0 0', scale: '1' },
+      ],
+      { duration: 165, easing: 'ease-out' },
+    )
+  if ((id === 'blue' || id === 'red') && Number(t) > 0)
+    el.animate(
+      [
+        { scale: '1.4', color: '#ff903b' },
+        { scale: '1', color: '#fff' },
+      ],
+      { duration: 320, easing: 'ease-out' },
+    )
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
+  lerp = (x, y, k) => x + (y - x) * k,
+  sin = Math.sin,
+  cos = Math.cos,
+  PI = Math.PI,
+  rnd = Math.random
+const icons = {
+  duel: 'M7 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8M1 21v-2q0-5 6-5t6 5v2M15 4a4 4 0 0 1 0 7M17 14q5 0 5 5v2',
+  play: 'M5 3L21 12 5 21Z',
+  gear: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5',
+  pad: 'M7 5h10q4 0 5 12 0 5-6-1H8q-6 6-6 1Q3 5 7 5ZM6 11h4m-2-2v4m7-1h.2m2-2h.2',
+  sound: 'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q6 7 0 14',
+  mute: 'M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m0-5-5 5',
+  full: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  edit: 'M3 21l1-5L17 3l4 4L8 20ZM14 6l4 4',
+  swap: 'M3 6h17l-3-3m3 3-3 3M21 18H4l3 3m-3-3 3-3',
+  x: 'M5 5l14 14M5 19 19 5',
+  pause: 'M8 5v14M16 5v14',
+  score: 'M3 4h18v16H3ZM3 9h18M8 9v11M3 14h18',
+  scope: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 1v7m0 8v7M1 12h7m8 0h7',
+  target: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  jump: 'M12 20V3M5 10l7-7 7 7',
+  duck: 'M4 9l8 7 8-7M4 20h16',
+  reload: 'M20 12a8 8 0 1 1-2-5l2 2m0-6v6h-6',
+}
+const icon = (n) => '<svg viewBox="0 0 24 24"><path d="' + icons[n] + '"/></svg>'
+document
+  .querySelectorAll('[data-icon]')
+  .forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)))
+$('edit').style.fontSize = '13px'
+let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0,
+  mobile = touchDevice,
+  settings = {
+    name: 'Rookie',
+    vol: 65,
+    amb: 70,
+    cues: 80,
+    sens: 100,
+    zoom: 65,
+    fov: null,
+    bob: 80,
+    size: 5,
+    diff: 1,
+    map: 0,
+    mute: false,
+    wins: 0,
+    kills: 0,
+    assist: 1,
+    quality: 0,
+    fps: 0,
+  }
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem('crossfall-v1')))
+} catch {}
+// The old settings stored 67 even when the player had never moved the slider.
+const fovMin = 53,
+  fovMax = 110
+if (!Number.isFinite(settings.fov) || (!settings.fovVersion && settings.fov === 67)) settings.fov = null
+else settings.fov = clamp(Math.round(settings.fov), fovMin, fovMax)
+settings.fovVersion = 2
+const S = settings
+S.name =
+  String(S.name)
+    .replace(/[^a-z0-9 _.-]/gi, '')
+    .slice(0, 14) || 'Rookie'
+mobile = S.touch === undefined ? touchDevice : !!S.touch
+const maps = ['Spillway', 'Foundry']
+const save = () => {
+  try {
+    localStorage.setItem('crossfall-v1', JSON.stringify(S))
+  } catch {}
+}
+function refresh() {
+  $('name').textContent = S.name
+  html('format', S.size + 'V' + S.size + ' BOTS')
+  html('mapName', maps[S.map])
+  html(
+    'stats',
+    '<span>Wins <strong>' +
+      S.wins +
+      '</strong></span><span>Kills <strong>' +
+      S.kills +
+      '</strong></span>',
+  )
+  html('sound', icon(S.mute || S.vol == 0 ? 'mute' : 'sound'))
+  fx.volume(S.mute ? 0 : S.vol / 100, S.amb / 100, S.cues / 100)
+  $('sound').setAttribute('aria-pressed', String(!S.mute && S.vol > 0))
+}
+refresh()
+let scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(76, 1, 0.045, 160),
+  renderer,
+  level,
+  mapID = -1,
+  blocks = [],
+  sun
+let weaponScene = new T.Scene(),
+  handCam = new T.PerspectiveCamera(58, 1, 0.015, 5),
+  hand = group(weaponScene)
+let lamp = new T.DirectionalLight(0xffe0b3, 2.3)
+lamp.position.set(-4, 6, -3)
+weaponScene.add(lamp, new T.HemisphereLight(0xe8f2ff, 0x9d8977, 1.75))
+const weapons = [
+  { name: 'Edge', cap: 0, rate: 0.43, power: 69, cost: 0 },
+  { name: 'Pulsar', cap: 14, rate: 0.19, power: 26, cost: 0 },
+  { name: 'Vector 32', cap: 32, rate: 0.086, power: 18, cost: 0 },
+  { name: 'Summit', cap: 10, rate: 0.35, power: 61, cost: 1400 },
+  { name: 'Kestrel', cap: 30, rate: 0.107, power: 27, cost: 950 },
+]
+let models = [],
+  flash,
+  people = [],
+  me,
+  focus,
+  streaks = [],
+  feed = [],
+  side = [0, 0],
+  round,
+  time,
+  phase = 'menu',
+  modal = '',
+  money,
+  owned,
+  slot,
+  primary,
+  ammo,
+  stock,
+  perk,
+  shopTime,
+  bonus,
+  winTimer,
+  info,
+  hintT,
+  recoil,
+  reload,
+  disp,
+  sway,
+  sprint,
+  aim,
+  hit,
+  injury,
+  flashT,
+  delay,
+  jumpT,
+  watch,
+  roaming = false,
+  headshot,
+  over,
+  notice,
+  noticeT,
+  fall,
+  lockTime = 0
+let decals = [],
+  keys = {},
+  fire = false,
+  ads = false,
+  joyX = 0,
+  joyY = 0,
+  look = null,
+  mouseDrag = false,
+  spy = false,
+  mouseKick = 0,
+  queued = false
+let width,
+  height,
+  ctx = $('overlay').getContext('2d'),
+  dust = $('dust').getContext('2d'),
+  view = $('view')
+const pointer = () => document.pointerLockElement === view
+function size() {
+  width = Math.max(1, innerWidth)
+  height = Math.max(1, innerHeight)
+  for (let id of ['overlay', 'dust']) {
+    $(id).width = width
+    $(id).height = height
+  }
+  for (let c of [cam, handCam]) {
+    c.aspect = width / height
+    c.updateProjectionMatrix()
+  }
+  renderer?.setSize(width, height, false)
+  if (renderer) quality()
+  if (modal === 'settings' || modal === 'lens') showFov()
+}
+addEventListener('resize', size)
+size()
+let flecks = Array.from({ length: 45 }, () => [rnd(), rnd(), 0.45 + rnd() * 1.2])
+function menuTick(t) {
+  dust.clearRect(0, 0, width, height)
+  for (let [x, y, r] of flecks) {
+    let f = (y + t * r * 0.000036) % 1
+    dust.fillStyle = 'rgba(255,135,44,' + 0.83 * sin(f * PI) + ')'
+    dust.beginPath()
+    dust.ellipse(((x + f * 0.2) % 1) * width, height * (1 - f * 0.68), r * 2, r * 0.55, -0.6, 0, 7)
+    dust.fill()
+  }
+}
+function dispose(p) {
+  p.traverse((o) => {
+    if (o.isMesh) {
+      o.geometry.dispose()
+      o.material.dispose()
+    }
+  })
+  scene.remove(p)
+}
+function init() {
+  if (!renderer) {
+    renderer = new T.WebGLRenderer({
+      canvas: view,
+      antialias: false,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    renderer.setPixelRatio(
+      Math.min(devicePixelRatio, mobile ? 1.35 : 1.6, Math.sqrt(2600000 / (width * height))),
+    )
+    renderer.autoClear = false
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.type = T.BasicShadowMap
+    sun = lighting(scene, mobile)
+    size()
+    quality()
+    models = weapons.map((w, i) => {
+      let g = gun(i)
+      hand.add(g)
+      return g
+    })
+    let c = document.createElement('canvas')
+    c.width = c.height = 128
+    let a = c.getContext('2d'),
+      g = a.createRadialGradient(64, 64, 1, 64, 64, 62)
+    g.addColorStop(0, '#ffffe8')
+    g.addColorStop(0.22, '#ffbc47d0')
+    g.addColorStop(1, '#ff571100')
+    a.fillStyle = g
+    a.fillRect(0, 0, 128, 128)
+    flash = new T.Sprite(
+      new T.SpriteMaterial({
+        map: new T.CanvasTexture(c),
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    )
+    hand.add(flash)
+  }
+  if (mapID !== S.map) {
+    if (level) dispose(level.root)
+    level = world(scene, S.map)
+    blocks = level.blocks
+    mapID = S.map
+    renderer.shadowMap.needsUpdate = true
+    navigation()
+  }
+}
+function preview() {
+  try {
+    init()
+    for (let a of people) {
+      a.root.visible = a.blob.visible = false
+    }
+    cam.aspect = 16 / 9
+    cam.position.set(10, 6.2, 8.4)
+    cam.lookAt(-5, 2.8, -3)
+    cam.fov = 57
+    cam.updateProjectionMatrix()
+    renderer.clear()
+    renderer.render(scene, cam)
+    let t = document.createElement('canvas')
+    t.width = 312
+    t.height = 176
+    t.getContext('2d').drawImage(view, 0, 0, 312, 176)
+    cam.aspect = width / height
+    $('thumb').src = t.toDataURL('image/jpeg', 0.9)
+  } catch (e) {
+    console.error(e)
+    $('thumb').hidden = true
+  }
+}
+function enableAudio() {
+  fx.init()
+  refresh()
+}
+function fullscreen() {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen()
+    else if (document.documentElement.requestFullscreen)
+      document.documentElement.requestFullscreen().catch(() => {})
+    else document.documentElement.webkitRequestFullscreen?.()
+  } catch {}
+}
+if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen)
+  $('full').hidden = true
+$('full').onclick = fullscreen
+$('sound').onclick = () => {
+  S.mute = !S.mute
+  if (!S.mute && !S.vol) S.vol = 60
+  enableAudio()
+  fx.tone()
+  save()
+}
+function resetInput() {
+  fire = ads = queued = mouseDrag = spy = false
+  joyX = joyY = 0
+  look = null
+  keys = {}
+  jumpT = 0
+  $('nub').style.transform = 'none'
+  $('score').hidden = true
+  document.querySelectorAll('#touch button').forEach((el) => el.classList.remove('active'))
+}
+function lock() {
+  if (mobile || pointer()) return
+  try {
+    view.requestPointerLock()?.catch(() => {})
+  } catch {}
+}
+function leave() {
+  if (pointer()) document.exitPointerLock()
+}
+function paused() {
+  return modal || phase == 'menu'
+}
+function resume() {
+  modal = ''
+  $('home').inert = $('hud').inert = false
+  $('dialog').hidden = true
+  $('dialog').classList.remove('lens')
+  if (room && duelMatch && me && phase != 'menu') room.state.waiting = false
+  document.activeElement?.blur()
+  if (phase != 'menu') {
+    lock()
+    fx.air(true, S.map)
+  }
+}
+function panel(id, title, body, back = resume) {
+  if (modal !== id && !reduced.matches)
+    $('panel').animate?.(
+      [
+        { opacity: 0.3, transform: 'translateY(7px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 145, easing: 'ease-out' },
+    )
+  $('dialog').classList.toggle('lens', id === 'lens')
+  $('home').inert = $('hud').inert = true
+  modal = id
+  if (room && duelMatch) room.state.waiting = true
+  resetInput()
+  leave()
+  fx.air(false)
+  $('dialog').hidden = false
+  $('panel').innerHTML =
+    '<div class="row"><h2 id="panelTitle">' +
+    title +
+    '</h2><button id="back" class="icon" aria-label="Close">' +
+    icon('x') +
+    '</button></div>' +
+    body
+  $('panel').scrollTop = 0
+  $('back').onclick = back
+}
+const action = (id, txt) => '<button class="primary" id="' + id + '">' + txt + '</button>'
+const option = (id, txt) => '<button class="opt" id="' + id + '">' + txt + '</button>'
+function pause() {
+  if (phase == 'menu') return
+  panel(
+    'pause',
+    'Paused',
+    '<p>' +
+      maps[S.map] +
+      (roaming
+        ? ' · Free roam'
+        : ' · ' + (room ? 'Friend duel' : S.size + 'v' + S.size + ' elimination') + ' · First to 4') +
+      '</p>' +
+      option('viewAngle', 'Field of view <b>' + fieldAngle() + '°</b>') +
+      option('keys', 'Controls') +
+      option('set', 'Settings') +
+      option('leave', 'Leave match') +
+      action('go', 'Resume'),
+  )
+  $('viewAngle').onclick = () => lens(pause)
+  $('go').onclick = resume
+  $('set').onclick = options
+  $('keys').onclick = controls
+  $('leave').onclick = home
+}
+function home() {
+  if (room) disconnect()
+  phase = 'menu'
+  resume()
+  leave()
+  fx.air(false)
+  resetInput()
+  $('hud').hidden = true
+  $('home').hidden = false
+  refresh()
+}
+function opts(k, arr) {
+  return (
+    '<div class="pair">' +
+    arr
+      .map(
+        ([v, s]) =>
+          '<button data-key="' +
+          k +
+          '" data-v="' +
+          v +
+          '" class="choice ' +
+          (S[k] == v ? 'on' : '') +
+          '">' +
+          s +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function buttons() {
+  $('panel')
+    .querySelectorAll('[data-key]')
+    .forEach(
+      (el) =>
+        (el.onclick = () => {
+          let k = el.dataset.key
+          S[k] = Number(el.dataset.v)
+          el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', el === b))
+          save()
+          refresh()
+          if (k == 'map') preview()
+          if (k == 'quality') quality()
+          if (k == 'fps') $('fps').hidden = !S.fps
+          if (k == 'touch') {
+            const scroll = $('panel').scrollTop
+            mobile = !!S.touch
+            $('hud').classList.toggle('mobile', mobile)
+            $('touch').hidden = !mobile
+            options()
+            $('panel').scrollTop = scroll
+          }
+        }),
+    )
+}
+function setup() {
+  panel(
+    'setup',
+    'Match setup',
+    '<h3>Arena</h3>' +
+      opts(
+        'map',
+        maps.map((m, i) => [i, m]),
+      ) +
+      '<h3>Team size</h3>' +
+      opts('size', [
+        [3, '3v3'],
+        [5, '5v5'],
+        [6, '6v6'],
+      ]) +
+      '<h3>Opponent skill</h3>' +
+      opts('diff', [
+        [0, 'Casual'],
+        [1, 'Regular'],
+        [2, 'Veteran'],
+      ]) +
+      '<p>One life per round. First team to four wins. Bots fill every other slot. Purchases last the match.</p>' +
+      option('solo', 'Free roam <b>No bots · No clock</b>') +
+      action('go', 'Play now'),
+  )
+  buttons()
+  $('go').onclick = start
+  $('solo').onclick = (e) => start(e, true)
+}
+function back() {
+  if (phase == 'menu') resume()
+  else pause()
+}
+function controls() {
+  let list = mobile
+    ? [
+        ['Move / sprint', 'Left stick / push fully'],
+        ['Look', 'Drag on right'],
+        ['Fire and aim', 'Drag fire button'],
+        ['Toggle zoom', 'Crosshair'],
+        ['Jump / crouch', 'Up / down'],
+        ['Equipment', 'Tap item name'],
+        ['Buy', 'Tap buy prompt'],
+      ]
+    : [
+        ['Move', 'W A S D'],
+        ['Sprint / crouch', 'Shift / C'],
+        ['Jump', 'Space'],
+        ['Fire / aim', 'Left / right click'],
+        ['Keyboard fire / aim', 'Enter / Q'],
+        ['Reload / resupply at base', 'R / E'],
+        ['Melee / sidearm / primary', '1 / 2 / 3'],
+        ['Buy / binoculars', 'B / Z'],
+        ['Scoreboard / fullscreen', 'Tab / F'],
+        ['Narrow / widen view', '[ / ]'],
+        ['Pause', 'Esc / P'],
+      ]
+  panel(
+    'controls',
+    'Controls',
+    '<p>Eliminate the other team or have more survivors when time runs out. Sprinting and jumping use stamina. Crouch to steady your view.</p>' +
+      list.map((a) => '<div class="row binding">' + a[0] + '<b>' + a[1] + '</b></div>').join('') +
+      action('go', 'Done'),
+    back,
+  )
+  $('go').onclick = back
+}
+function autoAngle() {
+  return Math.round(76 + 12 * clamp((1.24 - width / height) / 0.69, 0, 1))
+}
+function fieldAngle() {
+  return S.fov ?? autoAngle()
+}
+function fovControl() {
+  return (
+    '<div class="fovBox"><div class="row"><label for="ifov">Field of view <b id="vfov"></b></label><button id="autoFov" class="mono">Auto</button></div>' +
+    '<div class="fovRange"><button id="lessFov" aria-label="Narrow view">−</button><input aria-label="Vertical field of view" type="range" id="ifov" min="' +
+    fovMin +
+    '" max="' +
+    fovMax +
+    '" step="1"><button id="moreFov" aria-label="Widen view">+</button></div>' +
+    '<div id="spanFov" class="mono"></div></div>'
+  )
+}
+function showFov() {
+  let v = fieldAngle(),
+    h = Math.round((360 / PI) * Math.atan((Math.tan((v * PI) / 360) * width) / height))
+  $('ifov').value = v
+  $('ifov').setAttribute('aria-valuetext', v + ' degrees')
+  $('vfov').textContent = v + '°'
+  $('spanFov').textContent = h + '° horizontal  ×  ' + v + '° vertical'
+  $('autoFov').setAttribute('aria-pressed', String(S.fov === null))
+  $('lessFov').disabled = v <= fovMin
+  $('moreFov').disabled = v >= fovMax
+  if (modal === 'lens') render()
+}
+function setFov(value) {
+  S.fov = value === null ? null : clamp(value, fovMin, fovMax)
+  save()
+  if (modal === 'lens' || modal === 'settings') showFov()
+  else say('FOV · ' + fieldAngle() + '°')
+}
+function bindFov() {
+  $('ifov').oninput = (e) => setFov(Number(e.target.value))
+  $('autoFov').onclick = () => setFov(null)
+  $('lessFov').onclick = () => setFov(fieldAngle() - 1)
+  $('moreFov').onclick = () => setFov(fieldAngle() + 1)
+  showFov()
+}
+function lens(close) {
+  panel('lens', 'View preview', fovControl() + action('go', 'Resume'), close)
+  $('go').onclick = resume
+  bindFov()
+}
+function options() {
+  S.touch = Number(mobile)
+  let body = [
+    ['sens', 'Look sensitivity', 15, 250],
+    ['zoom', 'Aim sensitivity', 15, 125],
+    ['bob', 'View motion', 0, 120],
+    ['vol', 'Master volume', 0, 100],
+    ['amb', 'Ambience', 0, 100],
+    ['cues', 'UI and cues', 0, 100],
+  ]
+    .map(
+      ([k, n, min, max]) =>
+        (k === 'vol' ? '<h3>Sound</h3>' : '') +
+        '<label class="line">' +
+        n +
+        ' <b id="v' +
+        k +
+        '">' +
+        S[k] +
+        '</b><input type="range" id="i' +
+        k +
+        '" min="' +
+        min +
+        '" max="' +
+        max +
+        '" value="' +
+        S[k] +
+        '"></label>',
+    )
+    .join('')
+  panel(
+    'settings',
+    'Settings',
+    fovControl() +
+      (phase === 'menu' ? '' : option('liveFov', 'Preview in game')) +
+      '<h3>Controls</h3>' +
+      opts('touch', [
+        [0, 'Mouse'],
+        [1, 'Touch'],
+      ]) +
+      body +
+      option('audioTest', 'Test sound <b>Left · Right · Center</b>') +
+      '<h3>Graphics</h3>' +
+      opts('quality', [
+        [0, 'Adaptive'],
+        [1, 'Fast'],
+        [2, 'Detail'],
+      ]) +
+      '<h3>Frame counter</h3>' +
+      opts('fps', [
+        [0, 'Off'],
+        [1, 'On'],
+      ]) +
+      (mobile
+        ? '<h3>Touch aim assist</h3>' +
+          opts('assist', [
+            [1, 'On'],
+            [0, 'Off'],
+          ])
+        : '') +
+      option('restore', 'Restore defaults') +
+      action('go', 'Done'),
+    back,
+  )
+  bindFov()
+  if ($('liveFov')) $('liveFov').onclick = () => lens(options)
+  $('audioTest').onclick = () => {
+    enableAudio()
+    if (S.mute || !S.vol) {
+      $('audioTest').textContent = 'Muted · Raise master volume'
+      return
+    }
+    fx.test(S.map)
+  }
+  for (let k of ['sens', 'zoom', 'bob', 'vol', 'amb', 'cues'])
+    $('i' + k).oninput = (e) => {
+      S[k] = +e.target.value
+      $('v' + k).textContent = S[k]
+      if (k == 'vol') {
+        S.mute = false
+        $('audioTest').innerHTML = 'Test sound <b>Left · Right · Center</b>'
+      }
+      save()
+      refresh()
+    }
+  buttons()
+  $('restore').onclick = () => {
+    Object.assign(S, {
+      vol: 65,
+      amb: 70,
+      cues: 80,
+      sens: 100,
+      zoom: 65,
+      fov: null,
+      bob: 80,
+      assist: 1,
+      quality: 0,
+      fps: 0,
+      mute: false,
+    })
+    refresh()
+    save()
+    options()
+  }
+  $('go').onclick = back
+}
+$('setup').onclick = $('mapCard').onclick = setup
+$('controls').onclick = controls
+$('settings').onclick = options
+$('pause').onclick = pause
+$('play').onclick = start
+$('player').onclick = () => {
+  panel(
+    'name',
+    'Callsign',
+    '<p>Choose your name for the scoreboard.</p><input aria-label="Callsign" type="text" maxlength="14" id="call">' +
+      action('go', 'Save'),
+  )
+  $('call').value = S.name
+  $('call').select()
+  $('go').onclick = () => {
+    S.name =
+      $('call')
+        .value.replace(/[^a-z0-9 _.-]/gi, '')
+        .trim() || 'Rookie'
+    save()
+    refresh()
+    resume()
+  }
+}
+document.addEventListener('pointerover', (e) => {
+  const el = e.target.closest('button')
+  if (e.pointerType === 'mouse' && paused() && el && !el.disabled && !el.contains(e.relatedTarget))
+    fx.menu('hover')
+})
+document.addEventListener(
+  'click',
+  (e) => {
+    const el = e.target.closest('button')
+    if (!el || el.disabled || el.closest('#touch') || el.id === 'sound' || el.id === 'audioTest') return
+    fx.init()
+    fx.menu(el.id === 'back' || el.id === 'leave' ? 'back' : 'tap')
+  },
+  true,
+)
+function shop() {
+  if (room) {
+    say('DUEL · MATCHED LOADOUTS')
+    return
+  }
+  if (!me?.hp || phase != 'active') return
+  let ok = roaming || (atBase() && shopTime > 0)
+  panel(
+    'shop',
+    'Supply  <b>$' + money + '</b>',
+    '<p>' +
+      (roaming
+        ? 'Explore mode. All gear is available anywhere.'
+        : ok
+          ? 'At base · ' + Math.ceil(shopTime) + 's left to buy.'
+          : 'New gear requires the base during the first 10 seconds.') +
+      ' Upgrades are available anywhere. The match pauses while shopping.</p>' +
+      weapons
+        .slice(2)
+        .map((w, i) =>
+          option(
+            'buy' + (i + 2),
+            w.name +
+              ' · ' +
+              w.cap +
+              ' <b>' +
+              (primary == i + 2 ? 'Equipped' : owned[i + 2] ? 'Equip' : '$' + w.cost) +
+              '</b>',
+          ),
+        )
+        .join('') +
+      '<h3>Field upgrades</h3>' +
+      option('up0', 'Focus · lower spread <b>' + (perk[0] ? 'Owned' : '$400') + '</b>') +
+      option('up1', 'Quick swap · faster reload <b>' + (perk[1] ? 'Owned' : '$550') + '</b>') +
+      action('go', 'Return'),
+  )
+  for (let i = 2; i <= 4; i++) {
+    let el = $('buy' + i)
+    el.disabled = !ok || primary == i || (!owned[i] && money < weapons[i].cost)
+    el.onclick = () => {
+      if (!owned[i]) money -= weapons[i].cost
+      owned[i] = 1
+      primary = i
+      equip(i)
+      shop()
+    }
+  }
+  for (let i of [0, 1]) {
+    let cost = i ? 550 : 400
+    $('up' + i).disabled = perk[i] || money < cost
+    $('up' + i).onclick = () => {
+      money -= cost
+      perk[i] = 1
+      fx.click()
+      shop()
+    }
+  }
+  $('go').onclick = resume
+}
+function atBase() {
+  return room && !room.host ? me.p.z < -18 : me.p.z > 18
+}
+$('buyHint').onclick = shop
+function doReload() {
+  let w = weapons[slot]
+  if (reload > 0 || !slot || !stock[slot] || ammo[slot] >= w.cap || !me.hp) return
+  reload = slot == 1 ? 1.22 : 1.67
+  if (perk[1]) reload *= 0.67
+  me.duration = reload
+  fx.click(1)
+}
+function equip(i) {
+  slot = i
+  reload = 0
+  delay = 0.17
+  ads = spy = false
+  fx.click()
+  $('scope').classList.remove('active')
+}
+function cycle(n = 1) {
+  if (!me.hp) {
+    watch += n
+    return
+  }
+  const w = [0, 1, primary]
+  equip(w[(w.indexOf(slot) + n + 3) % 3])
+}
+function lookBy(dx, dy) {
+  if (phase != 'active' || modal || !me.hp) return
+  const k = (mobile ? 0.0047 : 0.00215) * S.sens * 0.01 * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
+  me.yaw -= dx * k
+  me.pitch = clamp(me.pitch - dy * k, -1.37, 1.37)
+  mouseKick = clamp(mouseKick + dx * 0.00018, -0.046, 0.046)
+}
+addEventListener('keydown', (e) => {
+  let k = e.code
+  if (
+    (!paused() || modal === 'lens' || modal === 'settings') &&
+    (k === 'BracketLeft' || k === 'BracketRight') &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.altKey
+  ) {
+    e.preventDefault()
+    setFov(fieldAngle() + (k === 'BracketLeft' ? -1 : 1))
+    return
+  }
+  if (modal) {
+    if (
+      !e.repeat &&
+      (k === 'Escape' || (k === 'KeyP' && modal === 'pause') || (k === 'KeyB' && modal === 'shop'))
+    )
+      $('back').click()
+    if (k == 'Enter' && modal == 'name' && e.target === $('call')) {
+      e.preventDefault()
+      $('go').click()
+    }
+    return
+  }
+  if (k == 'KeyF' && !e.repeat) fullscreen()
+  if (paused()) return
+  if (['Enter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault()
+  keys[k] = true
+  if (e.repeat) return
+  if (k == 'Escape' || k == 'KeyP') {
+    pause()
+    return
+  }
+  if (k == 'Tab') score()
+  if (k == 'KeyB') shop()
+  if (k == 'KeyR') doReload()
+  if (k == 'Enter') fire = queued = true
+  if (k == 'KeyQ') ads = true
+  if (k == 'KeyE' && atBase() && me.hp) {
+    stock = weapons.map((w) => w.cap * 3)
+    say('Resupplied')
+    fx.click()
+  }
+  if (k == 'Space') jumpT = 0.16
+  if (k == 'KeyZ') spy = true
+  if (k.startsWith('Digit') && /[123]/.test(k)) equip([0, 1, primary][+k.at(-1) - 1])
+})
+addEventListener('keyup', (e) => {
+  keys[e.code] = false
+  if (e.code == 'Tab') $('score').hidden = true
+  if (e.code == 'KeyZ') spy = false
+  if (e.code == 'Enter') fire = false
+  if (e.code == 'KeyQ') ads = false
+})
+addEventListener('blur', () => {
+  if (!paused()) {
+    if (room) resetInput()
+    else pause()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !paused()) pause()
+})
+document.addEventListener('pointerlockchange', () => {
+  if (pointer()) {
+    lockTime = performance.now()
+    if (paused()) leave()
+  } else if (!paused() && !mobile && performance.now() - lockTime > 60) pause()
+})
+view.onmousedown = (e) => {
+  if (paused() || mobile) return
+  if (!pointer()) lock()
+  if (!me.hp) {
+    watch++
+    return
+  }
+  if (e.button == 0) fire = queued = true
+  if (e.button == 2) ads = true
+  mouseDrag = true
+}
+addEventListener('mouseup', (e) => {
+  if (e.button == 0) fire = false
+  if (e.button == 2) ads = false
+  mouseDrag = false
+})
+addEventListener('mousemove', (e) => {
+  if (!mobile && (pointer() || mouseDrag) && (!pointer() || performance.now() - lockTime > 80))
+    lookBy(e.movementX, e.movementY)
+})
+addEventListener('wheel', (e) => {
+  if (!paused()) cycle(e.deltaY > 0 ? 1 : -1)
+})
+addEventListener('contextmenu', (e) => e.preventDefault())
+$('scores').onclick = () => {
+  if ($('score').hidden) score()
+  else $('score').hidden = true
+}
+function pad(id, down, move, up) {
+  let el = $(id),
+    current = null
+  el.onpointerdown = (e) => {
+    if (current !== null || paused() || (e.pointerType == 'mouse' && id == 'view')) return
+    current = e.pointerId
+    el.setPointerCapture(current)
+    down(e)
+  }
+  el.onpointermove = (e) => {
+    if (e.pointerId == current) move?.(e)
+  }
+  el.onlostpointercapture = (e) => {
+    if (current == e.pointerId) {
+      current = null
+      up?.()
+    }
+  }
+}
+function stick(e) {
+  let r = $('stick').getBoundingClientRect(),
+    x = ((e.clientX - r.left) * 2) / r.width - 1,
+    y = ((e.clientY - r.top) * 2) / r.height - 1,
+    n = Math.max(1, Math.hypot(x, y))
+  joyX = x / n
+  joyY = -y / n
+  $('nub').style.transform = 'translate(' + joyX * 76 + '%,' + -joyY * 76 + '%)'
+}
+pad('stick', stick, stick, () => {
+  joyX = joyY = 0
+  $('nub').style.transform = 'none'
+})
+function drag(id, fn, end) {
+  let x, y
+  pad(
+    id,
+    (e) => {
+      x = e.clientX
+      y = e.clientY
+      fn?.()
+    },
+    (e) => {
+      lookBy(e.clientX - x, e.clientY - y)
+      x = e.clientX
+      y = e.clientY
+    },
+    end,
+  )
+}
+drag('view', () => {
+  if (!me.hp) watch++
+})
+drag(
+  'fire',
+  () => {
+    fire = queued = true
+  },
+  () => (fire = false),
+)
+pad('scope', () => {
+  $('scope').classList.toggle('active', (ads = !ads))
+})
+pad('leap', () => (jumpT = 0.16))
+pad('duck', () => {
+  $('duck').classList.toggle('active', (keys.KeyC = !keys.KeyC))
+})
+pad('reload', doReload)
+pad('swap', () => cycle(-1))
+let grid
+function overlap(b, x, z, r) {
+  return x > b.min.x - r && z > b.min.z - r && x < b.max.x + r && z < b.max.z + r
+}
+function navigation() {
+  grid = []
+  for (let z = -27; z <= 27; z++)
+    for (let x = -20; x <= 20; x++) {
+      let free = !blocks.some((b) => b.min.y < 1.81 && overlap(b, x, z, 0.38))
+      grid.push({ x, z, free, id: grid.length, edges: [] })
+    }
+  for (let node of grid)
+    if (node.free)
+      for (let d of [1, -1, 41, -41]) {
+        let b = grid[node.id + d]
+        if (
+          b?.free &&
+          Math.abs(b.x - node.x) < 2 &&
+          !blocks.some((q) => q.min.y < 1.8 && overlap(q, (node.x + b.x) / 2, (node.z + b.z) / 2, 0.32))
+        )
+          node.edges.push(b)
+      }
+}
+function nearest(x, z) {
+  let g = grid[Math.round(clamp(z, -27, 27) + 27) * 41 + Math.round(clamp(x, -20, 20) + 20)]
+  if (g.free) return g
+  let best = Infinity
+  for (let n of grid)
+    if (n.free) {
+      let v = (n.x - x) ** 2 + (n.z - z) ** 2
+      if (v < best) {
+        g = n
+        best = v
+      }
+    }
+  return g
+}
+function route(p, x, z) {
+  let first = nearest(p.x, p.z),
+    end = nearest(x, z),
+    q = [first],
+    path = []
+  first.prev = null
+  first.tag = q
+  for (let i = 0; i < q.length; i++) {
+    let cur = q[i]
+    if (cur == end) {
+      while (cur.prev) {
+        path.push(cur)
+        cur = cur.prev
+      }
+      break
+    }
+    for (let b of cur.edges)
+      if (b.tag !== q) {
+        q.push(b)
+        b.prev = cur
+        b.tag = q
+      }
+  }
+  return path
+}
+function move(a, dt, x, z) {
+  const p = a.p,
+    r = 0.31
+  for (let axis of ['x', 'z']) {
+    let v = axis == 'x' ? x : z
+    if (!v) continue
+    p[axis] += v * dt
+    for (let b of blocks)
+      if (overlap(b, p.x, p.z, r) && b.min.y < p.y + 1.77 && b.max.y > p.y + 0.001) {
+        if (b.max.y - p.y < 0.265 && a.vy <= 0) {
+          p.y = b.max.y
+          continue
+        }
+        p[axis] = v > 0 ? b.min[axis] - r : b.max[axis] + r
+      }
+  }
+  let old = p.y
+  a.vy -= 18 * dt
+  p.y += a.vy * dt
+  let floor = 0,
+    surface = 'stone'
+  for (let b of blocks)
+    if (overlap(b, p.x, p.z, r - 0.00001)) {
+      if (b.max.y <= old + 0.002 && b.max.y > floor) {
+        floor = b.max.y
+        surface = b.surface
+      }
+      if (old + 1.78 <= b.min.y && p.y + 1.78 > b.min.y) {
+        p.y = b.min.y - 1.78
+        a.vy = 0
+      }
+    }
+  if (p.y <= floor + 0.001) {
+    a.surface = surface
+    if (a == me && a.vy < -5) {
+      fx.land(surface)
+      fall = 0.07
+      a.step = 0.9
+    }
+    p.y = floor
+    a.ground = 0.115
+    a.vy = 0
+  } else a.ground -= dt
+}
+function eye(a) {
+  return vec(a.p.x, a.p.y + 1.62 - a.low * 0.54, a.p.z)
+}
+const ray = new T.Ray(),
+  point = vec()
+function wall(start, dir, d = 95) {
+  ray.set(start, dir)
+  for (let b of blocks) if (ray.intersectBox(b, point)) d = Math.min(d, start.distanceTo(point))
+  if (dir.y < 0) d = Math.min(d, -start.y / dir.y)
+  return d
+}
+function canSee(a, b) {
+  let p = eye(a),
+    v = eye(b).sub(p)
+  v.y -= 0.18
+  let d = v.length()
+  return wall(p, v.normalize(), d) >= d - 0.01
+}
+function newAgent(i) {
+  let team = +(i >= S.size),
+    model = soldier(scene, team)
+  return {
+    ...model,
+    team,
+    name: i
+      ? ['', 'Mako', 'Echo', 'Grit', 'Flint', 'Kite', 'Rook', 'Blitz', 'Vega', 'Atlas', 'Haze', 'Pike'][
+          i
+        ]
+      : S.name,
+    k: 0,
+    d: 0,
+    p: vec(),
+  }
+}
+function start(event, explore = false) {
+  roaming = explore
+  enableAudio()
+  try {
+    init()
+  } catch (e) {
+    console.error(e)
+    panel(
+      'error',
+      'WebGL unavailable',
+      '<p>Open Crossfall in a current browser with hardware acceleration enabled.</p>',
+      home,
+    )
+    return
+  }
+  for (let a of people) {
+    scene.remove(a.root)
+    dispose(a.blob)
+  }
+  people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
+    newAgent(room && i ? S.size : i),
+  )
+  me = people[0]
+  side = [0, 0]
+  money = roaming ? 9999 : 800
+  owned = [1, 1, 1, 0, 0]
+  primary = 2
+  perk = [0, 0]
+  round = 0
+  $('home').hidden = true
+  $('hud').hidden = false
+  $('touch').hidden = !mobile
+  $('hud').classList.toggle('mobile', mobile)
+  resetInput()
+  resume()
+  nextRound()
+}
+function nextRound() {
+  phase = 'active'
+  round++
+  time = 90
+  shopTime = 10
+  over = false
+  focus = me
+  watch = 0
+  for (let d of decals) {
+    scene.remove(d)
+    d.geometry.dispose()
+    d.material.dispose()
+  }
+  decals = []
+  streaks = []
+  feed = []
+  info = ''
+  bonus = ''
+  hintT = 0
+  noticeT = 0
+  hit =
+    injury =
+    flashT =
+    reload =
+    delay =
+    recoil =
+    disp =
+    sway =
+    aim =
+    sprint =
+    jumpT =
+    fall =
+    mouseKick =
+      0
+  slot = primary
+  ammo = weapons.map((w) => w.cap)
+  stock = ammo.map((c) => c * 3)
+  let flip = round % 2 ? 1 : -1
+  people.forEach((a, i) => {
+    let j = i % S.size,
+      s = a.team ? -1 : 1
+    Object.assign(a, {
+      hp: 100,
+      low: 0,
+      vy: 0,
+      vx: 0,
+      vz: 0,
+      yaw: a.team ? PI : 0,
+      pitch: 0,
+      ground: 0.1,
+      walk: 0,
+      speed: 0,
+      step: 0.22,
+      energy: 100,
+      tired: false,
+      wait: 0.37 + rnd() * 0.54,
+      target: null,
+      think: 0,
+      nav: 0,
+      burst: 0,
+      dying: 0,
+      alert: 0,
+      strafe: rnd() > 0.5 ? 1 : -1,
+      roam: 0,
+      opening: true,
+      route: [],
+      lane: [1, -14, 13, -1, 8, -9][j] * s * flip,
+    })
+    a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 22.8 + rnd()) * s)
+    a.root.visible = a.blob.visible = a != me
+  })
+  ads = fire = spy = queued = false
+  $('scope').classList.remove('active')
+  if (room) prepareDuel()
+  fx.round()
+}
+function score() {
+  let out = '<div class="pair">'
+  for (let j of [0, 1]) {
+    out +=
+      '<table><tr class="' +
+      (j ? 'red' : 'blue') +
+      '"><th>' +
+      (j ? 'EMBER' : 'FROST') +
+      ' · ' +
+      side[j] +
+      '</th><th>K</th><th>D</th><th>HP</th></tr>'
+    for (let a of people.filter((a) => a.team == j).sort((a, b) => b.k - a.k))
+      out +=
+        '<tr style="opacity:' +
+        (a.hp ? 1 : 0.55) +
+        '"><td>' +
+        (a == me ? '<b>' + a.name + '</b>' : a.name) +
+        '</td><td>' +
+        a.k +
+        '</td><td>' +
+        a.d +
+        '</td><td>' +
+        (a.hp || '—') +
+        '</td></tr>'
+    out += '</table>'
+  }
+  html('score', out + '</div>')
+  $('score').hidden = false
+}
+function finish(j) {
+  if (room) duelRoundEnd = j
+  phase = 'round'
+  winTimer = 3.8
+  if (j >= 0) side[j]++
+  let reward = (j == 0 ? 650 : 300) + (me.hp ? 200 : 0)
+  money += reward
+  over = side.includes(4)
+  info =
+    (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
+    '<small>+$' +
+    reward +
+    (me.hp ? ' · SURVIVAL BONUS INCLUDED' : '') +
+    '</small>'
+  if (room)
+    info =
+      (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
+      '<small>' +
+      side[0] +
+      ' — ' +
+      side[1] +
+      '</small>'
+  fx.round(j, over)
+  if (over && side[0] == 4) S.wins++
+  save()
+}
+function end() {
+  panel(
+    'end',
+    side[0] > side[1] ? 'Victory' : 'Defeat',
+    '<h3>' +
+      maps[S.map] +
+      ' · ' +
+      side.join(' — ') +
+      '</h3><p>' +
+      me.k +
+      ' kills &nbsp; / &nbsp; ' +
+      me.d +
+      ' deaths in ' +
+      round +
+      ' rounds.</p>' +
+      option('exit', 'Main menu') +
+      action('go', 'Rematch'),
+    home,
+  )
+  $('go').onclick = start
+  $('exit').onclick = home
+  if (room) rematch()
+}
+function say(t) {
+  notice = t
+  noticeT = 1.3
+}
+function damage(a, b, d, head = false) {
+  if (!b.hp || phase != 'active') return
+  b.hp = Math.max(0, b.hp - d)
+  b.alert = 0.16
+  if (b == me) {
+    injury = 1
+    fx.hurt()
+    me.from = a.p.clone()
+  }
+  if (a == me) {
+    hit = 0.16
+    headshot = head
+    fx.hit(!b.hp)
+  }
+  if (b.hp == 0) {
+    a.k++
+    b.d++
+    b.dying = 0.55
+    feed.unshift({ a, b, head, t: 4.5 })
+    feed.length = Math.min(4, feed.length)
+    if (a == me) {
+      let prize = head ? 650 : 500
+      money += prize
+      S.kills++
+      save()
+      bonus =
+        (head ? 'HEADSHOT' : 'ELIMINATION') +
+        (room ? '' : '   +$' + prize) +
+        '<small>' +
+        b.name +
+        '</small>'
+      hintT = 1.65
+    }
+    if (b == me) {
+      me.killer = a.name
+      fire = ads = spy = false
+      reload = 0
+      watch = 0
+    }
+  }
+}
+function trace(p, v, d, c) {
+  streaks.push({ p: p.clone(), end: p.clone().addScaledVector(v, d), c, t: 0.105 })
+}
+function shoot() {
+  if (reload || delay > 0 || spy || !me.hp) return
+  let w = weapons[slot]
+  if (slot && !ammo[slot]) {
+    doReload()
+    return
+  }
+  if (slot) ammo[slot]--
+  delay = w.rate
+  fx.shot(slot)
+  flashT = 0.055
+  let spread =
+    (0.004 + disp * 0.019 + me.speed * 0.0017) *
+    (me.low > 0.5 ? 0.69 : 1) *
+    (1 - 0.82 * aim) *
+    (perk[0] ? 0.69 : 1)
+  let p = eye(me),
+    v = vec(0, 0, -1).applyEuler(new T.Euler(me.pitch + recoil, me.yaw, 0, 'YXZ'))
+  v.add(vec(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(spread)).normalize()
+  let best = wall(p, v, slot ? 88 : 2.25),
+    target = null,
+    where
+  for (let b of people)
+    if (b.hp && b.team) {
+      let q = b.p.clone().sub(p),
+        t = q.dot(v)
+      if (t < 0 || t > best + 0.06) continue
+      let pos = p.clone().addScaledVector(v, t),
+        y = pos.y - b.p.y,
+        xz = Math.hypot(pos.x - b.p.x, pos.z - b.p.z)
+      let r = (slot ? 0.37 : 0.7) + (mobile && S.assist ? 0.115 : 0)
+      if (y < 0 || y > 1.88 - b.low * 0.54 || xz > r) continue
+      best = t
+      target = b
+      where = y > 1.48 - b.low * 0.54 ? 2 : y < 0.82 - b.low * 0.26 ? 0 : 1
+    }
+  if (room) shots++
+  if (target) {
+    let points = Math.round(w.power * [0.71, 1, 1.8][where])
+    if (room) {
+      dealt += points
+      critical = where == 2
+    }
+    if (!room || room.host) damage(me, target, points, where == 2)
+  }
+  if (!target && best < 87 && best !== 2.25) {
+    let loc = p.clone().addScaledVector(v, best - 0.012)
+    let mark = new T.Mesh(
+      new T.CircleGeometry(0.039, 8),
+      new T.MeshBasicMaterial({ color: 0x211e1b, transparent: true, opacity: 0.84 }),
+    )
+    mark.position.copy(loc)
+    mark.lookAt(p)
+    scene.add(mark)
+    decals.push(mark)
+    if (decals.length > 84) {
+      let d = decals.shift()
+      scene.remove(d)
+      d.geometry.dispose()
+      d.material.dispose()
+    }
+  }
+  trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
+  recoil += slot ? (0.018 + (slot == 3 ? 0.033 : 0)) * (1 - 0.53 * aim) * (1 - 0.28 * me.low) : 0.025
+  disp = Math.min(1, disp + 0.29)
+}
+function player(dt) {
+  let a = me
+  if (!a.hp) return
+  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX,
+    z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY,
+    n = Math.hypot(x, z)
+  if (n > 1) {
+    x /= n
+    z /= n
+  }
+  if (keys.ArrowRight || keys.ArrowLeft) lookBy((keys.ArrowRight ? 1 : -1) * dt * 850, 0)
+  if (keys.ArrowDown || keys.ArrowUp) lookBy(0, (keys.ArrowDown ? 1 : -1) * dt * 620)
+  let run =
+    n > 0.1 &&
+    (keys.ShiftLeft || keys.ShiftRight || joyY > 0.87) &&
+    !a.tired &&
+    !ads &&
+    !fire &&
+    !reload &&
+    !spy &&
+    (!mobile || !keys.KeyC)
+  let fast = run
+  a.low = lerp(a.low, keys.KeyC && !run ? 1 : 0, Math.min(1, dt * 14))
+  aim = lerp(aim, (ads && slot && !reload) || spy ? 1 : 0, Math.min(1, dt * 17))
+  sprint = lerp(sprint, fast ? 1 : 0, Math.min(1, dt * 12))
+  let speed = (fast ? 6.45 : 4.02) * (1 - a.low * 0.48) * (1 - 0.4 * aim) * (slot ? 1 : 1.08)
+  let vx = (x * cos(a.yaw) - z * sin(a.yaw)) * speed,
+    vz = (-z * cos(a.yaw) - x * sin(a.yaw)) * speed
+  a.vx = lerp(a.vx, vx, Math.min(1, dt * (a.ground > 0 ? 23 : 6)))
+  a.vz = lerp(a.vz, vz, Math.min(1, dt * (a.ground > 0 ? 23 : 6)))
+  a.energy = clamp(a.energy + (fast ? -17 : 19) * dt, 0, 100)
+  if (a.energy <= 0) a.tired = true
+  if (a.energy > 24) a.tired = false
+  if (jumpT > 0 && a.ground > 0) {
+    a.vy = a.energy < 20 ? 4.3 : 6.97
+    a.energy = Math.max(0, a.energy - 20)
+    a.ground = -1
+    jumpT = 0
+    fx.step(0.7, 0, a.surface, true)
+  }
+  jumpT -= dt
+  // Ladder climbing, with an automatic step onto the roof
+  if (roaming) {
+    stock = weapons.map((w) => w.cap * 3)
+  }
+  let s = Math.sign(a.p.z),
+    roof = a.p.x * s > 0 ? 7.5 : 5.7
+  if (
+    Math.abs(Math.abs(a.p.x) - 18) < 0.69 &&
+    Math.abs(Math.abs(a.p.z) - 16.94) < 0.42 &&
+    vz * s < -0.45 &&
+    a.p.y < roof
+  ) {
+    a.vy = 4.5
+    if (a.p.y + dt * 4.5 >= roof) {
+      a.p.y = roof
+      a.p.z = 16.05 * s
+      a.vy = 0
+    }
+  }
+  let oldX = a.p.x,
+    oldZ = a.p.z
+  move(a, dt, a.vx, a.vz)
+  a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
+  if (a.ground > 0) {
+    sway += a.speed * dt * 1.88
+    a.step -= a.speed * dt
+    if (a.step < 0) {
+      a.step = 1.68
+      fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, a.surface, true)
+    }
+  }
+  if (mobile && S.assist && (fire || ads)) {
+    let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
+      max = 0.989,
+      t
+    for (let b of people)
+      if (b.team && b.hp) {
+        let q = eye(b).sub(eye(a))
+        q.y -= 0.36
+        q.normalize()
+        if (q.dot(v) > max && canSee(a, b)) {
+          t = q
+          max = q.dot(v)
+        }
+      }
+    if (t) {
+      let k = Math.min(1, dt * 5.9),
+        angle = Math.atan2(-t.x, -t.z) - a.yaw
+      a.yaw += Math.atan2(sin(angle), cos(angle)) * k
+      a.pitch = lerp(a.pitch, Math.asin(t.y), k)
+    }
+  }
+  if (reload > 0) {
+    const before = reload
+    reload = Math.max(0, reload - dt)
+    if (before > me.duration * 0.36 && reload <= me.duration * 0.36) fx.click(0)
+    if (before > me.duration * 0.12 && reload <= me.duration * 0.12) fx.click(2)
+    if (!reload) {
+      let n = Math.min(weapons[slot].cap - ammo[slot], stock[slot])
+      ammo[slot] += n
+      stock[slot] -= n
+    }
+  }
+  if (fire || queued) {
+    shoot()
+    queued = false
+  }
+}
+function bot(a, dt) {
+  a.think -= dt
+  a.wait -= dt
+  a.nav -= dt
+  a.roam -= dt
+  let p = a.p,
+    dir = a.team ? 1 : -1,
+    enemy = a.team ? S.diff : 1
+  if (a.think <= 0 || (!a.target?.hp && a.target)) {
+    a.think = 0.095 + rnd() * 0.1
+    let old = a.target,
+      best = 55
+    a.target = null
+    for (let b of people)
+      if (b.team != a.team && b.hp) {
+        let d = b.p.distanceTo(p)
+        if (d < best && !(b === me && time > 86 && atBase()) && canSee(a, b)) {
+          best = d
+          a.target = b
+        }
+      }
+    if (a.target && old != a.target) {
+      a.wait = Math.max(a.wait, 0.66 + rnd() * 0.45 - enemy * 0.14)
+      a.burst = 0
+    }
+  }
+  let x = 0,
+    z = 0,
+    b = a.target
+  if (b) {
+    let v = b.p.clone().sub(p),
+      d = v.length()
+    v.normalize()
+    a.yaw = Math.atan2(-v.x, -v.z)
+    a.pitch = Math.atan2(b.p.y - p.y, d)
+    if (a.roam < 0) {
+      a.roam = 0.56 + rnd() * 1.1
+      a.strafe *= -1
+    }
+    let push = d > 18 ? 1.65 : d < 3 ? -1 : 0.14
+    x = v.x * push + v.z * a.strafe * 1.42
+    z = v.z * push - v.x * a.strafe * 1.42
+    if (a.wait <= 0 && canSee(a, b)) {
+      a.burst++
+      a.wait = a.burst % 4 ? 0.123 : 0.69 + rnd() * 0.49
+      let source = eye(a)
+      source.y -= 0.22
+      let target = eye(b)
+      target.y -= 0.38
+      let chance = (0.31 + enemy * 0.099) * clamp(1.24 - d * 0.027, 0.35, 1) * (b == me ? 0.78 : 1)
+      let good = rnd() < chance
+      if (!good) target.add(vec((rnd() - 0.5) * 3, (rnd() - 0.45) * 2.4, (rnd() - 0.5) * 3))
+      let delta = target.sub(source),
+        length = delta.length()
+      delta.normalize()
+      let dist = wall(source, delta, length + 2)
+      trace(source, delta, Math.min(length, dist), '#ffd78a')
+      if (good && dist >= length - 0.02) damage(a, b, b == me ? 14 + enemy * 2 : 19)
+      let offset = source.clone().sub(focus.p),
+        r = offset.length(),
+        pan = offset.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw)))
+      fx.shot(2, (canSee(focus, a) ? 0.51 : 0.29) / (1 + r * 0.12), pan)
+    }
+  } else {
+    if (a.opening && (p.z * dir > -2 || time < 80)) a.opening = false
+    if (a.nav <= 0 || !a.route.length) {
+      a.nav = 0.57 + rnd() * 0.53
+      if (a.opening) a.route = route(p, a.lane, dir * 3)
+      else {
+        let other = people
+          .filter((t) => t.team != a.team && t.hp)
+          .sort((q, w) => q.p.distanceToSquared(p) - w.p.distanceToSquared(p))[0]
+        if (other) a.route = route(p, other.p.x, other.p.z)
+      }
+    }
+    while (a.route.length && Math.hypot(a.route.at(-1).x - p.x, a.route.at(-1).z - p.z) < 0.22)
+      a.route.pop()
+    if (a.route.length) {
+      let n = a.route.at(-1),
+        d = Math.hypot(n.x - p.x, n.z - p.z),
+        speed = 3.22 + (a.lane + 14) * 0.032
+      x = ((n.x - p.x) * speed) / d
+      z = ((n.z - p.z) * speed) / d
+      a.yaw = Math.atan2(-x, -z)
+      a.pitch = 0
+    }
+  }
+  if (time > 89.25) {
+    x = z = 0
+  }
+  for (let f of people)
+    if (f !== a && f.hp && Math.abs(f.p.y - p.y) < 1.5) {
+      let dx = p.x - f.p.x,
+        dz = p.z - f.p.z,
+        d = Math.hypot(dx, dz)
+      if (d < 0.88 && d > 0.01) {
+        x += (dx * (0.88 - d) * 5) / d
+        z += (dz * (0.88 - d) * 5) / d
+      }
+    }
+  const lastX = p.x,
+    lastZ = p.z
+  move(a, dt, x, z)
+  a.speed = Math.hypot(p.x - lastX, p.z - lastZ) / dt
+  a.walk += dt * a.speed * 2.51
+  if (a.ground > 0) a.step -= a.speed * dt
+  if (a.step < 0) {
+    a.step = 1.82
+    let v = p.clone().sub(focus.p),
+      d = v.length()
+    if (d < 12)
+      fx.step(0.58 * (1 - d / 12), v.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw))), a.surface)
+  }
+}
+function update(dt) {
+  for (let a of people) {
+    a.alert = Math.max(0, a.alert - dt)
+    a.dying = Math.max(0, a.dying - dt)
+  }
+  hit -= dt
+  injury = Math.max(0, injury - dt * 1.9)
+  flashT -= dt
+  delay -= dt
+  noticeT -= dt
+  hintT -= dt
+  recoil *= Math.exp(-dt * 12)
+  disp = Math.max(0, disp - dt * 1.82)
+  mouseKick *= Math.exp(-dt * 9)
+  fall *= Math.exp(-dt * 12)
+  streaks = streaks.filter((s) => (s.t -= dt) > 0)
+  feed = feed.filter((f) => (f.t -= dt) > 0)
+  if (room) {
+    updateDuel(dt)
+    return
+  }
+  if (phase == 'round') {
+    winTimer -= dt
+    if (winTimer <= 0) {
+      if (over) end()
+      else nextRound()
+    }
+    return
+  }
+  time -= dt
+  if (!roaming) shopTime -= dt
+  player(dt)
+  for (let a of people) if (a != me && a.hp) bot(a, dt)
+  let blue = people.filter((a) => a.hp && !a.team),
+    red = people.filter((a) => a.hp && a.team)
+  if (!roaming && (!blue.length || !red.length || time <= 0))
+    finish(blue.length == red.length ? -1 : blue.length > red.length ? 0 : 1)
+  if (!me.hp && blue.length) {
+    focus = blue[((watch % blue.length) + blue.length) % blue.length]
+  }
+}
+function render() {
+  let aspect = width / height,
+    narrow = clamp(aspect / 1.24, 0.55, 1)
+  let self = focus == me,
+    normal = self && modal !== 'lens',
+    aiming = normal ? aim : 0,
+    speed = clamp(focus.speed / 4, 0, 1),
+    run = normal ? sprint : 0
+  let motion = speed * S.bob * 0.01 * (1 - aiming * 0.95),
+    wave = sin(sway),
+    bounce = cos(2 * sway)
+  cam.position.copy(eye(focus))
+  cam.position.y += bounce * motion * 0.026 - fall
+  cam.rotation.set(focus.pitch + (self ? recoil : 0), focus.yaw, motion * wave * 0.006, 'YXZ')
+  cam.fov = lerp(fieldAngle() + run * 4, spy ? 20 : slot == 3 ? 30 : 48, aiming)
+  cam.updateProjectionMatrix()
+  for (let a of people) {
+    a.root.visible = a != focus && (a.hp > 0 || a.dying > 0)
+    let distance = a.p.distanceTo(cam.position)
+    if (a.root.visible && distance > 4) {
+      let axis = cam.getWorldDirection(vec())
+      if (axis.dot(a.p.clone().sub(cam.position)) < -2) a.root.visible = false
+      else if (distance > 8) {
+        // Skip only if both sides and both heights are fully behind a solid.
+        let dx = cos(focus.yaw) * 0.48,
+          dz = -sin(focus.yaw) * 0.48
+        a.root.visible = false
+        for (let offset of [
+          [dx, 1.88, dz],
+          [-dx, 1.88, -dz],
+          [dx, 0.08, dz],
+          [-dx, 0.08, -dz],
+          [0, 1, 0],
+        ]) {
+          let v = vec(...offset)
+              .add(a.p)
+              .sub(cam.position),
+            d = v.length()
+          if (wall(cam.position, v.normalize(), d) > d - 0.55) {
+            a.root.visible = true
+            break
+          }
+        }
+      }
+    }
+    a.blob.visible = a.root.visible
+    if (!a.root.visible) continue
+    a.blob.position.copy(a.p)
+    a.blob.position.y += 0.023
+    a.root.position.copy(a.p)
+    a.root.scale.y = 1 - a.low * 0.29
+    a.root.rotation.set(a.hp ? 0 : -(1 - a.dying / 0.55) * 1.5, a.yaw, 0, 'YXZ')
+    pose(a, distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming))
+  }
+  renderer.clear()
+  renderer.render(scene, cam)
+  let k = self ? slot : 2
+  let hide = self && (!me.hp || spy)
+  if (!hide) {
+    let tilt = reload && self ? sin((PI * reload) / me.duration) : 0
+    handCam.fov = 58 + (1 - narrow) * 14
+    handCam.updateProjectionMatrix()
+    hand.scale.setScalar(lerp(0.89, 1, aiming))
+    hand.position.set(
+      lerp(0.232 * narrow, 0, aiming) + motion * wave * 0.014 + mouseKick - 0.136 * run + 0.09 * tilt,
+      lerp(-0.302, k == 1 ? -0.114 : -0.179, aiming) +
+        motion * bounce * 0.009 -
+        fall -
+        0.064 * run -
+        0.075 * tilt,
+      lerp(-0.505, -0.39, aiming) + recoil * 2 + 0.081 * run + (k ? 0 : Math.max(0, delay) * -0.55),
+    )
+    hand.rotation.set(
+      0.118 * (1 - aiming) + recoil + tilt * 0.83,
+      0.18 * (1 - aiming) + run * 0.91 - 0.3 * tilt,
+      0.034 * wave * motion - 0.22 * run - 0.69 * tilt,
+      'YXZ',
+    )
+    models.forEach((o, i) => (o.visible = i == k))
+    flash.visible = flashT > 0 && k > 0
+    flash.position.set(0, 0.013, k == 1 ? -0.32 : -0.8)
+    flash.scale.setScalar(0.16 + rnd() * 0.14)
+    renderer.clearDepth()
+    renderer.render(weaponScene, handCam)
+  }
+  hud(self, aiming)
+}
+function hud(self, a) {
+  let w = width,
+    h = height,
+    m = w / 2,
+    n = h / 2
+  ctx.clearRect(0, 0, w, h)
+  function line(x, y, X, Y, c, l = 2) {
+    ctx.lineWidth = l
+    ctx.strokeStyle = c
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(X, Y)
+    ctx.stroke()
+  }
+  const labels = []
+  ctx.font = (h < 460 ? '13px' : '16px') + ' Barlow, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.shadowColor = '#000c'
+  ctx.shadowBlur = 1
+  for (let b of people)
+    if (b.hp && !b.team && b != focus) {
+      let f = eye(b)
+      f.y += 0.55
+      f.project(cam)
+      if (f.z > 1 || f.z < 0) continue
+      let x = m * (1 + f.x),
+        y = n * (1 - f.y)
+      if (x < 4 || x > w - 4 || y < 12 || y > h - 10) continue
+      const half = Math.ceil(ctx.measureText(b.name).width / 2) + 4
+      // Keep team markers in place when their names would cover one another or the reticle.
+      const obscured = labels.some((tag) => Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23)
+      const center = Math.abs(x - m) < half + 14 && Math.abs(y - n) < 26
+      ctx.fillStyle = '#95e7ff'
+      if (!obscured && !center && x > half && x < w - half && y > 54) {
+        ctx.fillStyle = '#0917219c'
+        ctx.fillRect(x - half, y - 14, half * 2, 17)
+        ctx.fillStyle = '#a6eaff'
+        ctx.fillText(b.name, x, y)
+        labels.push({ x, y, half })
+      }
+      if (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11) continue
+      ctx.beginPath()
+      ctx.moveTo(x - 4, y + 4)
+      ctx.lineTo(x + 4, y + 4)
+      ctx.lineTo(x, y + 9)
+      ctx.fill()
+    }
+  for (let s of streaks) {
+    let t = s.end.clone().project(cam)
+    if (t.z > 1 || t.z < 0) continue
+    let x = m * (1 + t.x),
+      y = n * (1 - t.y)
+    ctx.globalAlpha = Math.min(1, s.t * 14)
+    let from = s.p.clone().project(cam)
+    if (from.z < 1 && from.z > 0 && Math.abs(from.x) < 3) {
+      let X = m * (1 + from.x),
+        Y = n * (1 - from.y)
+      line(lerp(X, x, 0.2), lerp(Y, y, 0.2), x, y, s.c, 1.4)
+    }
+    ctx.fillStyle = s.c
+    ctx.fillRect(x - 2, y - 2, 4, 4)
+    for (let i = 0; i < 5; i++) {
+      let r = (0.105 - s.t) * (65 + i * 30),
+        angle = i * 2.5 + s.end.x
+      line(
+        x + cos(angle) * r * 0.65,
+        y + sin(angle) * r * 0.65,
+        x + cos(angle) * r,
+        y + sin(angle) * r,
+        s.c,
+        1.4,
+      )
+    }
+    ctx.globalAlpha = 1
+  }
+  if (spy) {
+    ctx.beginPath()
+    ctx.rect(0, 0, w, h)
+    ctx.arc(m, n, Math.min(m, n) * 0.92, 0, PI * 2, true)
+    ctx.fillStyle = '#080d10'
+    ctx.fill('evenodd')
+  }
+  $('aim').hidden = !(a > 0.84 && self && slot > 0 && !spy)
+  if (self && me.hp && a < 0.86 && !reload) {
+    let gap = 4 + disp * 13 + me.speed * 1.65
+    for (let [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      line(m + dx * gap, n + dy * gap, m + dx * (gap + 6), n + dy * (gap + 6), '#06151aab', 3.2)
+      line(m + dx * gap, n + dy * gap, m + dx * (gap + 6), n + dy * (gap + 6), 'white', 1.6)
+    }
+    ctx.fillStyle = 'white'
+    ctx.fillRect(m - 1, n - 1, 2, 2)
+  }
+  if (hit > 0) {
+    const r = 6 + 4 * (hit / 0.16) ** 2
+    ctx.globalAlpha = Math.min(1, hit * 17)
+    for (let i of [-1, 1])
+      for (let j of [-1, 1])
+        line(m + r * i, n + r * j, m + (r + 7) * i, n + (r + 7) * j, headshot ? '#ff842f' : '#fff', 2.6)
+    ctx.globalAlpha = 1
+  }
+  if (injury > 0 && me.from) {
+    let v = me.from.clone().sub(me.p),
+      ang = Math.atan2(v.x, -v.z) + me.yaw - PI / 2
+    ctx.beginPath()
+    ctx.arc(m, n, Math.min(m, n) * 0.48, ang - 0.32, ang + 0.32)
+    ctx.strokeStyle = '#fb4e29'
+    ctx.lineWidth = 6
+    ctx.stroke()
+  }
+  ctx.shadowBlur = 0
+  $('hurt').style.opacity = injury * 0.7 + (me.hp && me.hp < 26 ? 0.21 : 0)
+  let s = Math.ceil(Math.max(0, time))
+  html('timer', roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'))
+  for (let j of [0, 1]) {
+    html(j ? 'red' : 'blue', String(side[j]))
+    html(
+      j ? 'them' : 'us',
+      people
+        .filter((b) => b.team == j)
+        .map((b) => (b.hp ? '<i></i>' : '<i style="opacity:0.18"></i>'))
+        .join(''),
+    )
+  }
+  $('hpBox').classList.toggle('urgent', focus.hp <= 25)
+  $('timer').classList.toggle('urgent', !roaming && s <= 10)
+  $('ammo').classList.toggle('urgent', !!(self && slot && ammo[slot] <= weapons[slot].cap * 0.2))
+  html('health', '+ ' + focus.hp)
+  $('hp').style.width = focus.hp + '%'
+  $('energy').style.width = me.energy + '%'
+  html('funds', room ? 'DUEL' : '$' + money)
+  html('held', self ? weapons[slot].name.toUpperCase() : 'SPECTATING')
+  html(
+    'ammo',
+    self
+      ? slot
+        ? ammo[slot] + ' <span style="font:0.61em Barlow;color:#ccdbde">/ ' + stock[slot] + '</span>'
+        : '—'
+      : focus.name,
+  )
+  if (mobile) html('swap', weapons[slot].name + ' ' + icon('swap'))
+  $('net').hidden = !room
+  if (room) html('net', room.direct ? 'DIRECT' : 'RELAY')
+  html(
+    'message',
+    room
+      ? duelWait() ||
+          (phase == 'round'
+            ? info
+            : countdown > 0
+              ? 'ROUND ' +
+                round +
+                ' · ' +
+                Math.ceil(countdown) +
+                '<small>VS ' +
+                people[1].name +
+                '</small>'
+              : '')
+      : roaming
+        ? time > 87
+          ? 'FREE ROAM<small>' + maps[S.map].toUpperCase() + '</small>'
+          : ''
+        : phase == 'round'
+          ? info
+          : !me.hp
+            ? 'OUT · ' + me.killer + '<small>Watching ' + focus.name + ' · Tap to cycle</small>'
+            : time > 88
+              ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
+              : '',
+  )
+  $('tip').classList.toggle('loading', !!reload)
+  if (reload) $('tip').style.setProperty('--progress', String(1 - reload / me.duration))
+  html(
+    'tip',
+    reload
+      ? 'RELOADING  ' + Math.ceil(reload * 10) / 10
+      : noticeT > 0
+        ? notice
+        : me.hp && slot && !ammo[slot]
+          ? stock[slot]
+            ? 'RELOAD'
+            : 'OUT OF AMMO · SWITCH'
+          : '',
+  )
+  html('award', hintT > 0 ? bonus : '')
+  $('buyHint').hidden =
+    !!room || !(phase == 'active' && me.hp && (mobile || roaming || (shopTime > 0 && atBase())))
+  if (!$('buyHint').hidden)
+    html(
+      'buyHint',
+      roaming
+        ? mobile
+          ? 'SUPPLY'
+          : '[ B ] SUPPLY'
+        : shopTime > 0 && atBase()
+          ? '<b>' + (mobile ? '' : '[ B ] ') + '</b>BUY · ' + Math.ceil(shopTime) + 's'
+          : 'UPGRADES',
+    )
+  const tag = (a) => '<span class="' + (a.team ? 'red' : 'blue') + '">' + a.name + '</span>'
+  html(
+    'feed',
+    feed.map((f) => '<div>' + tag(f.a) + (f.head ? '  ✦  ' : '  ×  ') + tag(f.b) + '</div>').join(''),
+  )
+  if (!$('score').hidden) score()
+}
+let lastMenu = 0,
+  last = 0,
+  period = 0,
+  frames = 0,
+  smoothed = 0,
+  slow = 0,
+  maxRatio = 1
+function profile(dt) {
+  if (dt > 0.5) return
+  frames++
+  period += dt
+  if (period >= 1) {
+    let fps = Math.round(frames / period)
+    smoothed = smoothed ? 0.5 * smoothed + 0.5 * fps : fps
+    let r = renderer.getPixelRatio()
+    if (S.quality == 0) {
+      if (smoothed < 49) slow++
+      else if (smoothed > 58) slow = Math.min(slow, 0) - 1
+      else slow = 0
+      if (slow > 1 && r > 0.71) {
+        renderer.setPixelRatio(Math.max(0.7, r * 0.85))
+        slow = 0
+      } else if (slow < -3 && r < maxRatio - 0.02) {
+        renderer.setPixelRatio(Math.min(maxRatio, r + 0.08))
+        slow = 0
+      }
+    }
+    $('fps').textContent = fps + ' FPS  ·  ' + Math.round(renderer.getPixelRatio() * 100) + '%'
+    $('fps').hidden = !S.fps
+    frames = 0
+    period = 0
+  }
+}
+function quality() {
+  if (!renderer) return
+  maxRatio = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))
+  renderer.setPixelRatio(
+    S.quality == 1 ? Math.min(maxRatio, 0.84) : S.quality == 0 ? Math.min(maxRatio, 1.1) : maxRatio,
+  )
+  smoothed = period = frames = slow = 0
+}
+// Friend duels use local input prediction. The host settles damage, round and match boundaries.
+let room = null,
+  duelMatch = 0,
+  countdown = 0,
+  receivedDamage = 0,
+  dealt = 0,
+  shots = 0,
+  lastShot = 0,
+  critical = false,
+  opponentGoal = vec(),
+  duelRoundEnd = -2,
+  previousResult = -2,
+  partnerPause = false
+
+function disconnect() {
+  const old = room
+  room = null
+  old?.close()
+  duelMatch = 0
+  partnerPause = false
+  countdown = 0
+  $('net').hidden = true
+  if (location.search.includes('duel=')) history.replaceState(null, '', location.pathname)
+}
+function exitRoom() {
+  disconnect()
+  if (phase != 'menu') home()
+  else resume()
+}
+function roomError(reason) {
+  exitRoom()
+  panel('offline', 'Room closed', '<p id="reason"></p>' + action('go', 'Main menu'))
+  $('reason').textContent = reason
+  $('go').onclick = resume
+}
+function directMenu() {
+  panel(
+    'manual',
+    'Direct duel',
+    '<p>Both players open their own copy of Crossfall. Exchange the two connection codes privately. This mode needs a direct network connection and can reveal your IP address to your opponent.</p><h3>Host arena</h3>' +
+      opts(
+        'map',
+        maps.map((m, i) => [i, m]),
+      ) +
+      action('create', 'Host duel') +
+      option('join', 'Join with code'),
+    exitRoom,
+  )
+  buttons()
+  $('create').onclick = () => manual(true)
+  $('join').onclick = () => manual(false)
+}
+async function manual(host) {
+  enableAudio()
+  let r = (room = new Room(host ? null : 'manual', S.map, S.name, receiveFriend, roomError))
+  r.manual = true
+  const box =
+    '<input type="text" id="code" aria-label="Connection code" readonly>' + option('copy', 'Copy code')
+  const entry =
+    '<input type="text" id="incoming" aria-label="Paste code" placeholder="Paste code here" maxlength="23000">' +
+    action('accept', host ? 'Connect' : 'Get reply code')
+  panel(
+    'code',
+    host ? 'Host duel' : 'Join duel',
+    host
+      ? '<p>Send the first code to your friend, then paste their reply below.</p>' +
+          box +
+          '<h3>Friend’s reply</h3>' +
+          entry
+      : '<p>Paste the host’s connection code to generate your reply.</p>' + entry,
+    exitRoom,
+  )
+  const show = () => {
+    $('code').value = btoa(JSON.stringify({ map: r.map, sdp: r.localSignal }))
+    $('code').onclick = () => $('code').select()
+    $('copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($('code').value)
+        $('copy').textContent = 'Copied'
+      } catch {
+        $('code').select()
+        $('copy').textContent = document.execCommand('copy') ? 'Copied' : 'Select & copy'
+      }
+    }
+  }
+  if (host) {
+    $('code').placeholder = 'Creating code…'
+    $('copy').disabled = true
+  }
+  $('accept').disabled = true
+  try {
+    if (!window.RTCPeerConnection) throw Error()
+    await r.connect()
+    if (r.closed) return
+    if (host) {
+      show()
+      $('copy').disabled = false
+    }
+    $('accept').disabled = false
+  } catch {
+    if (!r.closed) roomError('Direct play needs a browser with WebRTC support.')
+    return
+  }
+  $('accept').onclick = async () => {
+    let data
+    try {
+      data = JSON.parse(atob($('incoming').value.trim()))
+      if (![0, 1].includes(data.map) || JSON.parse(data.sdp).type !== (host ? 'answer' : 'offer'))
+        throw Error()
+    } catch {
+      $('incoming').value = ''
+      $('incoming').placeholder = 'Invalid code. Paste the full code.'
+      return
+    }
+    $('accept').disabled = true
+    try {
+      if (!host) {
+        r.map = S.map = data.map
+        refresh()
+        preview()
+      }
+      await r.signal(data.sdp)
+      if (r.closed) return
+      if (host) panel('code', 'Connecting', '<p>Waiting for your friend…</p>', exitRoom)
+      else {
+        panel(
+          'code',
+          'Your reply',
+          '<p>Send this reply code back to the host and keep this window open.</p>' + box,
+          exitRoom,
+        )
+        show()
+      }
+      r.startUpdates()
+      r.seen = Date.now()
+    } catch {
+      if (!r.closed) roomError('The code did not connect. Create a new duel and retry.')
+    }
+  }
+}
+
+function duelMenu(invite) {
+  if (location.protocol === 'file:') {
+    directMenu()
+    return
+  }
+  panel(
+    'duel',
+    invite ? 'Duel invite' : 'Play a friend',
+    '<h3>1v1 · First to four</h3><p>' +
+      (invite
+        ? 'A friend invited you to a private duel. Choose your callsign and join the room.'
+        : 'Send a room link to one friend. You each get one life per round. If time runs out, the player with more health wins.') +
+      '</p>' +
+      '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>' +
+      (invite
+        ? ''
+        : '<h3>Arena</h3>' +
+          opts(
+            'map',
+            maps.map((m, i) => [i, m]),
+          )) +
+      '<p class="note">Play with someone you trust. A direct connection can reveal your IP address to the other player.</p>' +
+      action('make', invite ? 'Join duel' : 'Create room') +
+      (invite ? '' : option('codes', 'Use connection codes')),
+    exitRoom,
+  )
+  $('alias').value = S.name
+  buttons()
+  if (!invite) $('codes').onclick = directMenu
+  $('make').onclick = () => {
+    S.name =
+      $('alias')
+        .value.replace(/[^a-z0-9 _.-]/gi, '')
+        .trim() || 'Rookie'
+    save()
+    enableAudio()
+    const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError))
+    panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
+    r.open()
+      .then(() => {
+        if (room !== r) return
+        if (S.map !== r.map) {
+          S.map = r.map
+          refresh()
+          preview()
+        }
+        waiting()
+      })
+      .catch((e) => {
+        if (room === r)
+          roomError(e.final ? e.message : 'Could not open the room. Check your network and retry.')
+      })
+  }
+}
+function waiting() {
+  let host = room.host
+  panel(
+    'lobby',
+    host ? 'Your room' : 'Joined room',
+    '<h3>' +
+      maps[room.map] +
+      ' · 1v1</h3>' +
+      '<div class="players"><div><small>You</small><strong id="you"></strong></div><b>VS</b><div><small>Opponent</small><strong id="rival"></strong></div></div>' +
+      (host && !room.manual
+        ? '<p>Send this link to one friend. Keep this tab open.</p><input aria-label="Room invite" id="url" type="text" readonly><div class="pair">' +
+          option('copy', 'Copy link') +
+          (navigator.share ? option('share', 'Share') : '') +
+          '</div>'
+        : '') +
+      '<p id="ready" class="note" aria-live="polite"></p>' +
+      action('go', host ? 'Start duel' : 'Ready up'),
+    exitRoom,
+  )
+  $('you').textContent = S.name
+  if (host && !room.manual) {
+    $('url').value = room.url
+    $('url').onclick = () => $('url').select()
+    $('copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(room.url)
+        $('copy').textContent = 'Link copied'
+      } catch {
+        $('url').select()
+        $('copy').textContent = document.execCommand('copy') ? 'Link copied' : 'Select & copy'
+      }
+    }
+    if ($('share'))
+      $('share').onclick = () =>
+        navigator
+          .share({ title: 'Crossfall', text: 'Join my Crossfall duel', url: room.url })
+          .catch(() => {})
+  }
+  $('go').onclick = () => {
+    enableAudio()
+    if (host) {
+      if (room.peer?.ready) launchDuel(1)
+    } else {
+      room.state.ready = true
+      lobbyStatus()
+    }
+  }
+  lobbyStatus()
+}
+function lobbyStatus() {
+  if (modal != 'lobby' || !room) return
+  let peer = room.peer,
+    ok = room.host ? peer?.ready : room.state.ready
+  const name = peer?.name || 'Waiting…',
+    flag = name + '/' + !!ok
+  if ($('ready').dataset.status === flag) return
+  if (peer && room.host) fx.tone(ok ? 880 : 659, 0.19, 0.1)
+  $('ready').dataset.status = flag
+  $('rival').textContent = name
+  $('ready').textContent = room.host
+    ? ok
+      ? 'Your opponent is ready.'
+      : peer
+        ? 'Connected · Waiting for your friend to ready up.'
+        : 'Waiting for your friend to join…'
+    : ok
+      ? 'Ready · Waiting for the host to start.'
+      : 'Confirm when you’re ready to play.'
+  $('go').disabled = room.host ? !ok : !!ok
+  if (!room.host && ok) $('go').textContent = 'Ready'
+}
+function launchDuel(id) {
+  duelMatch = id
+  start()
+  if (modal == 'error') {
+    disconnect()
+    return
+  }
+  publishState()
+}
+function prepareDuel() {
+  const guest = !room.host
+  previousResult = duelRoundEnd
+  shots = lastShot = dealt = receivedDamage = 0
+  critical = false
+  countdown = 3
+  duelRoundEnd = -2
+  partnerPause = false
+  people.forEach((a, i) => {
+    let sign = (i === 0) !== guest ? 1 : -1
+    // Mirrored starts behind cover, with different routes each round.
+    let lane = [-3.8, -6.2, -4.9][(round - 1) % 3]
+    a.p.set(lane * sign, 0, 24.5 * sign)
+    a.yaw = (sign === 1 ? 0 : PI) - 0.39
+    if (i) a.name = room.peer.name
+  })
+  opponentGoal.copy(people[1].p)
+}
+function publishState() {
+  if (!room || !duelMatch || !me || modal == 'end') return
+  let a = me,
+    round2 = (x) => Math.round(x * 100) / 100
+  room.state = {
+    mode: 'game',
+    match: duelMatch,
+    round,
+    waiting: !!modal,
+    clock: round2(time),
+    count: round2(countdown),
+    result: duelRoundEnd,
+    prev: previousResult,
+    pos: a.p.toArray().map(round2),
+    yaw: round2(a.yaw),
+    pitch: round2(a.pitch),
+    low: round2(a.low),
+    speed: round2(a.speed),
+    surface: a.ground > 0 ? a.surface || 'stone' : 'air',
+    slot,
+    shots,
+    dealt,
+    critical,
+    health: people[1].hp,
+    own: a.hp,
+  }
+}
+function receiveFriend(s) {
+  if (!room) return
+  if (modal == 'code' && room.manual) waiting()
+  if (modal == 'lobby' || modal == 'loading') {
+    if (room.host || s.mode != 'game' || !room.state.ready) {
+      lobbyStatus()
+      return
+    }
+  }
+  if (
+    !room.host &&
+    s.mode == 'game' &&
+    s.match === duelMatch + 1 &&
+    (modal == 'lobby' || modal == 'end') &&
+    room.state.ready
+  )
+    launchDuel(s.match)
+  if (!duelMatch || s.match !== duelMatch) return
+  if (modal == 'end') {
+    if (room.host && room.state.ready && s.mode == 'end' && s.ready) launchDuel(duelMatch + 1)
+    return
+  }
+  if (s.mode == 'end' && !room.host) {
+    if (phase == 'active' && [-1, 0, 1].includes(s.result)) finish(s.result < 0 ? -1 : 1 - s.result)
+    if (over) end()
+    return
+  }
+  if (
+    s.mode != 'game' ||
+    !Array.isArray(s.pos) ||
+    s.pos.length !== 3 ||
+    ![
+      ...s.pos,
+      s.clock,
+      s.count,
+      s.speed,
+      s.low,
+      s.yaw,
+      s.pitch,
+      s.shots,
+      s.slot,
+      s.dealt,
+      s.own,
+      s.health,
+    ].every(Number.isFinite)
+  )
+    return
+  if (!room.host && s.round === round + 1) {
+    if (phase == 'active' && [-1, 0, 1].includes(s.prev)) finish(s.prev < 0 ? -1 : 1 - s.prev)
+    nextRound()
+  }
+  if (s.round !== round) return
+  let other = people[1]
+  opponentGoal.set(clamp(s.pos[0], -21, 21), clamp(s.pos[1], 0, 13), clamp(s.pos[2], -28, 28))
+  other.surface = ['stone', 'wood', 'metal', 'air'].includes(s.surface) ? s.surface : 'stone'
+  other.yaw = s.yaw
+  other.pitch = clamp(s.pitch, -1.4, 1.4)
+  other.low = clamp(s.low, 0, 1)
+  other.speed = clamp(s.speed, 0, 8)
+  partnerPause = !!s.waiting
+  if (!room.host) {
+    time = clamp(s.clock, 0, 90)
+    let prev = Math.ceil(countdown)
+    countdown = clamp(s.count, 0, 3)
+    if (prev !== Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
+  }
+  if (s.shots > lastShot) {
+    lastShot = s.shots
+    const src = eye(other),
+      v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
+    src.y -= 0.2
+    trace(src, v, wall(src, v, 45), '#ffe4af')
+    let rel = src.clone().sub(me.p),
+      dist = rel.length(),
+      pan = rel.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw)))
+    fx.shot(clamp(Math.round(s.slot), 0, 4), 0.64 / (1 + dist * 0.065), pan)
+  }
+  if (phase != 'active' || countdown > 0) return
+  if (room.host) {
+    let amount = clamp(Math.round(s.dealt), 0, 100)
+    if (amount > receivedDamage && other.hp && me.hp) {
+      damage(other, me, amount - receivedDamage, !!s.critical)
+      receivedDamage = amount
+    }
+  } else {
+    if (s.health < me.hp) damage(other, me, me.hp - clamp(Math.round(s.health), 0, 100), !!s.critical)
+    if (s.own < other.hp) damage(me, other, other.hp - clamp(Math.round(s.own), 0, 100), critical)
+    if ([-1, 0, 1].includes(s.result)) finish(s.result === -1 ? -1 : 1 - s.result)
+  }
+}
+function duelWait() {
+  if (!room) return ''
+  if (Date.now() - room.seen > 3400) return 'RECONNECTING'
+  if (room.host && (room.peer?.match !== duelMatch || room.peer.round !== round)) return 'SYNCING'
+  return partnerPause ? 'FRIEND PAUSED' : ''
+}
+function updateDuel(dt) {
+  const b = people[1]
+  if (duelWait()) return
+  if (phase == 'round') {
+    if (room.host && (winTimer -= dt) <= 0) {
+      if (over) end()
+      else nextRound()
+    }
+    return
+  }
+  if (countdown > 0) {
+    if (room.host) {
+      let prev = Math.ceil(countdown)
+      countdown = Math.max(0, countdown - dt)
+      if (prev != Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
+    }
+    fire = queued = false
+    return
+  }
+  if (room.host) time -= dt
+  b.p.lerp(opponentGoal, 1 - Math.exp(-dt * (room.direct ? 32 : 16)))
+  b.walk += dt * b.speed * 2.51
+  if (b.surface !== 'air') b.step -= dt * b.speed
+  if (b.step < 0) {
+    b.step = 1.68
+    let v = b.p.clone().sub(me.p),
+      d = v.length()
+    if (d < 16)
+      fx.step(
+        0.68 * (1 - d / 16) * (1 - 0.55 * b.low),
+        v.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw))),
+        b.surface,
+      )
+  }
+  player(dt)
+  if (room.host && (!me.hp || !b.hp || time <= 0)) finish(me.hp === b.hp ? -1 : me.hp > b.hp ? 0 : 1)
+}
+function rematch() {
+  let id = duelMatch
+  room.state = { mode: 'end', match: id, round, result: duelRoundEnd, ready: false }
+  $('go').onclick = () => {
+    room.state.ready = true
+    $('go').disabled = true
+    $('go').textContent = 'Waiting for friend'
+    if (room.host && room.peer?.mode == 'end' && room.peer.ready) launchDuel(id + 1)
+  }
+}
+$('duel').onclick = () => duelMenu(null)
+addEventListener('pagehide', () => room?.close())
+let invitation = new URLSearchParams(location.search).get('duel')
+if (invitation && /^[a-f0-9]{32}$/.test(invitation)) duelMenu(invitation)
+
+function frame(t) {
+  let delta = (t - last) / 1000,
+    dt = Math.min(0.09, delta)
+  last = t
+  if (phase == 'menu') {
+    if (!modal && !reduced.matches && t - lastMenu > 32) {
+      menuTick(t)
+      lastMenu = t
+    }
+  } else if (!modal) {
+    profile(delta)
+    while (dt > 0 && !modal) {
+      let part = Math.min(dt, 1 / 90)
+      update(part)
+      dt -= part
+    }
+    render()
+  }
+  if (room && duelMatch) publishState()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+requestAnimationFrame(() => {
+  if (phase == 'menu') preview()
+})
