@@ -1,6 +1,13 @@
 import * as T from 'three'
 // A tileable noise atlas. Every octave is periodic and computed just once.
 let atlas
+const empty = new T.Data3DTexture(new Uint8Array(2), 1, 1, 1)
+empty.format = T.RGFormat
+empty.needsUpdate = true
+export const lightProbe = { value: null }
+export const eyeSpace = { value: new T.Matrix3() }
+export const visibility = { value: empty }
+
 export function noiseTexture() {
   if (atlas) return atlas
   let n = 512,
@@ -53,17 +60,23 @@ export function finish(material, style) {
   material.customProgramCacheKey = () => style
   material.onBeforeCompile = (s) => {
     s.uniforms.patina = { value: noiseTexture() }
+    if (!held) s.uniforms.bounce = visibility
+    if (held) {
+      s.uniforms.roomLight = lightProbe
+      s.uniforms.eyeSpace = eyeSpace
+    }
     s.vertexShader =
-      'varying vec3 rawPoint; varying vec3 faceN; varying vec2 localUV;\n' +
+      'varying vec3 probe;varying vec3 rawPoint; varying vec3 faceN; varying vec2 localUV;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
  #include <begin_vertex>
  rawPoint=position; faceN=normal;localUV=uv;
+ probe=(modelMatrix*vec4(position+normal*.28,1.)).xyz;
  `,
       )
     s.fragmentShader =
-      'uniform sampler2D patina;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
+      'uniform highp sampler3D bounce;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -174,7 +187,7 @@ export function finish(material, style) {
  float broken=texture2D(patina,shadeUV*6.84).r;
  float pockets=smoothstep(.73,.81,broken+.26*speckle);
  outgoingLight+=diffuseColor.rgb*vec3(.82,.52,.23)*pockets*sunny;
- outgoingLight+=vec3(.055,.037,.014)*smoothstep(5.,32.,length(pp-cameraPosition))*sunny;
+ outgoingLight+=vec3(.026,.016,.008)*smoothstep(5.,32.,length(pp-cameraPosition))*sunny;
  `
        : style === 'hall'
          ? `
@@ -211,10 +224,37 @@ export function finish(material, style) {
     float visibility=mix(1.-smoothstep(.78,1.66,bayDistance),.52,smoothstep(.0,4.,extent*abs(segment.y)));
     scatter+=min(6.,lengthRay*extent)*visibility;
  }
- outgoingLight+=vec3(.0135,.0122,.0098)*scatter;
+ outgoingLight+=vec3(.011,.0099,.0075)*scatter;
 
  `
          : ''
+ }
+ ${
+   held
+     ? ''
+     : `
+ // Two-channel visibility volume. Samples ride with the rig in world space.
+ vec3 qProbe=probe.xzy/vec3(48.,64.,12.)+vec3(.5,.5,0.);
+ vec2 ao=texture(bounce,qProbe).rg;
+ float valid=1.-smoothstep(.462,.5,max(abs(qProbe.x-.5),abs(qProbe.y-.5)));
+ float ambient=min(.81,ao.r*1.46+ao.g*.325)*valid;
+ outgoingLight*=1.-ambient*vec3(.97,.88,.73);
+ outgoingLight+=diffuseColor.rgb*vec3(.078,.054,.027)*ao.g;
+ `
+ }
+ ${
+   held
+     ? `
+ // Local irradiance and room reflections on the first-person materials.
+ vec3 envRay=eyeSpace*reflect(-normalize(vViewPosition),normal);
+ vec3 coated=textureLod(roomLight,envRay,1.2+3.*roughnessFactor).rgb;
+ vec3 ambientLight=textureLod(roomLight,eyeSpace*normal,5.).rgb;
+ float specWeight=.036+.126*edge*edge;
+ outgoingLight=outgoingLight*mix(vec3(.77),vec3(.95),min(ambientLight*1.6,1.))
+              +coated*specWeight*(1.-cloth*.88)*(.67+.72*chips)
+              +ambientLight*diffuseColor.rgb*.29;
+ `
+     : ''
  }
  float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
  float grazing=pow(1.-facing,3.);

@@ -275,7 +275,7 @@ export function district({
     lightBatches(root, lit, glow)
     weather(root, cheap, updates)
   } else {
-    seascape(root, updates)
+    seascape(root, updates, cheap)
     updates.push(fabric.build())
   }
   return (t) => {
@@ -423,7 +423,7 @@ function lightBatches(root, lit, glow) {
   const matrix = new T.Matrix4()
   lit.forEach(([x, y, z, w, h, d, c], i) => {
     o.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z))
-    o.setColorAt(i, new T.Color(c))
+    o.setColorAt(i, new T.Color(c).multiplyScalar(2.7))
   })
   root.add(o)
   const m = new T.ShaderMaterial({
@@ -551,23 +551,43 @@ function weather(root, cheap, updates) {
     mat.uniforms.clock.value = t
   })
 }
-function seascape(root, updates) {
-  const water = new T.Mesh(
-    new T.PlaneGeometry(225, 225),
-    new T.ShaderMaterial({
-      uniforms: { clock: { value: 0 }, foam: { value: noiseTexture() } },
-      vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 p;uniform sampler2D foam;uniform float clock;
-  void main(){
-   vec2 uv=p*vec2(.052,.28);
-   vec4 n=texture2D(foam,uv+clock*.047);
-   float w=texture2D(foam,uv*.51-clock*.043).r;
-   float foaminess=smoothstep(.72,.95,n.r*.64+.57*w);
-   vec3 col=mix(vec3(.03,.42,.49),vec3(.24,.74,.77),n.r);
-   gl_FragColor=vec4(mix(col,vec3(.93,1.,1.),foaminess),1.);
-  }`,
-    }),
-  )
+function seascape(root, updates, cheap) {
+  // Reflect the harbour in a second, smaller view. The Fresnel term
+  // transitions from transparent teal shallows to reflected sky at grazing angles.
+  const water = new Reflector(new T.PlaneGeometry(225, 225), {
+    textureWidth: cheap ? 192 : 512,
+    textureHeight: cheap ? 108 : 288,
+    multisample: 0,
+    clipBias: 0.001,
+  })
+  water.getRenderTarget().texture.type = T.UnsignedByteType
+  const sea = water.material
+  sea.uniforms.clock = { value: 0 }
+  sea.uniforms.foam = { value: noiseTexture() }
+  sea.vertexShader =
+    'varying vec3 point;\n' +
+    sea.vertexShader.replace('void main() {', 'void main() { point=(modelMatrix*vec4(position,1.)).xyz;')
+  sea.fragmentShader = `
+    varying vec4 vUv;varying vec3 point;
+    uniform sampler2D foam,tDiffuse;uniform float clock;
+    void main(){
+      vec2 uv=point.xz;
+      vec4 a=texture2D(foam,uv*vec2(.032,.14)+clock*vec2(.017,-.055));
+      vec4 b=texture2D(foam,uv.yx*vec2(.056,.19)-clock*vec2(.017,.036));
+      vec4 c=texture2D(foam,uv*vec2(.12,.35)-clock*.036);
+      vec2 ripples=(a.ba+b.ab+.43*c.ba-1.215);
+      vec3 V=normalize(cameraPosition-point);
+      vec3 N=normalize(vec3(ripples.x*.32,1.,ripples.y*.53));
+      vec2 p=vUv.xy/vUv.w+vec2(.038,.081)*ripples;
+      vec3 reflection=texture2D(tDiffuse,clamp(p,.001,.999)).rgb;
+      float fresnel=.115+.84*pow(1.-max(0.,dot(V,N)),4.);
+      vec3 water=mix(vec3(.003,.083,.12),vec3(.019,.45,.46),smoothstep(.18,.87,.56*a.r+.44*b.r));
+      float foaminess=smoothstep(.71,.9,.63*a.r+.43*b.r+c.g*.13);
+      float glint=pow(max(0.,dot(reflect(-V,N),normalize(vec3(-28.,37.,-17.)))),144.);
+      vec3 color=mix(water,reflection,fresnel)+vec3(.7,.86,.85)*foaminess+vec3(6.,5.2,3.2)*glint;
+      gl_FragColor=vec4(color,1.);
+      #include <colorspace_fragment>
+    }`
   water.rotation.x = -Math.PI / 2
   water.position.y = -1.37
   root.add(water)

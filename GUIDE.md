@@ -96,3 +96,16 @@ Press **B** in a bot match or choose **Free roam** to try everything at no cost.
 - At the end of 90 seconds, the team with more players standing wins. Total remaining health breaks a tie. In Match setup or when hosting a duel, set everyone's starting health to 100%, 200% or 500%. A guest's solo preference stays unchanged.
 
 The [community equipment list](https://begone.fandom.com/wiki/Weapons) was a reference for category breadth. Crossfall uses its own items, progression and abilities.
+
+## Graphics and rendering
+
+**Settings → Lens effects** includes Cinema, Subtle and Off. Cinema follows visible highlights with soft bloom and horizontal streaks. Subtle reduces the streaks. Off returns to a direct view. Fast also uses the direct path. The frame counter displays HDR when the renderer is working in high dynamic range before mapping the image to a standard display. Adaptive can drop the extra passes if the frame rate falls.
+
+Crossfall uses Three.js for geometry and WebGL 2 submission. A custom freestanding C++17 renderer in `scripts/renderer.cpp` schedules the HDR buffers and GPU shader passes through `cinema.js`. It also bakes a two-channel 3D visibility texture when a map loads. A six-face environment capture supplies local reflections on first-person surfaces. Sunport and Night Line render separate low-resolution mirrored views. Browsers without WebAssembly or floating-point render targets use direct rendering.
+
+The precompiled WebAssembly module is included in the repository and embedded into the standalone game. To change the C++ source, rebuild with Zig 0.14.1, then run the normal test suite.
+
+```sh
+zig c++ -target wasm32-freestanding -std=c++17 -O3 -nostdlib -fno-builtin -fno-exceptions -fno-rtti -Wl,--no-entry -Wl,--export-memory -Wl,--strip-all scripts/renderer.cpp -o scripts/renderer.wasm
+npm test
+```

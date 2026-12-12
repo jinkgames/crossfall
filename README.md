@@ -32,6 +32,10 @@ The browser synthesizes every sound. Headphones help place footsteps to your lef
 
 ## A closer look
 
+Look down as the train crosses Night Line. Station lights glide across the wet pavement. At Sunport, the buildings and sky shift with the waves. A new C++ and WebAssembly renderer gives bright lights a horizontal flare, shades the spaces under stairs and picks up the colors of the arena on your gloves.
+
+Try **Settings → Lens effects → Cinema** for the full treatment. **Subtle** dials back the flare. **Fast** skips the extra lens passes to keep movement responsive.
+
 Press **V** or tap the camera to switch between first person and a shoulder view. The camera pulls in at walls. Movement now blends through strides, sidesteps, jumps and landings. At the end of a match, see each round’s result and duration, choose a rematch or move your bot squad to the next arena.
 
 ## Pick the pace

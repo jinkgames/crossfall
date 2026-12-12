@@ -1,7 +1,7 @@
 import { meadow } from './flora.js'
 import * as T from 'three'
 import { landscape } from './terrain.js'
-import { noiseTexture } from './finish.js'
+import { noiseTexture, visibility } from './finish.js'
 
 // Leaf clusters and undergrowth are drawn from a seeded stream. They share two
 // alpha-tested batches regardless of the number of branches in the clearing.
@@ -168,14 +168,18 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   root.add(earth)
   earth.material.onBeforeCompile = (s) => {
     s.uniforms.grit = { value: noiseTexture() }
+    s.uniforms.field = visibility
     s.fragmentShader =
-      'uniform sampler2D grit;\n' +
+      'uniform highp sampler3D field;uniform sampler2D grit;\n' +
       s.fragmentShader.replace(
         '#include <color_fragment>',
         `
      #include <color_fragment>
      vec4 fleck=texture2D(grit,vMapUv*vec2(39.,52.));
      vec4 earth=texture2D(grit,vMapUv*vec2(7.8,10.4));
+     vec3 pos=vec3(.5+(vMapUv.x-.5)*44./48.,.5+(.5-vMapUv.y)*58./64.,.016);
+     vec2 ao=texture(field,pos).rg;
+     diffuseColor.rgb*=1.-min(.76,ao.r*1.52+ao.g*.36);
      float dapple=earth.r+.46*texture2D(grit,vMapUv*vec2(23.,31.)).r;
      diffuseColor.rgb*=.46+.51*fleck.g+.33*earth.r+.31*fleck.r;
      diffuseColor.rgb*=mix(vec3(.49,.59,.67),vec3(1.31,1.18,1.),smoothstep(.52,.81,dapple));

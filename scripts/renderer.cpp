@@ -1,0 +1,180 @@
+// Crossfall's GPU compositor and ambient visibility baker. Freestanding C++17.
+// Shader source lives with the frame graph. The only imports are the browser's
+// commands for allocating targets, submitting geometry and drawing a triangle.
+#define API(n) extern "C" __attribute__((export_name(#n)))
+#define IMPORT(n) extern "C" __attribute__((import_module("gpu"), import_name(#n)))
+IMPORT(target) void target(int id, int w, int h, int depth, int samples);
+IMPORT(geometry) void geometry(int output, int foreground);
+IMPORT(pass) void pass(int program, int output, int a, int b, int c, int d, float param, float exposure);
+using byte = unsigned char;
+
+namespace volume {
+// Storage is XZY. A probe covers a third of a metre along each axis.
+constexpr int X=144,Z=192,Y=36,P=X*Z,N=P*Y;
+static byte field[N*2], occ[N], tmp[N];
+inline int clamp(int v,int n){return v<0 ? 0 : v>n ? n : v;}
+API(clear) void clear(){
+  for(int i=0;i<N;++i) occ[i]=0;
+}
+API(solid) void solid(float x0,float y0,float z0,float x1,float y1,float z1){
+  const int a=clamp(int(x0*3+X/2+.28f),X),b=clamp(int(x1*3+X/2+.72f),X);
+  const int c=clamp(int(z0*3+Z/2+.28f),Z),d=clamp(int(z1*3+Z/2+.72f),Z);
+  const int h=clamp(int(y1*3+.72f),Y);
+  for(int y=clamp(int(y0*3+.28f),Y);y<h;y++)
+    for(int z=c;z<d;z++)
+      for(int x=a;x<b;x++) occ[y*P+z*X+x]=255;
+}
+template<int stride,int count,int radius>
+void blur(const byte *src,byte *dst){
+  constexpr int width=radius*2+1;
+  for(int base=0;base<N;base+=stride*count){
+    for(int j=base;j<base+stride;++j){
+      int sum=0;
+      for(int k=0;k<=radius;k++) sum+=src[j+k*stride];
+      for(int i=0;i<count;++i){
+        dst[j+i*stride]=byte((sum+radius)/width);
+        if(i>=radius)sum-=src[j+(i-radius)*stride];
+        if(i+radius+1<count)sum+=src[j+(i+radius+1)*stride];
+      }
+    }
+  }
+}
+API(bake) byte* bake(){
+  // Light propagates down through a widening cone. Solids absorb skylight.
+  // A component returns at every step to model indirect diffuse bounce.
+  for(int y=Y-1;y>=0;y--){
+    for(int z=0;z<Z;z++){
+      for(int x=0;x<X;x++){
+        const int i=y*P+z*X+x,t=i+P;
+        int cover=0;
+        if(y<Y-1 && x>0 && x<X-1 && z>0 && z<Z-1)
+          cover=(tmp[t]*4+tmp[t+1]+tmp[t-1]+tmp[t-X]+tmp[t+X])*29/256;
+        tmp[i]=occ[i]?255:byte(cover);
+        field[i*2+1]=byte(cover);
+      }
+    }
+  }
+  // Two spatial scales of occlusion, at fixed cost per voxel.
+  blur<1,X,1>(occ,tmp);
+  blur<X,Z,1>(tmp,occ);
+  blur<P,Y,1>(occ,tmp);
+  for(int i=0;i<N;++i) field[i*2]=tmp[i];
+  blur<1,X,4>(tmp,occ);
+  blur<X,Z,4>(occ,tmp);
+  blur<P,Y,3>(tmp,occ);
+  for(int i=0;i<N;++i) field[i*2]=byte((field[i*2]*3+occ[i]*2)/5);
+  return field;
+}
+}
+
+namespace camera {
+const char* stages[]={
+// Collect highlights in linear space, using four bilinear taps with a soft knee.
+R"glsl(
+float energy(vec3 c){return max(max(c.r,c.g),c.b);}
+vec3 prefilter(vec3 c){
+ float y=energy(c);
+ float w=smoothstep(gain*.54,gain*1.34,y);
+ return min(vec3(5.),c)*w*w;
+}
+void main(){
+ vec2 v=texel*.92;
+ vec3 br=prefilter(texture2D(src,uv0+v).rgb)+prefilter(texture2D(src,uv0-v).rgb)
+        +prefilter(texture2D(src,uv0+vec2(v.x,-v.y)).rgb)+prefilter(texture2D(src,uv0+vec2(-v.x,v.y)).rgb);
+ gl_FragColor=vec4(br*.25,1.);
+}
+)glsl",
+// A separable soft glow around practical lamps and sunlit surfaces.
+R"glsl(
+void main(){
+ vec2 v=vec2(param,1.-param)*texel*1.63;
+ vec3 b=texture2D(src,uv0).rgb*.227027;
+ b+=.316216*(texture2D(src,uv0+v*1.384615).rgb+texture2D(src,uv0-v*1.384615).rgb);
+ b+=.070270*(texture2D(src,uv0+v*3.230769).rgb+texture2D(src,uv0-v*3.230769).rgb);
+ gl_FragColor=vec4(b,1.);
+}
+)glsl",
+// Two horizontal convolution stages. A highlight has to survive the depth
+// test in the world pass to produce a streak. Falloff depends on image width.
+R"glsl(
+void main(){
+ vec2 v=vec2(param*texel.x,0.);
+ vec3 col=texture2D(src,uv0).rgb*.22;
+ for(int i=1;i<=5;i++){
+    vec2 ds=v*float(i);
+    vec3 a=texture2D(src,uv0+ds).rgb, b=texture2D(src,uv0-ds).rgb;
+    float f=1.-float(i)/6.;
+    if(param<2.){
+      a*=smoothstep(.38,1.14,max(max(a.r,a.g),a.b));
+      b*=smoothstep(.38,1.14,max(max(b.r,b.g),b.b));
+    }
+    col+=(a+b)*f*.156;
+ }
+ gl_FragColor=vec4(col,1.);
+}
+)glsl",
+// Linear composite with edge-aware resolve, film shoulder, and off-axis ghosting.
+R"glsl(
+float luma(vec3 v){return dot(v,vec3(.2126,.7152,.0722));}
+vec3 film(vec3 c){
+ c=max(vec3(0.),c);
+ vec3 a=c*(2.21*c+.23);
+ vec3 b=c*(2.16*c+.93)+.163;
+ return mix(c/(1.+c*.84),a/b,.65);
+}
+void main(){
+ vec2 q=uv0-.5;
+ float r2=dot(q,q);
+ vec3 m=texture2D(src,uv0).rgb;
+ vec3 l=texture2D(src,uv0-vec2(texel.x,0.)).rgb,r=texture2D(src,uv0+vec2(texel.x,0.)).rgb;
+ vec3 u=texture2D(src,uv0+vec2(0.,texel.y)).rgb,d=texture2D(src,uv0-vec2(0.,texel.y)).rgb;
+ vec3 mean=(l+r+u+d)*.25;
+ vec2 gradient=vec2(luma(l-r),luma(d-u));
+ float edge=dot(gradient,gradient);
+ float t=smoothstep(.007,.12,edge);
+ vec3 color=m+.18*(m-mean)*(1.-t);
+ if(t>.01){
+   vec2 v=vec2(gradient.y,-gradient.x)*inversesqrt(.0001+edge)*texel*.73;
+   vec3 blend=.5*(texture2D(src,uv0-v).rgb+texture2D(src,uv0+v).rgb);
+   color=mix(color,blend,t*.59);
+ }
+ vec3 glow=texture2D(aux1,uv0).rgb;
+ vec3 flare=texture2D(aux2,uv0).rgb;
+ vec3 core=texture2D(aux3,uv0).rgb;
+ vec3 ghost=texture2D(aux1,.5-q*.88).rgb;
+ color+=glow*.105+param*(vec3(.24,.47,.81)*flare+vec3(.12,.18,.24)*core);
+ color+=ghost*vec3(.018,.044,.038)*param*smoothstep(.005,.15,r2);
+ color*=gain*(1.02-.45*r2);
+ vec3 mapped=film(color);
+ float y=luma(mapped);
+ mapped=mix(vec3(y),mapped,1.115);
+ mapped=mix(mapped,mapped*mapped*(3.-2.*mapped),.122);
+ mapped+=vec3(.0003,.002,.005)*(1.-smoothstep(.04,.21,y));
+ mapped*=vec3(1.025,1.,.976);
+ // Dither after the display transform, at sub-code-value amplitude.
+ gl_FragColor=vec4(clamp(mapped,0.,1.),1.);
+ #include <colorspace_fragment>
+ gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
+}
+)glsl"
+};
+API(shader) const char* shader(int i){return i>=0 && i<4 ? stages[i] : nullptr;}
+enum Buffer{Display,World,Bright,Temp,Glow,Line,Wing};
+API(frame) void frame(int width,int height,int mode,int district,int foreground,float intensity){
+  if(!mode){geometry(Display,foreground);return;}
+  int q=mode==1?5:4;
+  int w=(width+q-1)/q,h=(height+q-1)/q;
+  target(World,width,height,1,mode>=3?2:0);
+  target(Bright,w,h,0,0);target(Temp,w/2+1,h/2+1,0,0);target(Glow,w/2+1,h/2+1,0,0);
+  target(Line,w,h,0,0);target(Wing,w,h,0,0);
+  geometry(World,foreground);
+  const bool night=district==3;
+  pass(0,Bright,World,0,0,0,0,night?.84f:1.19f);
+  pass(1,Temp,Bright,0,0,0,1,1);
+  pass(1,Glow,Temp,0,0,0,0,1);
+  pass(2,Line,Bright,0,0,0,1.5f,1);
+  pass(2,Wing,Line,0,0,0,w/39.f,1);
+  const float gains[]={1.16f,1.15f,1.15f,1.13f,1.11f};
+  pass(3,Display,World,Glow,Wing,Line,intensity*(night?1.08f:.51f),gains[district]);
+}
+}

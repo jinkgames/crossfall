@@ -1,3 +1,4 @@
+import { cinema } from './cinema.js'
 import { Room } from './link.js'
 import * as T from 'three'
 import { vec, group, world, lighting, mesh } from './world.js'
@@ -88,6 +89,7 @@ let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPo
     kills: 0,
     assist: 1,
     quality: 0,
+    lens: 2,
     fps: 0,
   }
 try {
@@ -135,6 +137,8 @@ let scene = new T.Scene(),
   cam = new T.PerspectiveCamera(76, 1, 0.045, 160),
   renderer,
   level,
+  composer,
+  skipCinema = false,
   mapID = -1,
   blocks = [],
   sun
@@ -391,9 +395,11 @@ function init() {
     renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = mobile ? T.BasicShadowMap : T.PCFShadowMap
     scene.userData.onSkyReady = () => {
+      if (level) composer.capture(S.map, people)
       if (phase === 'menu') preview()
     }
     sun = lighting(scene, mobile)
+    composer = cinema(renderer, scene, cam, weaponScene, handCam)
     size()
     quality()
     models = weapons.slice(0, 5).map((w, i) => {
@@ -425,17 +431,17 @@ function init() {
     level.cheap = mobile || S.quality === 1
     const woodlands = S.map === 2
     scene.userData.district.value = S.map
-    scene.fog.density = woodlands ? 0.017 : S.map === 1 ? 0.012 : 0.0106
-    scene.fog.color.set(woodlands ? 0xd5dcca : S.map === 1 ? 0x728392 : 0xc7d4d9)
+    scene.fog.density = woodlands ? 0.0125 : S.map === 1 ? 0.0084 : 0.008
+    scene.fog.color.set(woodlands ? 0xc4cab7 : S.map === 1 ? 0x647884 : 0xb2c6d2)
     const night = S.map === 3,
       port = S.map === 4
     if (night) {
       scene.fog.color.set(0x63758b)
-      scene.fog.density = 0.023
+      scene.fog.density = 0.0175
     }
     if (port) {
       scene.fog.color.set(0xeee1ca)
-      scene.fog.density = 0.012
+      scene.fog.density = 0.0082
     }
     sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 5.85 : S.map === 1 ? 4.97 : 3.34
     sun.color.set(night ? 0x94bafc : woodlands ? 0xffd591 : 0xffdfb3)
@@ -450,8 +456,10 @@ function init() {
           ? 0.93
           : 1.49
     blocks = level.blocks
+    composer.bake(blocks)
     mapID = S.map
     renderer.shadowMap.needsUpdate = true
+    composer.capture(S.map, people)
     navigation()
   }
 }
@@ -470,8 +478,7 @@ function preview() {
     cam.fov = 57
     cam.updateProjectionMatrix()
     level.animate?.(1.78)
-    renderer.clear()
-    renderer.render(scene, cam)
+    composer.draw(false, S.map, S.quality, S.lens, mobile, skipCinema)
     let t = document.createElement('canvas')
     t.width = 720
     t.height = 405
@@ -645,7 +652,14 @@ function buttons() {
           save()
           refresh()
           if (k == 'map') preview()
-          if (k == 'quality') quality()
+          if (k == 'quality' || k == 'lens') {
+            quality()
+            if (k === 'quality') {
+              const scroll = $('panel').scrollTop
+              options()
+              $('panel').scrollTop = scroll
+            }
+          }
           if (k == 'fps') $('fps').hidden = !S.fps
           if (k == 'touch') {
             const scroll = $('panel').scrollTop
@@ -861,6 +875,17 @@ function options() {
         [1, 'Fast'],
         [2, 'Detail'],
       ]) +
+      '<h3>Lens effects</h3>' +
+      opts('lens', [
+        [0, 'Off'],
+        [1, 'Subtle'],
+        [2, 'Cinema'],
+      ]) +
+      (composer && !composer.supported
+        ? '<p>This browser uses direct rendering.</p>'
+        : S.quality === 1
+          ? '<p>Fast mode bypasses lens effects.</p>'
+          : '') +
       '<h3>Frame counter</h3>' +
       opts('fps', [
         [0, 'Off'],
@@ -912,6 +937,7 @@ function options() {
       bob: 80,
       assist: 1,
       quality: 0,
+      lens: 2,
       fps: 0,
       mute: false,
     })
@@ -2150,6 +2176,14 @@ function animateActor(a, dt) {
     velocity: 0,
     air: 0,
     breath: 0,
+    roll: 0,
+    rollRate: 0,
+    lift: 0,
+    liftRate: 0,
+    priorVelocity: 0,
+    heel: 0,
+    heelRate: 0,
+    descent: 0,
     turn: 0,
   })
   const gap = Math.atan2(sin(a.yaw - m.yaw), cos(a.yaw - m.yaw))
@@ -2164,6 +2198,21 @@ function animateActor(a, dt) {
   m.drive = lerp(m.drive, clamp(-(dz * cos(m.yaw) + dx * sin(m.yaw)) / speed, -1, 1), alpha)
   m.velocity = lerp(m.velocity, a.hp ? a.speed : 0, alpha)
   m.air = lerp(m.air, a.ground <= 0 || a.surface === 'air' ? 1 : 0, alpha)
+  // Exact critically damped spring, invariant across 30, 60 and 120 Hz.
+  const spring = (name, rate, target, w) => {
+    const x = m[name] - target,
+      c = m[rate] + w * x,
+      f = Math.exp(-w * dt)
+    m[name] = target + (x + c * dt) * f
+    m[rate] = (m[rate] - w * c * dt) * f
+  }
+  if (a.ground > 0 && m.descent > 3) m.heelRate -= Math.min(2.45, m.descent * 0.27)
+  m.descent = Math.max(0, -a.vy)
+  const inertia = clamp((m.velocity - m.priorVelocity) / dt, -15, 15)
+  m.priorVelocity = m.velocity
+  spring('lift', 'liftRate', inertia * m.drive * 0.0015, 14)
+  spring('roll', 'rollRate', m.lean * 0.022 + m.turn * 0.099, 13)
+  spring('heel', 'heelRate', 0, 16)
   m.breath += dt * (2.33 + (100 - a.energy) * 0.022)
   m.x = a.p.x
   m.z = a.p.z
@@ -2193,11 +2242,19 @@ function render() {
   cam.position.copy(eye(focus))
   const breath = sin(focus.anim.breath) * 0.0042 * (1 - aiming) * (1 - speed * 0.9) * amount
   const lean = focus.anim.lean * speed * amount * (1 - aiming)
-  cam.position.y += bounce * motion * 0.019 - fall * amount - focus.rise + breath
+  const rig = focus.anim
+  const lateral = motion * wave * 0.018
+  cam.position.x += lateral * cos(focus.yaw)
+  cam.position.z -= lateral * sin(focus.yaw)
+  cam.position.y +=
+    (bounce * 0.017 + sin(sway * 4) * 0.003) * motion +
+    (rig.heel * 0.46 - fall * 0.64) * amount -
+    focus.rise +
+    breath
   cam.rotation.set(
     focus.pitch + (self ? recoil : 0),
     focus.yaw,
-    motion * wave * 0.005 - lean * 0.008,
+    motion * wave * 0.005 - lean * 0.005 - rig.roll * amount * (1 - aiming) * 0.35,
     'YXZ',
   )
   const shoulder = shoulderView(
@@ -2244,6 +2301,15 @@ function render() {
     a.blob.visible = a.root.visible
     if (!a.root.visible) continue
     a.blob.position.copy(a.p)
+    if (a.ground <= 0) {
+      const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
+      a.blob.position.y += 0.04 - depth
+      a.blob.material.opacity = Math.max(0, 1 - depth * 0.63)
+      a.blob.scale.setScalar(1 + Math.min(1, depth) * 0.44)
+    } else {
+      a.blob.scale.setScalar(1)
+      a.blob.material.opacity = 1
+    }
     a.blob.position.y += 0.023
     a.root.position.copy(a.p)
     a.root.position.y -= a.rise
@@ -2253,8 +2319,6 @@ function render() {
     a.root.rotation.set(-collapse * 1.13, a.anim.yaw, collapse * 0.53, 'YXZ')
     pose(a, distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming))
   }
-  renderer.clear()
-  renderer.render(scene, cam)
   let k = self ? slot : 2
   let hide = shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
   if (!hide) {
@@ -2268,7 +2332,8 @@ function render() {
     hand.scale.setScalar(lerp(0.89, 1, aiming))
     hand.position.set(
       lerp(0.232 * narrow, 0, aiming) +
-        motion * wave * 0.014 +
+        (wave * 0.014 + sin(2 * sway) * 0.003) * motion +
+        rig.roll * 0.24 * amount * (1 - aiming) +
         mouseKick * amount -
         0.136 * run +
         0.09 * tilt -
@@ -2276,6 +2341,7 @@ function render() {
         settle,
       lerp(-0.302, weapons[k].side ? -0.114 : -0.179, aiming) +
         motion * bounce * 0.012 +
+        (rig.heel * 0.5 - rig.lift) * amount * (1 - aiming) +
         breath +
         focus.lookLift * amount -
         0.24 * draw -
@@ -2289,7 +2355,12 @@ function render() {
     hand.rotation.set(
       0.118 * (1 - aiming) + recoil + tilt * 0.52 - draw * 0.6 + settle * 3,
       0.18 * (1 - aiming) + run * 0.91 - 0.3 * tilt,
-      0.034 * wave * motion - 0.22 * run - 0.53 * tilt - 0.073 * lean - 0.3 * draw,
+      rig.roll * amount * (1 - aiming) +
+        0.034 * wave * motion -
+        0.22 * run -
+        0.53 * tilt -
+        0.073 * lean -
+        0.3 * draw,
       'YXZ',
     )
     models.forEach((o, i) => (o.visible = i == k))
@@ -2301,9 +2372,10 @@ function render() {
     const shade = wall(eye(focus), sun.position.clone().normalize(), 48)
     const targetLight = (S.map === 3 ? 1.56 : 2.77) * (shade < 38 ? 0.38 : 1)
     lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
-    renderer.clearDepth()
-    renderer.render(weaponScene, handCam)
+    lamp.color.set(S.map === 3 ? 0x99ceff : 0xffdbab)
+    if (flash.visible && !reduced.matches) lamp.color.r += flashT * 12
   }
+  composer.draw(!hide, S.map, S.quality, S.lens, mobile, skipCinema)
   hud(self, aiming)
 }
 function hud(self, a) {
@@ -2609,7 +2681,10 @@ function profile(dt) {
       if (smoothed < 49) slow++
       else if (smoothed > 58) slow = Math.min(slow, 0) - 1
       else slow = 0
-      if (slow > 1 && r > 0.71) {
+      if (slow > 1 && composer?.mode && r < 0.92) {
+        skipCinema = true
+        slow = 0
+      } else if (slow > 1 && r > 0.71) {
         renderer.setPixelRatio(Math.max(0.7, r * 0.85))
         slow = 0
       } else if (slow < -3 && r < maxRatio - 0.02) {
@@ -2617,13 +2692,19 @@ function profile(dt) {
         slow = 0
       }
     }
-    $('fps').textContent = fps + ' FPS  ·  ' + Math.round(renderer.getPixelRatio() * 100) + '%'
+    $('fps').textContent =
+      fps +
+      ' FPS  ·  ' +
+      Math.round(renderer.getPixelRatio() * 100) +
+      '%' +
+      (composer?.mode ? ' · HDR' : '')
     $('fps').hidden = !S.fps
     frames = 0
     period = 0
   }
 }
 function quality() {
+  skipCinema = false
   if (!renderer) return
   maxRatio = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))
   renderer.setPixelRatio(

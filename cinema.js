@@ -1,0 +1,181 @@
+// WebGL 2 bridge for scripts/renderer.cpp. All passes share a single context.
+// Fail open to direct rendering on WebViews without Wasm or linear HDR targets.
+import * as T from 'three'
+import { visibility, lightProbe, eyeSpace } from './finish.js'
+
+function loadRenderer(gpu) {
+  const bytes = Uint8Array.from(atob('@renderer_binary'), (x) => x.charCodeAt(0))
+  return new WebAssembly.Instance(new WebAssembly.Module(bytes), { gpu }).exports
+}
+export function cinema(renderer, world, camera, hands, closeup) {
+  const targets = [null],
+    shaders = []
+  const postScene = new T.Scene(),
+    eye = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const plane = new T.BufferGeometry()
+  plane.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
+  const triangle = new T.Mesh(plane, null)
+  triangle.frustumCulled = false
+  postScene.add(triangle)
+  const vertexShader = `varying vec2 uv0;
+  void main(){uv0=.5+.5*position.xy; gl_Position=vec4(position.xy,0.,1.);}`
+  const header = `uniform sampler2D src,aux1,aux2,aux3;
+    uniform vec2 texel;uniform float gain,param;varying vec2 uv0;\n`
+  const env = new T.WebGLCubeRenderTarget(64, {
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
+  const capture = new T.CubeCamera(0.12, 140, env)
+  lightProbe.value = env.texture
+  const gl = renderer.getContext()
+  let hdr = renderer.extensions.has('EXT_color_buffer_float')
+  const msaa =
+    hdr &&
+    Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || []).some(
+      (n) => n >= 2,
+    )
+  let engine,
+    mode = 0,
+    allocated = false
+  function target(id, width, height, depth, samples) {
+    const old = targets[id]
+    if (old && old.width === width && old.height === height && old.samples === samples) return
+    old?.dispose()
+    targets[id] = new T.WebGLRenderTarget(width, height, {
+      type: T.HalfFloatType,
+      depthBuffer: !!depth,
+      samples,
+    })
+    allocated = true
+  }
+  function geometry(id, foreground) {
+    renderer.setRenderTarget(targets[id])
+    renderer.clear()
+    renderer.render(world, camera)
+    if (foreground) {
+      eyeSpace.value.setFromMatrix4(camera.matrixWorld)
+      renderer.clearDepth()
+      renderer.render(hands, closeup)
+    }
+  }
+  function pass(index, id, a, b, c, d, param, gain) {
+    const shader = shaders[index],
+      u = shader.uniforms
+    u.src.value = targets[a].texture
+    u.aux1.value = targets[b]?.texture || null
+    u.aux2.value = targets[c]?.texture || null
+    u.aux3.value = targets[d]?.texture || null
+    u.texel.value.set(1 / targets[a].width, 1 / targets[a].height)
+    u.gain.value = gain
+    u.param.value = param
+    triangle.material = shader
+    renderer.setRenderTarget(targets[id])
+    renderer.render(postScene, eye)
+  }
+  function release() {
+    for (const target of targets) target?.dispose()
+    targets.length = 1
+    allocated = false
+  }
+  try {
+    engine = loadRenderer({ target, geometry, pass })
+    const data = new Uint8Array(engine.memory.buffer)
+    const decoder = new TextDecoder()
+    for (let i = 0; i < 4; i++) {
+      const start = engine.shader(i)
+      shaders.push(
+        new T.ShaderMaterial({
+          uniforms: {
+            src: { value: null },
+            aux1: { value: null },
+            aux2: { value: null },
+            aux3: { value: null },
+            texel: { value: new T.Vector2() },
+            param: { value: 1 },
+            gain: { value: 1 },
+          },
+          vertexShader,
+          fragmentShader: header + decoder.decode(data.subarray(start, data.indexOf(0, start))),
+          depthTest: false,
+          depthWrite: false,
+          blending: T.NoBlending,
+        }),
+      )
+    }
+  } catch (e) {
+    console.warn('Direct rendering selected', e.message)
+    engine = null
+  }
+  return {
+    get mode() {
+      return mode
+    },
+    get supported() {
+      return !!engine && hdr
+    },
+    capture(district, people) {
+      // A six-face, mip-filtered local light probe, refreshed at level changes.
+      const hidden = []
+      function hide(m) {
+        if (m.visible) {
+          hidden.push(m)
+          m.visible = false
+        }
+      }
+      for (const a of people) {
+        hide(a.root)
+        hide(a.blob)
+      }
+      world.traverse((o) => {
+        if (o.isReflector) hide(o)
+      })
+      capture.position.set(district === 3 ? -1 : 0, 2.23, 17.6)
+      const auto = renderer.autoClear
+      renderer.autoClear = true
+      try {
+        capture.update(renderer, world)
+      } finally {
+        renderer.autoClear = auto
+        for (const m of hidden) m.visible = true
+      }
+    },
+    bake(blocks) {
+      if (!engine) return
+      engine.clear()
+      for (const { min: l, max: h } of blocks) engine.solid(l.x, l.y, l.z, h.x, h.y, h.z)
+      const data = new Uint8Array(engine.memory.buffer, engine.bake(), 144 * 192 * 36 * 2)
+      const texture = new T.Data3DTexture(data, 144, 192, 36)
+      texture.format = T.RGFormat
+      texture.minFilter = texture.magFilter = T.LinearFilter
+      texture.needsUpdate = true
+      visibility.value.dispose()
+      visibility.value = texture
+    },
+    draw(foreground, zone, quality, lens, mobile, low) {
+      const w = gl.drawingBufferWidth,
+        h = gl.drawingBufferHeight
+      mode =
+        !this.supported || quality === 1 || !lens || low
+          ? 0
+          : mobile
+            ? 1
+            : quality === 2 && msaa && w * h <= 1700000
+              ? 3
+              : 2
+      if (!mode) {
+        if (allocated) release()
+        geometry(0, foreground)
+        return
+      }
+      try {
+        engine.frame(w, h, mode, zone, +foreground, lens === 2 ? 1 : 0.35)
+      } catch (e) {
+        console.warn('GPU fallback', e.message)
+        hdr = false
+        mode = 0
+        release()
+        geometry(0, foreground)
+      }
+    },
+  }
+}

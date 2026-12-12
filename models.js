@@ -112,7 +112,33 @@ export function gun(k) {
     arm([-0.455, -0.34, 0.28], [-0.15, -0.144, -0.235], [-0.068, -0.063, -0.345])
     for (let i = 0; i < 4; i++) b(-0.054, -0.047, -0.29 - i * 0.033, 0.084, 0.09, 0.03, steel)
     b(-0.068, -0.006, -0.35, 0.052, 0.06, 0.136, rubber)
-    b(-0.15, -0.145, -0.236, 0.154, 0.15, 0.05, black).rotation.y = -0.6
+    // The seam curves around the tapered wrist, with a distinct padded thumb.
+    const cuff = vec(-0.15, -0.144, -0.235),
+      dir = vec(0.082, 0.081, -0.11).normalize()
+    const cuffAlong = (x) => cuff.clone().addScaledVector(dir, x)
+    for (let j = 0; j < 7; j++) {
+      rod(
+        g,
+        cuffAlong(-0.037 + j * 0.009),
+        cuffAlong(-0.029 + j * 0.009),
+        0.083 - j * 0.0006,
+        j % 3 ? rubber : trim,
+        0.081 - j * 0.0006,
+        20,
+      )
+    }
+    oval(g, -0.122, -0.042, -0.293, 0.036, 0.041, 0.065, 0x3c413c).rotation.x = 0.83
+    oval(g, -0.102, -0.006, -0.325, 0.029, 0.031, 0.051, 0x535647).rotation.x = 0.23
+    for (let j = 0; j < 5; j++) {
+      const z = -0.286 - j * 0.017
+      const h = -0.007 + j * 0.007
+      b(-0.12, h, z, 0.022, 0.006, 0.012, black).rotation.x = 0.31
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = vec(-0.193 + i * 0.012, -0.095 + i * 0.014, -0.208 - i * 0.02)
+      const end = vec(-0.144 + i * 0.012, -0.042 + i * 0.006, -0.26 - i * 0.021)
+      rod(g, a, end, 0.0037, i === 1 ? 0x978765 : 0x363731)
+    }
   }
   bake(g, false)
   finish(g.children[0].material, 'hand')
@@ -268,6 +294,10 @@ function rig(enemy) {
     b(0.198 * Math.sin(a), 0.965, 0.045 + 0.15 * Math.cos(a), 0.084, 0.091, 0.043, gear).rotation.y = a
   }
   // Hood, helmet shell, ear cups, goggle lenses, nose bridge and microphone.
+  // Separate the head at the base of the neck. Keep the collar on the chest.
+  for (let j = 0; j < 3; j++)
+    oval(torso, 0, 1.435 + j * 0.025, -0.091, 0.126, 0.044, 0.115, gear).rotation.z = j * 0.19
+  const first = torso.children.length
   loft(
     torso,
     [
@@ -280,8 +310,6 @@ function rig(enemy) {
     ],
     black,
   )
-  for (let j = 0; j < 3; j++)
-    oval(torso, 0, 1.435 + j * 0.025, -0.091, 0.126, 0.044, 0.115, gear).rotation.z = j * 0.19
   loft(
     torso,
     [
@@ -329,6 +357,27 @@ function rig(enemy) {
     oval(torso, 0.129 * s, 1.599, -0.084, 0.039, 0.072, 0.064, black)
     oval(torso, 0.152 * s, 1.599, -0.088, 0.023, 0.051, 0.046, web)
     b(s * 0.134, 1.691, -0.108, 0.024, 0.045, 0.156, steel)
+    // Stitched ear pads and a short, curved band across the crown.
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.267
+      const line = (t) => [
+        s * (0.149 * Math.cos(t)),
+        1.625 + 0.188 * Math.sin(t),
+        -0.093 + 0.016 * Math.sin(2 * t),
+      ]
+      cord(line(a), line(a + 0.267), 0.009, web)
+    }
+    r(0.119 * s, 1.604, -0.043, 0.021, 0.087, 0.075, gear)
+    oval(torso, 0.17 * s, 1.594, -0.084, 0.01, 0.033, 0.032, trim)
+    oval(torso, 0.179 * s, 1.594, -0.084, 0.004, 0.024, 0.024, rubber)
+    r(0.055 * s, 1.709, 0.06, 0.043, 0.014, 0.008, band)
+  }
+  const head = group()
+  head.add(...torso.children.slice(first))
+  ready(head)
+  head.children[0].position.set(0, -1.455, 0.093)
+  head.position.set(0, 1.455, -0.093)
+  for (const s of [-1, 1]) {
     b(s * 0.13, 1.44, -0.02, 0.074, 0.057, 0.256, web)
     b(s * 0.15, 1.224, 0.268, 0.032, 0.294, 0.021, black).rotation.x = -0.14
     r(s * 0.206, 0.947, 0.061, 0.092, 0.148, 0.156, web)
@@ -358,6 +407,7 @@ function rig(enemy) {
   b(0.055, 1.296, -0.436, 0.065, 0.165, 0.088, black).rotation.x = 0.14
   rod(torso, vec(0.045, 1.41, -0.67), vec(0.045, 1.41, -0.851), 0.019, black)
   ready(torso)
+  torso.add(head)
   const legs = [-1, 1].map((s) => {
     let thigh = group(),
       calf = group()
@@ -467,6 +517,14 @@ export function pose(a, far) {
     turn = Math.sin(t) * 0.087 * speed + m.turn * 0.47
   const roll = Math.cos(t) * 0.027 * speed - m.lean * 0.048 - m.turn * 0.09
   a.body.rotation.set(angle, turn, roll, 'YXZ')
+  const head = a.body.children[1]
+  const glance = 0.029 * Math.sin(0.63 * m.breath) * (1 - speed)
+  head.rotation.set(
+    0.26 * m.pitch + 0.061 * speed * m.drive + 0.016 * weight + 0.009 * Math.sin(m.breath),
+    0.51 * m.turn - 0.056 * Math.sin(t) * speed + glance,
+    -0.73 * roll + 0.022 * m.turn,
+    'YXZ',
+  )
   a.body.position.set(
     Math.sin(t) * 0.023 * speed + 1.26 * Math.sin(roll),
     -0.036 -

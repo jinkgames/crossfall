@@ -151,10 +151,15 @@ export function atmosphere(s) {
        void main(){
          vec3 d=normalize(ray);
          vec2 uv=vec2(.5+atan(d.x,-d.z)*.159154943,asin(clamp(d.y,0.,1.))*.636619772);
+         if(district==2.){
+           uv.x+=.17074;
+           uv.y+=.183*smoothstep(0.,.355,uv.y)*(1.-smoothstep(.355,1.,uv.y));
+         }
          uv.x+=drift*smoothstep(0.,.18,d.y);
          vec3 fallback=mix(vec3(.87,.91,.94),vec3(.18,.39,.63),smoothstep(.0,.77,d.y));
          vec3 rgb=mix(fallback,texture2D(clouds,uv).rgb,ready);
-         float sun=max(0.,dot(d,normalize(vec3(-28.,37.,-17.))));
+         vec3 dir=district==2.?vec3(-36.,26.,21.):vec3(-28.,37.,-17.);
+         float sun=clamp(dot(d,normalize(dir)),0.,1.);
          rgb+=vec3(.115,.079,.023)*pow(sun,28.);
 
          if(district==3.){
@@ -166,7 +171,17 @@ export function atmosphere(s) {
          }else if(district==2.){
            rgb+=vec3(.17,.071,.008)*exp(-d.y*3.2);
          }
-         gl_FragColor=vec4(rgb,1.);
+         vec3 light=pow(max(rgb,vec3(.0)),vec3(2.2));
+         float thin=smoothstep(.56,1.06,rgb.r);
+         if(district!=3.){
+           light+=vec3(1.,.805,.41)*(.29*pow(sun,52.)+.65*pow(sun,833.)+6.8*smoothstep(.99975,.999962,sun))*(.34+.66*thin);
+         }else{
+           vec3 moon=normalize(vec3(.52,.44,-.78));
+           float phase=clamp(dot(d,moon),.0,1.);
+           light+=vec3(.44,.66,.93)*(.074*pow(phase,51.)+.15*pow(phase,410.)+1.38*smoothstep(.99947,.99966,phase));
+         }
+         gl_FragColor=vec4(light,1.);
+         #include <colorspace_fragment>
        }`,
     }),
   )

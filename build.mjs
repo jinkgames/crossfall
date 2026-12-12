@@ -26,6 +26,7 @@ const result = await build({
   target: 'es2020',
 })
 const js = result.outputFiles[0].text
+  .replace('@renderer_binary', fs.readFileSync('scripts/renderer.wasm').toString('base64'))
   .replace('@sky', fs.readFileSync('sky.jpg').toString('base64'))
   .replaceAll('</script', '<\\/script')
 fs.mkdirSync('dist', { recursive: true })
