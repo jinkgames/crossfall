@@ -129,7 +129,10 @@ export function meadow(root, r, cheap, distance) {
       d = distance(x, z)
     if (d < 0.76 + r() * 0.86) continue
     const light = 0.76 + 0.23 * Math.sin(x * 1.84 + z * 0.7) * Math.cos(z * 1.41) + 0.28 * r()
-    const base = (0.1 + r() * 0.34) * Math.min(1, d * 0.51)
+    const base =
+      (0.09 + r() * 0.32) *
+      Math.min(1, d * 0.51) *
+      (0.86 + 0.24 * Math.sin(x * 1.75 + z * 0.4) * Math.sin(z * 0.81) + 0.093 * Math.cos(z * 2.13 - x))
     const color = new T.Color([0x728c37, 0xa0a449, 0x858337, 0x78923c, 0x8c933c][Math.floor(r() * 5)])
     for (let j = 0; j < (cheap ? 10 : 17); j++) {
       let X = x + r() * 0.87 - 0.435,
@@ -138,7 +141,7 @@ export function meadow(root, r, cheap, distance) {
         a = r() * 6.283
       let dx = Math.cos(a),
         dz = Math.sin(a),
-        w = 0.009 + r() * 0.029,
+        w = 0.0065 + r() * 0.024,
         l = h * (0.31 + r() * 0.71)
       const stem = color.clone().multiplyScalar(0.21 * light)
       const mid = color.clone().multiplyScalar(light * (0.55 + 0.5 * r()))

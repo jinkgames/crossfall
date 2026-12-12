@@ -28,13 +28,13 @@ function leafCluster() {
     a.fill()
   }
   // A clump has internal gaps, lit tips and a shadowed lower face.
-  for (let i = 0; i < 105; i++) {
+  for (let i = 0; i < 84; i++) {
     const angle = r() * tau,
-      rad = Math.sqrt(r()) * 190
+      rad = Math.sqrt(r()) * (148 + 42 * Math.sin(angle * 6.2) + 14 * Math.sin(angle * 15))
     let x = 256 + Math.cos(angle) * rad,
       y = 256 + Math.sin(angle) * rad
     const light = 0.52 + r() * 0.48 - y / 990
-    for (let j = 0; j < 71; j++) {
+    for (let j = 0; j < 62; j++) {
       const v = r() * tau,
         d = Math.pow(r(), 0.68) * 62,
         u = Math.cos(v) * d,
@@ -405,6 +405,45 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   }
   block(0, 2.72, 0, 13.3, 0.28, 5.72, wood)
   for (let i = -6; i < 7; i++) trim(i, 2.64, 0, 0.22, 0.24, 5.87, 0x543c29)
+  // A sawyer's office looks down onto the left stair landing.
+  // The right side is a loading platform with an open winch.
+  for (let s of [-1, 1]) {
+    const x = -10.85 * s
+    if (s === 1) {
+      block(x, 0, -0.85 * s, 3, 3, 5.9, faded)
+      for (let j of [-1, 1]) {
+        trim(x + 1.4 * j, 4.53, -0.85 * s, 0.21, 3.1, 0.21, tar)
+        block(x, 3, -0.85 * s + 2.93 * j, 2.97, 1.03, 0.13, faded)
+        trim(x, 4.97, -0.85 * s + 3.02 * j, 2.9, 1.79, 0.09, pale)
+        trim(x, 4.97, -0.85 * s + 3.1 * j, 2.68, 1.61, 0.073, 0x283c42)
+        for (let k = -1; k < 2; k++)
+          trim(x + k * 0.67, 4.97, -0.85 * s + 3.15 * j, 0.06, 1.61, 0.089, pale)
+        trim(x, 5.23, -0.85 * s + 3.15 * j, 2.71, 0.064, 0.091, pale)
+        trim(x, 4.06, -0.85 * s + 3.15 * j, 3.05, 0.13, 0.34, pale)
+      }
+      block(x, 3, -0.85 * s, 3, 3.13, 5.78, faded)
+      trim(x, 6.22, -0.85 * s, 3.81, 0.2, 6.78, 0x453332).rotation.z = -s * 0.096
+      trim(x, 6.25, 2.56 * s, 3.85, 0.19, 0.18, pale).rotation.z = -s * 0.096
+      pipe([x, 0.2, 0], [x, 7.65, 0], 0.205, tar)
+      pipe([x, 7.57, 0], [x, 7.74, 0], 0.37, steel, 0.21)
+    }
+    // Hoist, pulley and one slack service cable. Offset from the footpath.
+    const u = s * 9.15,
+      v = s * 1.87
+    trim(u, 4.74, v, 0.19, 3.51, 0.2, tar)
+    trim(u - 0.97 * s, 6.48, v, 2.51, 0.22, 0.26, tar)
+    pipe([u, 5.25, v], [u - 1.44 * s, 6.43, v], 0.079, steel)
+    pipe([u - 2 * s, 6.42, v - 0.16], [u - 2 * s, 6.42, v + 0.16], 0.23, 0xab642a)
+    pipe([u - 2 * s, 6.27, v], [u - 2 * s, 5.57, v], 0.024, tar)
+    trim(u - 2 * s, 5.48, v, 0.25, 0.25, 0.18, 0xc3892e)
+    if (s === -1) trim(x, 3.39, 2.15 * s, 0.17, 6.78, 0.15, tar)
+    const at = (t) => [
+      x + (u - x) * t,
+      6.83 - 0.38 * t - 4.17 * t * (1 - t),
+      2.15 * s + t * (v - 2.15 * s),
+    ]
+    for (let k = 0; k < 24; k++) pipe(at(k / 24), at((k + 1) / 24), 0.027, tar)
+  }
   const clock = batch(root, (canopy ??= leafCluster()), leaves, true)
   const field = meadow(root, r, cheap, pathDistance)
   return (t) => {

@@ -240,10 +240,10 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel:has(#solo)>.row{margin-bottom:10px}
  #panel:has(#solo) .choice{padding:10px 3px}
 }
-@media(max-width:450px){
- #topBtns{gap:4px;top:55px}
+@media(max-width:540px){
+ #topBtns{gap:4px;top:calc(max(12px,env(safe-area-inset-top)) + 2.25 * var(--unit) + 10px)}
  #topBtns button{height:33px;width:33px}
- #hud #feed{top:54px}
+ #hud #feed{top:calc(max(12px,env(safe-area-inset-top)) + 2.25 * var(--unit) + 10px)}
  #hud #tally{left:50%}
 }
 </style></head>

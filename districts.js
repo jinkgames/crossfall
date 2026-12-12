@@ -456,6 +456,7 @@ function lightBatches(root, lit, glow) {
 function train(root, updates) {
   const body = new T.Group()
   root.add(body)
+  root.userData.train = body.position
   const parts = []
   for (let i = 0; i < 3; i++) {
     const x = i * 9.47
@@ -488,6 +489,8 @@ function weather(root, cheap, updates) {
   })
   mirror.rotation.x = -Math.PI / 2
   mirror.position.y = 0.009
+  // WebGL 2 core supports this format even without half-float targets.
+  mirror.getRenderTarget().texture.type = T.UnsignedByteType
   const mat = mirror.material
   mat.transparent = true
   mat.depthWrite = false

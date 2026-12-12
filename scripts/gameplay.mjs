@@ -28,6 +28,11 @@ for(let m of [0,1,2,3,4]){
  blocks=w.blocks;navigation()
  people=Array.from({length:10},(_,i)=>({team:+(i>=5),name:'A'+i,p:vec(),root:{},blob:{},k:0,d:0}))
  me=people[0];side=[0,0];round=0
+ for(let x of [0,-10,12,-3,4,-6,-3.8,-6.2,-4.9])for(let sign of [-1,1]){
+   for(let z=24.04;z<24.58;z+=.02)assert(!blocks.some(b=>b.min.y<1.8&&overlap(b,x*sign,z*sign,.32)), 'spawn overlap in arena '+m+' at '+x*sign+','+z*sign)
+ }
+ assert(route(vec(0,0,24.5),0,-24.5).length>0, 'missing route across arena '+m)
+
  nextRound()
  const run=(t)=>{for(let i=0;i<Math.round(t*90);i++)player(1/90)}
  keys={ShiftLeft:true};run(.5);assert.equal(me.energy,100)

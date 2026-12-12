@@ -303,11 +303,11 @@ function init() {
       scene.fog.color.set(0xeee1ca)
       scene.fog.density = 0.012
     }
-    sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 4.64 : S.map === 1 ? 4.3 : 3.34
+    sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 5.85 : S.map === 1 ? 4.97 : 3.34
     sun.color.set(night ? 0x94bafc : woodlands ? 0xffd591 : 0xffdfb3)
     lamp.color.set(night ? 0x8ec4ff : 0xffe0b3)
     lamp.intensity = night ? 1.34 : 2.1
-    sun.position.set(-28, 37, -17)
+    sun.position.set(woodlands ? -36 : -28, woodlands ? 26 : 37, woodlands ? 21 : -17)
     scene.children.find((n) => n.isHemisphereLight).intensity = night
       ? 0.82
       : woodlands
@@ -1344,7 +1344,7 @@ function nextRound() {
       route: [],
       lane: [1, -14, 13, -1, 8, -9][j] * s * flip,
     })
-    a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 22.8 + rnd()) * s)
+    a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 24.04 + rnd() * 0.52) * s)
     a.root.visible = a.blob.visible = a != me
   })
   ads = fire = spy = queued = false
@@ -1797,7 +1797,13 @@ function bot(a, dt) {
     let v = p.clone().sub(focus.p),
       d = v.length()
     if (d < 12)
-      fx.step(0.58 * (1 - d / 12), v.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw))), a.surface)
+      fx.step(
+        0.58 * (1 - d / 12),
+        v.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw))),
+        a.surface,
+        false,
+        !canSee(focus, a),
+      )
   }
 }
 function update(dt) {
@@ -1913,6 +1919,7 @@ function render() {
     level.animate?.(ticks)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
+  fx.listen(focus.p, focus.yaw, level.root.userData.train)
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
@@ -2030,6 +2037,11 @@ function render() {
     flash.visible = flashT > 0 && k > 0
     flash.position.set(0, 0.013, k == 1 ? -0.32 : -0.8)
     flash.scale.setScalar(0.16 + rnd() * 0.14)
+    // Match the foreground key light to the direction of the sun as the view turns.
+    lamp.position.copy(sun.position).applyQuaternion(cam.quaternion.clone().invert())
+    const shade = wall(eye(focus), sun.position.clone().normalize(), 48)
+    const targetLight = (S.map === 3 ? 1.56 : 2.77) * (shade < 38 ? 0.38 : 1)
+    lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
     renderer.clearDepth()
     renderer.render(weaponScene, handCam)
   }
@@ -2742,6 +2754,8 @@ function updateDuel(dt) {
         0.68 * (1 - d / 16) * (1 - 0.55 * b.low),
         v.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw))),
         b.surface,
+        false,
+        !canSee(me, b),
       )
   }
   player(dt)

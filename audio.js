@@ -11,7 +11,13 @@ let ctx,
   volumeLevel = 0.65,
   ambience = 0.7,
   cues = 0.8
-let rain,
+let rail,
+  railPan,
+  railTone,
+  nextRail = 0,
+  acousticTick = 0,
+  screened,
+  rain,
   surf,
   zone = 0,
   woods,
@@ -56,11 +62,24 @@ function atmosphere() {
   woods = gain(bed, 0)
   rain = gain(bed, 0)
   surf = gain(bed, 0)
+  railPan = panTo(bed, 0)
+  rail = gain(railPan, 0)
+  railTone = ctx.createOscillator()
+  railTone.frequency.value = 83
+  railTone.connect(gain(rail, 0.072))
+  railTone.start()
+  screened = ctx.createBiquadFilter()
+  screened.type = 'lowpass'
+  screened.frequency.value = 1280
+  screened.Q.value = 0.2
+  screened.connect(world)
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const a = noise.getChannelData(0)
   for (let i = 0; i < a.length; i++) a[i] = random() * 2 - 1
   // Independent wind gusts and high spray at opposite ends of the spillway.
   for (const [bus, pan, hz, depth, speed, v] of [
+    [rail, 0, 186, 78, 1.64, 0.47],
+    [rail, 0, 1210, 430, 0.49, 0.17],
     [rain, -0.61, 4700, 570, 0.16, 0.067],
     [rain, 0.77, 2460, 310, 0.13, 0.054],
     [rain, -0.09, 570, 210, 0.114, 0.093],
@@ -98,6 +117,40 @@ function atmosphere() {
     o.frequency.value = hz
     o.connect(gain(panTo(motor, pan), v))
     o.start()
+  }
+}
+// The train and the listener share the same scene coordinates. A single
+// moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
+export function listen(p, yaw, train) {
+  if (!ctx || !running || !train || zone !== 3 || ctx.currentTime < acousticTick) return
+  acousticTick = ctx.currentTime + 0.039
+  const dx = train.x + 9.47 - p.x,
+    dz = train.z - p.z
+  const distance = Math.hypot(dx, dz, 8 - p.y)
+  const pan = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance
+  if (railPan.pan) railPan.pan.setTargetAtTime(0.91 * pan, ctx.currentTime, 0.074)
+  const level = Math.max(0, 1 - distance / 43) ** 2
+  fade(rail, level, 0.14)
+  railTone.frequency.setTargetAtTime(84 + (9 * dx) / distance, ctx.currentTime, 0.084)
+  const sheltered = Math.abs(p.x) < 5.85 && Math.abs(p.z) < 1.9 && p.y < 3.26
+  fade(rain, sheltered ? 0.46 : 1, 0.15)
+  if (level > 0.024 && nextRail < ctx.currentTime && ambience && volumeLevel) {
+    nextRail = ctx.currentTime + 0.428
+    if (!bank.has('wheel'))
+      bank.set(
+        'wheel',
+        synth([
+          [0, 0.21, 720, 162, 0.47, 1],
+          [0.014, 0.205, 183, 94, 0.23],
+          [0.064, 0.172, 1150, 239, 0.37, 2],
+          [0.095, 0.29, 351, 327, 0.052],
+        ]),
+      )
+    const click = ctx.createBufferSource()
+    click.buffer = bank.get('wheel')
+    click.playbackRate.value = 0.97 + random() * 0.06
+    click.connect(rail)
+    click.start()
   }
 }
 function impulse(indoor) {
@@ -174,6 +227,7 @@ export function air(on, map = zone) {
   }
   fade(bed, on ? ambience : 0, 0.14)
   fade(wind, map === 0 ? 1 : 0, 0.1)
+  fade(rail, 0, 0.09)
   fade(woods, map === 2 ? 1 : 0, 0.14)
   fade(surf, map === 4 ? 1 : 0, 0.23)
   fade(rain, map === 3 ? 1 : 0, 0.21)
@@ -274,12 +328,12 @@ function synth(layers) {
   }
   return b
 }
-function play(id, layers, v = 1, p = 0, rate = 1, delay = 0, dry = false) {
+function play(id, layers, v = 1, p = 0, rate = 1, delay = 0, dry = false, blocked = false) {
   if (!ctx || !volumeLevel || v < 0.008 || (dry && !cues)) return
   if (voices.size >= 48 || (voices.size >= 32 && v < 0.4)) return
   if (!bank.has(id)) bank.set(id, synth(layers))
   const s = ctx.createBufferSource(),
-    amp = gain(panTo(dry ? ui : world, p), v)
+    amp = gain(panTo(dry ? ui : blocked ? screened : world, p), v)
   s.buffer = bank.get(id)
   s.playbackRate.value = rate
   s.connect(amp)
@@ -351,7 +405,30 @@ export function round(result, final = false) {
         : result === 1
           ? [330, 294, 220]
           : [330, 330]
-  if (final) notes.push(result === 0 ? 880 : 165)
+  if (final) {
+    const victory = result === 0
+    const root = victory ? 110 : 82.41
+    // Short stereo cadence with a soft mallet transient and a sustained fifth.
+    for (const side of [-1, 1]) {
+      play(
+        'cadence' + side + root,
+        [
+          [0, 1.48, root * 1.004, root, 0.29, 0, 0.021],
+          [0.02, 1.36, root * (1.5 + side * 0.006), root * 1.5, 0.112, 0, 0.039],
+          [0.167, 1.47, root * (3 + side * 0.013), root * 3, 0.144, 0, 0.054],
+          [0.35, 1.15, root * (4 + side * 0.007), root * 4, 0.125, 0, 0.073],
+          [0.326, 0.85, 5000, 375, 0.081, 2, 0.03],
+          [0.465, 1.12, root * 6.01, root * 6, 0.057, 0, 0.092],
+        ],
+        0.68,
+        side * 0.67,
+        1,
+        0.013 * (side + 1),
+        true,
+      )
+    }
+    notes.push(victory ? 880 : 165)
+  }
   notes.forEach((f, i) => note(f, i === notes.length - 1 ? 0.78 : 0.32, 0.115, i * 0.114))
   play(
     'round',
@@ -392,7 +469,7 @@ export function shot(k = 2, v = 1, p = 0) {
     rate,
   )
 }
-export function step(v, p = 0, surface = 'stone', local = false) {
+export function step(v, p = 0, surface = 'stone', local = false, blocked = false) {
   if (local) {
     foot = -foot
     p = foot * 0.095
@@ -422,7 +499,30 @@ export function step(v, p = 0, surface = 'stone', local = false) {
   else if (surface === 'wood')
     layers.push([0.007, 0.148, 227, 174, 0.13], [0.024, 0.18, 1350, 690, 0.24, 2])
   else layers.push([0.028, 0.178, 3860, 620, 0.104, 2], [0.071, 0.086, 1700, 910, 0.135, 2])
-  play('sole' + surface + (random() < 0.5 ? 0 : 1), layers, v, p, 0.91 + random() * 0.17)
+  if (local && v > 0.49) {
+    play(
+      'cloth' + foot,
+      [
+        [0, 0.242, 1730, 740, 0.14, 2, 0.042],
+        [0.047, 0.21, 3700, 1280, 0.074, 2, 0.037],
+        [0.131, 0.125, 880, 413, 0.093, 1, 0.015],
+      ],
+      0.66 * v,
+      -p * 1.44,
+      0.84 + random() * 0.32,
+      0.036,
+    )
+  }
+  play(
+    'sole' + surface + (random() < 0.5 ? 0 : 1),
+    layers,
+    blocked ? v * 0.57 : v,
+    p,
+    0.91 + random() * 0.17,
+    0,
+    false,
+    blocked,
+  )
 }
 export function land(surface) {
   step(1.1, 0, surface, true)

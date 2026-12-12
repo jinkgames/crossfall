@@ -15,14 +15,14 @@ Keep the match in the foreground. Rooms expire after an hour. If disconnected, c
 
 ## Listen in stereo
 
-In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game.
+In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. On Night Line, follow the train in stereo as it crosses the station. The rain softens under the bridge. A wall between you and another player mutes the high frequencies of their footsteps.
 
 ## Arena guide
 
 | Arena | Routes and landmarks | Sound |
 | --- | --- | --- |
 | Alder Mill | The covered bridge crosses a forest path between two stacks of logs. | Soft grass, birds and wood |
-| Night Line | Find the platform stairs on opposite sides of the pedestrian bridge. A train passes overhead. | Rain, distant thunder and splashes |
+| Night Line | Find the platform stairs on opposite sides of the pedestrian bridge. A train passes overhead. | Passing trains, rain, distant thunder and splashes |
 | Sunport | The market arches overlook the central square. The stairs by the water lead up to the terraces. | Surf and gulls |
 | Spillway | Container lanes lead to a raised crossing at the dam. | Wind and running water |
 | Foundry | The side galleries and central stairs sit beneath an open roof. | Machinery and longer echoes |

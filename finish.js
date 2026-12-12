@@ -84,13 +84,13 @@ export function finish(material, style) {
  float stain=smoothstep(.54,.94,grime.r+.12*grain.r)*vertical;
  float dirt=smoothstep(.62,.94,grain.r*.6+coarse.r*.68+speck*.12);
  float chipping=smoothstep(.81,.98,speck+.22*grain.r)*smoothstep(.64,.96,grain.r+grime.r*.26);
- float tone=.74+grain.r*.23+coarse.r*.38+(speck-.5)*.32;
+ float tone=.74+grain.r*.23+coarse.r*.38+(speck-.5)*mix(.32,.13,an.y);
  tone*=1.-.31*stain-.31*lower*vertical-.13*dirt;
  vec3 paint=diffuseColor.rgb*tone;
  paint=mix(paint,vec3(.114,.063,.031),.46*chipping);
  if(pp.y<.002&&an.y>.8){
  vec4 fine=texture2D(patina,panelUV*.91);
- paint*=.64+coarse.r*.64+fine.g*.4;
+ paint*=.725+coarse.r*.64+fine.g*.19;
  float seam=min(abs(fract(pp.x/5.)-.5),abs(fract(pp.z/5.)-.5));
  float fw=fwidth(seam);
  paint*=.57+.43*smoothstep(.0001,.0018+fw,seam);
@@ -125,6 +125,12 @@ export function finish(material, style) {
  diffuseColor.rgb*=.92+grit*.42+.26*pat.r;
  diffuseColor.rgb*=mix(1.,fabric+.11*weave,cloth);
  float bevel=smoothstep(.008,.29,1.-max(max(an.x,an.y),an.z));
+ vec3 viewRay=normalize(vViewPosition);
+ vec3 brushed=reflect(-viewRay,normalize(vNormal));
+ float glint=pow(max(0.,dot(brushed,normalize(vec3(-.34,.98,.36)))),8.);
+ diffuseColor.rgb+=vec3(.065,.083,.116)*glint*(1.-cloth);
+ float bias=smoothstep(.52,.76,grain.r+pat.r*.21);
+ diffuseColor.rgb*=mix(vec3(.78,.89,1.),vec3(1.34,1.11,.92),bias);
  vec4 wear=texture2D(patina,p*vec2(1.7,33.));
  vec4 freckles=texture2D(patina,p*vec2(18.,16.));
  float chips=smoothstep(.54,.73,pat.r+.29*wear.r+.23*freckles.g);
@@ -140,7 +146,7 @@ export function finish(material, style) {
           `
  #include <normal_fragment_maps>
  normal=normalize(normal+vec3(grain.ba-.5,0.)*${held ? '.18' : actor ? '.155' : '.29'});
- roughnessFactor=clamp(roughnessFactor+(grain.r-.5)*.32,.25,.99);
+ roughnessFactor=clamp(roughnessFactor+(grain.r-.5)*${held ? '.82' : '.32'},.21,.99);
  `,
         )
         .replace(
@@ -161,9 +167,14 @@ export function finish(material, style) {
  float woodMask=step(diffuseColor.g*1.23,diffuseColor.r)*step(diffuseColor.b*1.19,diffuseColor.g);
  vec4 fibre=texture2D(patina,vec2(pp.x*.32+pp.y*1.12,pp.y*4.8+pp.z*2.71)+.13*grain.r);
  outgoingLight*=mix(1.,.35+fibre.r*1.05+fibre.g*.32,woodMask);
- vec2 shadeUV=(pp.xz+pp.y*vec2(.754,.46))*.065;
+ vec2 shadeUV=(pp.xz+pp.y*vec2(1.385,-.808))*.065;
  float speckle=texture2D(patina,shadeUV).r+.43*texture2D(patina,shadeUV*3.76).r;
- outgoingLight*=mix(vec3(.59,.69,.81),vec3(1.24,1.17,1.),smoothstep(.56,.76,speckle));
+ float sunny=smoothstep(.58,.72,speckle);
+ outgoingLight*=mix(vec3(.43,.56,.73),vec3(1.32,1.19,1.06),sunny);
+ float broken=texture2D(patina,shadeUV*6.84).r;
+ float pockets=smoothstep(.73,.81,broken+.26*speckle);
+ outgoingLight+=diffuseColor.rgb*vec3(.82,.52,.23)*pockets*sunny;
+ outgoingLight+=vec3(.055,.037,.014)*smoothstep(5.,32.,length(pp-cameraPosition))*sunny;
  `
        : style === 'hall'
          ? `
@@ -173,8 +184,35 @@ export function finish(material, style) {
  float pool=exp(-.085*dot(cell,cell))*clamp(1.33-.12*pos.y,.0,1.);
  vec2 projection=vec2(pos.x-(10.8-pos.y)*.757,pos.z-(10.8-pos.y)*.459);
  float bay=abs(mod(projection.y+3.,6.)-3.);
- float shaft=(1.-smoothstep(1.55,2.8,abs(projection.x+1.6)))*(1.-smoothstep(2.01,2.8,bay));
- outgoingLight+=diffuseColor.rgb*(vec3(1.02,.631,.281)*pool+vec3(.62,.57,.42)*shaft);
+ float window=(1.-smoothstep(5.04,5.46,abs(projection.x)))*smoothstep(.26,.48,bay);
+ float pane=abs(mod(projection.x+1.375,2.75)-1.375);
+ float shade=smoothstep(.044,.17,pane);
+ float shaft=window*shade*smoothstep(.11,.24,abs(mod(projection.y+1.5,3.)-1.5));
+ outgoingLight+=diffuseColor.rgb*(vec3(.89,.534,.199)*pool+vec3(1.09,.983,.66)*shaft);
+ // Integrate the length of the eye ray inside three diagonal columns of light.
+ // In roof space the shafts form strips. Stop at this fragment, not the far wall.
+ vec2 eyeUV=cameraPosition.xz-(10.8-cameraPosition.y)*vec2(.757,.459);
+ vec2 segment=projection-eyeUV;
+
+ float lengthRay=length(cameraPosition-pos);
+ float scatter=0.;
+ for(int i=0;i<3;i++){
+    vec2 center=vec2(-3.96+float(i)*2.73,0.);
+    center.y=mod(float(i)*3.,6.)-1.5;
+    float dist=eyeUV.x-center.x;
+
+    float span=segment.x;
+    float denom=abs(span)>.0001?span:.0001;
+    float t0=clamp((-1.075-dist)/denom,0.,1.);
+    float t1=clamp((1.075-dist)/denom,0.,1.);
+    float extent=abs(span)<.0001?1.-step(1.075,abs(dist)):abs(t1-t0);
+    vec2 mid=eyeUV+segment*.5*(t0+t1);
+    float bayDistance=abs(mod(mid.y-center.y+3.,6.)-3.);
+    float visibility=mix(1.-smoothstep(.78,1.66,bayDistance),.52,smoothstep(.0,4.,extent*abs(segment.y)));
+    scatter+=min(6.,lengthRay*extent)*visibility;
+ }
+ outgoingLight+=vec3(.0135,.0122,.0098)*scatter;
+
  `
          : ''
  }

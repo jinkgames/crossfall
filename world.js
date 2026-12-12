@@ -88,7 +88,8 @@ function surface(base, kind) {
       data.data.set([v, v, v, 255], j)
     }
     a.putImageData(data, 0, 0)
-    ctx.globalAlpha = size == 1 ? (kind == 1 ? 0.32 : 0.19) : 0.085
+    ctx.globalAlpha =
+      size == 1 ? (kind == 1 ? 0.175 : kind === 3 ? 0.064 : 0.19) : kind === 3 ? 0.053 : 0.085
     ctx.drawImage(n, 0, 0, 512, 512)
   }
   ctx.globalAlpha = 1
@@ -119,6 +120,29 @@ function surface(base, kind) {
     }
   }
   if (kind == 3) {
+    // Wandering fibre, knots and end splits break up the board pattern.
+    for (let j = 0; j < 16; j++) {
+      const knot = 10 + Math.random() * 485
+      for (let u = 1; u < 32; u += 0.62) {
+        ctx.strokeStyle = Math.random() < 0.56 ? '#31190433' : '#ffdfac30'
+        ctx.lineWidth = 0.32 + Math.random() * 0.86
+        ctx.beginPath()
+        for (let y = 0; y < 514; y += 6) {
+          const k = (y - knot) * 0.047
+          let x =
+            u +
+            Math.sin(y * 0.067 + j) * 0.57 +
+            0.5 * Math.sin(y * 0.18 + u) +
+            6 * Math.exp(-k * k) * Math.sin((u - 16) * 0.19)
+          ctx.lineTo(j * 32 + x, y)
+        }
+        ctx.stroke()
+      }
+      ctx.fillStyle = '#28120777'
+      ctx.beginPath()
+      ctx.ellipse(j * 32 + 16, knot, 3.7, 10, 0.22, 0, 6.284)
+      ctx.fill()
+    }
     for (let i = 0; i < 1700; i++) {
       ctx.fillStyle = randTint()
       ctx.fillRect(Math.random() * 512, Math.random() * 512, Math.random() * 3, Math.random() * 117)
@@ -218,7 +242,7 @@ export function world(scene, arena, cheap = false) {
     if (collision) {
       const bounds = new T.Box3(vec(x - w / 2, y, z - d / 2), vec(x + w / 2, y + h, z + d / 2))
       bounds.surface =
-        c === wood || c === olive || c.map === wood.map
+        c === wood || c.map === olive.map || c.map === wood.map
           ? 'wood'
           : typeof c === 'number' || c.map === steelTex.map
             ? 'metal'
@@ -233,7 +257,16 @@ export function world(scene, arena, cheap = false) {
     rod(vil, vec(...a), vec(...b), r, c, r, 6)
   }
   function crate(x, z, h = 1.08, w = 1.65, y = 0) {
-    block(x, y, z, w, h, w, indoor ? olive : wood)
+    const shell = (indoor ? olive : wood).clone()
+    const aging = 0.5 + 0.5 * Math.sin(x * 53.16 + y * 18.39 + z * 9.11)
+    shell.color.setRGB(0.75 + aging * 0.64, 0.81 + aging * 0.41, 0.79 + aging * 0.24)
+    block(x, y, z, w, h, w, shell)
+    for (let i of [-1, 1]) {
+      for (let v of [-0.29, 0.29]) {
+        trim(x + i * (w * 0.5 + 0.024), y + h * 0.5, z + w * v, 0.033, h, 0.052, ink)
+        trim(x + w * v, y + h + 0.015, z, 0.052, 0.03, w, ink)
+      }
+    }
     for (let a of [-1, 1])
       for (let b of [-1, 1]) {
         for (let offset of [0.15, h - 0.15])
@@ -331,7 +364,51 @@ export function world(scene, arena, cheap = false) {
           light,
         )
     }
-    sign(root, x, y + 1.86, z + d / 2 + 0.07, wide ? 2.2 : 1.3, 0.58, '//  APEX', '#e4dfce', '#203342')
+    const cargo = Math.abs(Math.round(x * 31 + z * 53)) % 3
+    const tag = ['//   APEX', 'N  ·  06', 'ION   73'][cargo]
+    sign(
+      root,
+      x,
+      y + 1.86,
+      z + d / 2 + 0.07,
+      wide ? 2.2 : 1.3,
+      0.58,
+      tag,
+      cargo === 1 ? '#db9c3f' : '#e4dfce',
+      '#203342',
+    )
+    for (let s of [-1, 1]) {
+      for (let j of [-1, 1]) {
+        trim(
+          x + (wide ? s * w * 0.5 : j * 0.92),
+          y + 2.34,
+          z + (wide ? j * 0.92 : s * d * 0.5),
+          0.28,
+          0.12,
+          0.28,
+          0xe99930,
+        )
+        trim(
+          x + (wide ? s * w * 0.5 : j * 0.92),
+          y + 0.32,
+          z + (wide ? j * 0.92 : s * d * 0.5),
+          0.26,
+          0.14,
+          0.26,
+          0xcbd4ca,
+        )
+      }
+      for (let j = 0; j < 4; j++)
+        trim(
+          x + (wide ? s * w * 0.5 : j * 0.18 - 0.3),
+          y + 0.84,
+          z + (wide ? j * 0.18 - 0.3 : s * d * 0.5),
+          0.13,
+          0.08,
+          0.13,
+          0xb8b5aa,
+        )
+    }
   }
   function rail(x, z, w, y = 3, axis = 0) {
     for (let h of [0.52, 1]) trim(x, y + h, z, axis ? 0.07 : w, 0.07, axis ? w : 0.07, yellow)
@@ -608,6 +685,11 @@ export function world(scene, arena, cheap = false) {
       10,
     )
     let index = 0
+    for (let x of [-5.5, -2.75, 0, 2.75, 5.5]) {
+      trim(x, 10.83, 0, 0.105, 0.21, 55, steel)
+      trim(x, 10.94, 0, 0.22, 0.053, 55, ink)
+    }
+    for (let z = -27; z <= 27; z += 3) trim(0, 10.73, z, 11, 0.14, 0.129, ink)
     for (let s of [-1, 1]) {
       for (let z = -24; z <= 24; z += 12) {
         const x = s * 12
