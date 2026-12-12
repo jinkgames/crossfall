@@ -22,7 +22,7 @@ const gpu = {
 const bytes = readFileSync('scripts/renderer.wasm')
 const mod = new WebAssembly.Instance(new WebAssembly.Module(bytes), { gpu }).exports
 const mem = new Uint8Array(mod.memory.buffer)
-for (let i = 0; i < 4; i++) {
+for (let i = 0; i < 5; i++) {
   const p = mod.shader(i)
   assert(p > 0)
   const fragment = new TextDecoder().decode(mem.subarray(p, mem.indexOf(0, p)))
@@ -47,7 +47,9 @@ for (let map = 0; map < 5; map++)
     calls.length = 0
     mod.frame(845, 391, mode, map, 1, 1)
     assert.deepEqual(calls[0], ['geometry', mode ? 1 : 0, 1])
-    assert.equal(calls.length, mode ? 7 : 1)
+    const scattering = mode >= 2 && [1, 2, 4].includes(map)
+    assert.equal(calls.length, mode ? (scattering ? 8 : 7) : 1)
+    if (scattering) assert.deepEqual(calls[1].slice(0, 3), [4, 7, 1])
     assert.equal(calls.at(-1)[1], 0)
   }
 for (const invalid of [

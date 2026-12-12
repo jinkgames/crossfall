@@ -32,6 +32,10 @@ The browser synthesizes every sound. Headphones help place footsteps to your lef
 
 ![Looking over a player’s shoulder toward the Foundry skylights](screens/foundry.jpg)
 
+## Take a photo
+
+Choose **Match setup → Free roam** and press **H** or select **Photo mode** from the pause menu. Watch sunlight filter through the branches, then pause and choose **Save photo → Download JPEG** to keep a clean JPEG of the scene.
+
 ## A closer look
 
 Look down as the train crosses Night Line. Station lights glide across the wet pavement. At Sunport, the buildings and sky shift with the waves. A new C++ and WebAssembly renderer gives bright lights a horizontal flare, shades the spaces under stairs and picks up the colors of the arena on your gloves.
@@ -73,3 +77,9 @@ Run `npm run test:rooms` for a local relay isolation check across 250 rooms. Thi
 Open [localhost](http://127.0.0.1:8731) in two tabs to try a duel. The preview uses an in-memory SQLite database. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
 
 Crossfall is an independent game built with Three.js and Web Audio. See [the design notes](GUIDE.md#reference-notes) for the movement references, original arena design and asset credits.
+
+## Project files
+
+[Download the offline game](play/Crossfall.html) · [Listen to the stereo sample](play/Crossfall-stereo.wav) · [Continue development with Astra](ASTRA_HANDOFF.md)
+
+Download the HTML using GitHub’s **Download raw file** button, then open it locally. Run `npm run package:offline` to refresh this copy from source.

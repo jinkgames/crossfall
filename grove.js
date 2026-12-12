@@ -8,7 +8,7 @@ import { noiseTexture, visibility } from './finish.js'
 // alpha-tested batches regardless of the number of branches in the clearing.
 const seed = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647
 const tau = 2 * Math.PI
-let canopy, soil, turf, bunches
+let canopy, soil, turf, bunches, fir
 function canvas(size) {
   const c = document.createElement('canvas')
   c.width = c.height = size
@@ -53,8 +53,53 @@ function leafCluster() {
   }
   return texture(a)
 }
+// Irregular conifer boughs with open gaps between the layers. Each stand
+// uses a few crossed cards in a single batch outside the playable paths.
+function firTree() {
+  const a = canvas(512),
+    r = seed(8181)
+  const stroke = (x, y, u, v, color, w) => {
+    a.strokeStyle = color
+    a.lineWidth = w
+    a.beginPath()
+    a.moveTo(x, y)
+    a.lineTo(u, v)
+    a.stroke()
+  }
+  stroke(256, 20, 256, 482, '#3f3627', 7)
+  for (let j = 60; j > 0; j--) {
+    const h = 9 + j * 6.69
+    for (let s of [-1, 1]) {
+      const w = (9 + j * 3.9) * (0.55 + 0.44 * r())
+      const v = (0.31 + 0.27 * r()) * w
+      const y = h + r() * 18
+      const shade = 0.81 + 0.37 * r() - j * 0.004
+      const col = (b) =>
+        'rgb(' +
+        Math.floor(90 * b * shade) +
+        ',' +
+        Math.floor(112 * b * shade) +
+        ',' +
+        Math.floor(67 * b * shade) +
+        ')'
+      stroke(256, y, 256 + w * s, y + v, col(0.47), 3)
+      for (let k = 0; k < 54; k++) {
+        const t = r()
+        const dx = 256 + t * w * s,
+          dy = y + v * t
+        const l = (11 + j * 0.66) * (0.45 + 0.84 * r()) * (1 - 0.68 * t)
+        const end = dx + s * l * (0.36 + r() * 0.53),
+          bottom = dy + l * (0.5 + r() * 0.62)
+        stroke(dx, dy, end, bottom, col(0.43 + r() * 0.36), 3 + r() * 6)
+        stroke(dx, dy - 2, end, bottom - 4, col(0.75 + r() * 0.64), 1 + r() * 3)
+      }
+    }
+  }
+  return texture(a)
+}
 export function pathDistance(x, z) {
   return Math.min(
+    Math.hypot((Math.abs(x) - 8) * 0.82, (Math.abs(z) - 8) * 0.67),
     Math.abs(x - 3 * Math.sin(z * 0.21)),
     Math.abs(z - 0.19 * x) * 1.5,
     Math.abs(Math.abs(x) - 13 + Math.sin(z * 0.31)),
@@ -230,8 +275,24 @@ function batch(root, map, list, shadows) {
 }
 export function grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap }) {
   let r = seed(24168)
-  const leaves = []
   const tint = (c, level = 1) => new T.Color(c).multiplyScalar(level)
+  const leaves = []
+  const botanical = seed(15675)
+  const spruce = []
+  // Cool evergreens break up the warm rounded crowns behind the mill.
+  for (let i = 0; i < (cheap ? 32 : 75); i++) {
+    const side = i % 2 ? 1 : -1
+    let x = (botanical() - 0.5) * 75,
+      z = side * (31 + botanical() * 17)
+    if (i % 4 < 2) {
+      z = x
+      x = side * (22 + botanical() * 15)
+    }
+    const h = 10 + botanical() * 17 + Math.cos(x * 0.47) * 3,
+      w = h * (0.35 + 0.26 * botanical())
+    const color = tint(0xa8c8b6, 0.54 + botanical() * 0.9)
+    for (let j = 0; j < 2; j++) spruce.push([x, h * 0.45, z, w, h, i + j * 1.571, 0.03, color])
+  }
   const earth = new T.Mesh(
     new T.PlaneGeometry(44, 58, 1, 1),
     new T.MeshStandardMaterial({ map: (soil ??= terrainTexture()), roughness: 1 }),
@@ -324,11 +385,13 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
     }
     const sides = near ? 11 : 5,
       season = r() > 0.78 ? 0xffc35d : 0xeefbbc
+    const blush = near && ((x * z < 0 && Math.abs(x) < 7) || (x * z > 0 && Math.abs(x) > 10))
+    const narrow = !near && Math.sin(x * 123.51) > 0.41
     for (let i = 0; i < sides; i++) {
       const a = i * 2.4 + z,
         reach = h * (0.15 + 0.128 * r()) * (1 - (i / sides) * 0.48)
-      const u = topX + Math.cos(a) * reach,
-        w = z + Math.sin(a) * reach,
+      const u = topX + Math.cos(a) * reach * (narrow ? 0.51 : 1),
+        w = z + Math.sin(a) * reach * (narrow ? 0.51 : 1),
         y = h * (0.58 + (i * 0.36) / sides + r() * 0.085)
       if (near) {
         const fork = [(u + topX) * 0.5, y - h * 0.128, (w + z) * 0.5]
@@ -337,7 +400,11 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
         pipe(fork, [u + 0.63, y - 0.4, w + 0.55], 0.037, bark, 0.012)
       }
       let size = h * (near ? 0.24 + 0.24 * r() : 0.37 + 0.29 * r()),
-        color = tint(season, 0.33 + (1.28 * i) / sides + r() * 0.38)
+        color = tint(
+          blush ? (i % 4 ? 0xffa238 : 0xff7425) : narrow ? 0x95bf94 : season,
+          0.33 + (1.28 * i) / sides + r() * 0.38,
+        )
+      if (narrow) size *= 0.64
       leaves.push(
         [u, y, w, size, size * (0.52 + 0.59 * r()), a, 0.26, color],
         [u, y - 0.17, w, size * 0.89, size, a + 1.53, -0.35, color],
@@ -449,6 +516,70 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
         block(x, 0, z, 2.72, h, 0.42, wood)
         trim(x, h - 0.032, z + t * 0.207, 2.72, 0.072, 0.06, steel)
       }
+      // Uneven boots and leaves at the foot of the stairs. The left flight
+      // has a worn red fascia and the loading side retains bare timber.
+      const aged = side < 0 ? 0x863f28 : 0x5d4932
+      trim(x - 1.36 * side, 1.53, t * 5.02, 0.116, 0.24, 6.75, aged).rotation.x = t * 0.464
+      for (let j = 0; j < 6; j++) {
+        trim(x - side * 1.423, 2.83 - j * 0.49, t * (2.43 + j * 0.978), 0.02, 0.074, 0.074, 0x272d29)
+      }
+      for (let j = 0; j < (cheap ? 18 : 64); j++) {
+        const edge = j % 2 ? 1 : -1,
+          step = Math.floor(botanical() * 14)
+        const tx = x + edge * (1.31 - botanical() ** 2 * 0.75),
+          y = ((14 - step) * 3) / 14 + 0.009
+        trim(
+          tx,
+          y,
+          t * (2.27 + 0.42 * step + 0.29 * (botanical() - 0.5)),
+          0.05 + botanical() * 0.1,
+          0.014,
+          0.042,
+          [0xbf8635, 0x675134, 0xd9ac4c, 0x633a20][j % 4],
+        ).rotation.y = botanical() * 6
+      }
+      if (side > 0) {
+        for (let j = 0; j < 4; j++) {
+          const axis = x + 1.31,
+            at = t * (2.19 + j * 1.43)
+          trim(axis, 3.82 - 0.72 * j, at, 0.186, 0.13, 0.178, 0xaf7023)
+          for (let k = 0; k < 4; k++)
+            leaves.push([
+              axis + 0.08,
+              3.4 - 0.72 * j - 0.26 * k,
+              at,
+              0.57,
+              0.72,
+              0.21 * j + k,
+              0.064,
+              tint(0xd9f9b7, 1.12 - k * 0.16),
+            ])
+        }
+      }
+      if (side < 0) {
+        pipe([-10.8, 4.8, 2.83 * t], [-7.57, 5.62, 2.83 * t], 0.13, 0x413420, 0.027)
+        for (let twig = 0; twig < 4; twig++)
+          pipe(
+            [-7.96 - 0.33 * twig, 5.53 - 0.079 * twig, 2.83 * t],
+            [-7.92 - 0.352 * twig, 4.11, 2.87 * t],
+            0.043,
+            0x563921,
+            0.017,
+          )
+        for (let k = 0; k < 19; k++) {
+          const at = -7.72 - 0.073 * k
+          leaves.push([
+            at,
+            5.64 - (k % 5) * 0.39,
+            2.85 * t,
+            1.34,
+            0.9 + botanical() * 0.6,
+            0.64 * k,
+            0.06,
+            tint(0xffb743, 0.9 + botanical() * 0.62),
+          ])
+        }
+      }
       pipe([x + 1.35 * side, 4.02, t * 2], [x + 1.35 * side, 1, t * 8], 0.065, tar)
       for (let j = 0; j < 5; j++)
         trim(x + 1.35 * side, 3.53 - j * 0.72, t * (2.1 + j * 1.42), 0.102, 1, 0.102, tar)
@@ -459,7 +590,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
       trim(side * 4.45, 3.36, z, 2.37, 0.7, 0.18, faded)
       trim(side * 3.9, 3.89, z, 3.62, 0.13, 0.14, tar)
       for (let t of [2.17, 3.34, 5.62]) trim(side * t, 3.45, z, 0.087, 0.91, 0.087, tar)
-      pipe([side * 4.61, 1.69, z], [side * 3.55, 2.63, z], 0.112, 0x5e402e)
+      pipe([side * 4.61, 1.69, z], [side * 3.42, 2.79, z], 0.112, 0x5e402e)
       pipe([side * 4.6, 4.53, z], [side * 3.2, 6.03, z], 0.111, 0x6e4828)
     }
     block(side * 3.54, 0, 0, 1.85, 1.08, 2.07, wood)
@@ -541,6 +672,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
     ]
     for (let k = 0; k < 24; k++) pipe(at(k / 24), at((k + 1) / 24), 0.027, tar)
   }
+  const pineClock = batch(root, (fir ??= firTree()), spruce, true)
   const clock = batch(root, (canopy ??= leafCluster()), leaves, true)
   const under = []
   const gen = seed(1470)
@@ -561,6 +693,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   return (t) => {
     clock.value = t
     floorClock.value = t
+    pineClock.value = t
     field(t)
   }
 }

@@ -1,0 +1,4 @@
+play/Crossfall.html -diff linguist-generated=true
+scripts/renderer.wasm binary
+*.wav binary
+*.jpg binary

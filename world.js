@@ -1,3 +1,4 @@
+import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove } from './grove.js'
 import { finish } from './finish.js'
@@ -260,7 +261,7 @@ function sign(root, x, y, z, w, h, text, bg = '#243e45', fg = '#f6e9ce', ang = 0
 const wood = surface('#977a56', 3),
   brick = surface('#b1a59a', 4)
 const steelTex = surface('#9e9c94', 2),
-  olive = surface('#64684c', 3)
+  cargo = freight()
 export function world(scene, arena, cheap = false) {
   const indoor = arena === 1
   let animate
@@ -273,7 +274,7 @@ export function world(scene, arena, cheap = false) {
   const steel = 0x43545b,
     light = 0xcfd1c5,
     orange = 0xd86129,
-    yellow = 0xffab2f,
+    yellow = indoor ? 0xce8526 : 0xffab2f,
     ink = 0x273842,
     blue = 0x417383
   function block(x, y, z, w, h, d, c = concrete, collision = true) {
@@ -292,7 +293,7 @@ export function world(scene, arena, cheap = false) {
     if (collision) {
       const bounds = new T.Box3(vec(x - w / 2, y, z - d / 2), vec(x + w / 2, y + h, z + d / 2))
       bounds.surface =
-        c === wood || c.map === olive.map || c.map === wood.map
+        c === wood || c.map === cargo.map || c.map === wood.map
           ? 'wood'
           : typeof c === 'number' || c.map === steelTex.map
             ? 'metal'
@@ -307,14 +308,20 @@ export function world(scene, arena, cheap = false) {
     rod(vil, vec(...a), vec(...b), r, c, r, 6)
   }
   function crate(x, z, h = 1.08, w = 1.65, y = 0) {
-    const shell = (indoor ? olive : wood).clone()
+    const shell = cargo.clone()
     const aging = 0.5 + 0.5 * Math.sin(x * 53.16 + y * 18.39 + z * 9.11)
-    shell.color.setRGB(0.75 + aging * 0.64, 0.81 + aging * 0.41, 0.79 + aging * 0.24)
-    block(x, y, z, w, h, w, shell)
+    const variant = Math.floor(aging * 2.99)
+    const frame = indoor
+      ? [0x766548, 0x646550, 0x867254][variant]
+      : [0x9d7951, 0x966d48, 0xad8757][variant]
+    shell.color.set(
+      indoor ? [0xc8c6af, 0x9dbbad, 0xe3d5b9][variant] : [0xf3e5c0, 0xddddd5, 0xedcaa9][variant],
+    )
+    panels(block(x, y, z, w, h, w, shell), variant)
     for (let i of [-1, 1]) {
       for (let v of [-0.29, 0.29]) {
         trim(x + i * (w * 0.5 + 0.024), y + h * 0.5, z + w * v, 0.033, h, 0.052, ink)
-        trim(x + w * v, y + h + 0.015, z, 0.052, 0.03, w, ink)
+        if (i === 1) trim(x + w * v, y + h + 0.015, z, 0.052, 0.03, w, ink)
       }
     }
     for (let a of [-1, 1])
@@ -334,28 +341,26 @@ export function world(scene, arena, cheap = false) {
 
     for (let s of [-1, 1]) {
       for (let t of [-1, 1])
-        trim(
-          x + s * (w / 2 - 0.06),
-          y + h / 2,
-          z + t * (w / 2 - 0.06),
-          0.16,
-          h,
-          0.16,
-          indoor ? 0x6d7351 : 0xbe9c6f,
-        )
+        trim(x + s * (w / 2 - 0.06), y + h / 2, z + t * (w / 2 - 0.06), 0.16, h, 0.16, frame)
       for (let i of [0.08, h - 0.08]) {
-        trim(x, y + i, z + (s * w) / 2, w, 0.12, 0.06, indoor ? 0x6d7351 : 0xbe9c6f)
-        trim(x + (s * w) / 2, y + i, z, 0.06, 0.12, w, indoor ? 0x6d7351 : 0xbe9c6f)
+        trim(x, y + i, z + (s * w) / 2, w, 0.12, 0.06, frame)
+        trim(x + (s * w) / 2, y + i, z, 0.06, 0.12, w, frame)
       }
-      trim(
-        x,
-        y + h / 2,
-        z + s * (w / 2 + 0.012),
-        Math.hypot(w - 0.1, h - 0.25),
-        0.1,
-        0.05,
-        indoor ? 0x797e57 : 0xb69165,
-      ).rotation.z = s * Math.atan2(h - 0.25, w - 0.1)
+      if (variant !== 1)
+        trim(
+          x,
+          y + h / 2,
+          z + s * (w / 2 + 0.022),
+          Math.hypot(w - 0.1, h - 0.25),
+          0.165,
+          0.072,
+          frame,
+        ).rotation.z = s * Math.atan2(h - 0.25, w - 0.1)
+      if (variant === 1)
+        for (let j of [-1, 1]) {
+          trim(x + j * w * 0.29, y + h * 0.5, z + s * (w / 2 + 0.037), 0.049, h, 0.024, 0x35403f)
+          trim(x + j * w * 0.29, y + h * 0.36, z + s * (w / 2 + 0.052), 0.09, 0.105, 0.024, 0x898176)
+        }
       const labelZ = z + s * (w / 2 + 0.072)
       trim(x + 0.24, y + h * 0.66, labelZ, 0.35, 0.23, 0.024, 0xd9d3b5)
       for (let j = 0; j < 15; j++) {

@@ -321,6 +321,7 @@ let models = [],
   jumpT,
   watch,
   roaming = false,
+  scenic = false,
   headshot,
   over,
   notice,
@@ -564,6 +565,55 @@ function panel(id, title, body, back = resume) {
 }
 const action = (id, txt) => '<button class="primary" id="' + id + '">' + txt + '</button>'
 const option = (id, txt) => '<button class="opt" id="' + id + '">' + txt + '</button>'
+// This is a local presentation mode in Free roam. It never changes a match
+// or the camera preference stored for subsequent games.
+function setScenic(active) {
+  scenic = active
+  $('hud').classList.toggle('scenic', active)
+  if (active) {
+    resetInput()
+    aim = 0
+    recoil = 0
+  }
+}
+function photo() {
+  if (!roaming || !scenic) return
+  // Redraw the frozen frame immediately before reading the WebGL canvas.
+  // Leaving preserveDrawingBuffer off avoids a copy on every gameplay frame.
+  composer.draw(false, S.map, S.quality, S.lens, mobile, skipCinema, weatherTime, lensWater)
+  const button = $('snapshot')
+  button.disabled = true
+  view.toBlob(
+    (blob) => {
+      if (!button.isConnected || modal !== 'pause') return
+      button.disabled = false
+      if (!blob) {
+        button.textContent = 'Capture failed · Retry'
+        return
+      }
+      const url = URL.createObjectURL(blob)
+      function closePhoto() {
+        URL.revokeObjectURL(url)
+        pause()
+      }
+      panel(
+        'photo',
+        maps[S.map],
+        '<img id="print" alt="Captured scene"><a class="primary" id="downloadPhoto">Download JPEG</a>' +
+          option('returnPhoto', 'Back to pause'),
+        closePhoto,
+      )
+      $('print').src = url
+      $('downloadPhoto').href = url
+      $('downloadPhoto').download =
+        'Crossfall-' + maps[S.map].replaceAll(' ', '-') + '-' + Date.now() + '.jpg'
+      $('returnPhoto').onclick = closePhoto
+    },
+    'image/jpeg',
+    0.97,
+  )
+  fx.menu('tap')
+}
 function pause() {
   if (phase == 'menu') return
   panel(
@@ -579,12 +629,23 @@ function pause() {
           maxHP() +
           '% HP') +
       '</p>' +
+      (roaming
+        ? (scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
+          option('scenic', (scenic ? 'Exit photo mode' : 'Photo mode') + (mobile ? '' : ' <b>H</b>'))
+        : '') +
       option('viewAngle', 'Field of view <b>' + fieldAngle() + '°</b>') +
       option('keys', 'Controls') +
       option('set', 'Settings') +
       option('leave', 'Leave match') +
       action('go', 'Resume'),
   )
+  if (roaming) {
+    $('scenic').onclick = () => {
+      setScenic(!scenic)
+      resume()
+    }
+    if (scenic) $('snapshot').onclick = photo
+  }
   $('viewAngle').onclick = () => lens(pause)
   $('go').onclick = resume
   $('set').onclick = options
@@ -724,6 +785,7 @@ function controls() {
     ? [
         ['Move / sprint', 'Left stick / push fully'],
         ['Change view', 'Camera icon'],
+        ['Photo mode in Free roam', 'Pause'],
         ['Look', 'Drag on right'],
         ['Fire and aim', 'Drag fire button'],
         [S.toggleAim ? 'Toggle zoom' : 'Hold to zoom', 'Crosshair'],
@@ -745,6 +807,7 @@ function controls() {
         ['Scoreboard / fullscreen', 'Tab / F'],
         ['Narrow / widen view', '[ / ]'],
         ['Change view', 'V'],
+        ['Photo mode in Free roam', 'H'],
         ['Pause', 'Esc / P'],
       ]
   panel(
@@ -1205,6 +1268,11 @@ addEventListener('keydown', (e) => {
     pause()
     return
   }
+  if (k === 'KeyH' && roaming && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    setScenic(!scenic)
+    return
+  }
+  if (scenic && k !== 'Space') return
   if (k == 'KeyV') changeView()
   if (k == 'Tab') score()
   if (k == 'KeyB') shop()
@@ -1258,6 +1326,10 @@ view.onmousedown = (e) => {
     watch++
     return
   }
+  if (scenic) {
+    mouseDrag = true
+    return
+  }
   if (e.button == 0) fire = queued = true
   if (e.button == 2) requestAim(true)
   mouseDrag = true
@@ -1272,7 +1344,7 @@ addEventListener('mousemove', (e) => {
     lookBy(e.movementX, e.movementY)
 })
 addEventListener('wheel', (e) => {
-  if (!paused()) cycle(e.deltaY > 0 ? 1 : -1)
+  if (!paused() && !scenic) cycle(e.deltaY > 0 ? 1 : -1)
 })
 addEventListener('contextmenu', (e) => e.preventDefault())
 $('scores').onclick = () => {
@@ -1519,6 +1591,7 @@ function start(event, explore = false) {
   )
 }
 function enterMatch(explore) {
+  setScenic(false)
   roaming = explore
   try {
     init()
@@ -2281,7 +2354,7 @@ function render() {
   )
   const shoulder = shoulderView(
     focus,
-    S.shoulder && !spy ? 1 - T.MathUtils.smoothstep(aiming, 0.04, 0.62) : 0,
+    !scenic && S.shoulder && !spy ? 1 - T.MathUtils.smoothstep(aiming, 0.04, 0.62) : 0,
     narrow,
     dt,
   )
@@ -2354,7 +2427,7 @@ function render() {
     )
   }
   let k = self ? slot : 2
-  let hide = shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
+  let hide = scenic || shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
   if (!hide) {
     const progress = reload && self ? 1 - reload / me.duration : 0
     const smooth = T.MathUtils.smoothstep
@@ -2436,7 +2509,7 @@ function render() {
     weatherTime,
     lensWater * (1 - 0.93 * aiming),
   )
-  hud(self, aiming)
+  if (!scenic) hud(self, aiming)
 }
 function hud(self, a) {
   let w = width,
@@ -2467,13 +2540,14 @@ function hud(self, a) {
         y = n * (1 - f.y)
       if (x < 4 || x > w - 4 || y < 12 || y > h - 10) continue
       const half = Math.ceil(ctx.measureText(b.name).width / 2) + 4
+      const visible = canSee(focus, b)
       // Keep team markers in place when their names would cover one another or the reticle.
       const obscured = labels.some(
         (tag) => Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23,
       )
       const center = Math.abs(x - m) < half + 14 && Math.abs(y - n) < 26
       ctx.fillStyle = '#95e7ff'
-      if (!obscured && !center && x > half && x < w - half && y > 54) {
+      if (visible && !obscured && !center && x > half && x < w - half && y > 54) {
         ctx.fillStyle = '#0917219c'
         ctx.fillRect(x - half, y - 14, half * 2, 17)
         ctx.fillStyle = '#a6eaff'
@@ -2482,6 +2556,7 @@ function hud(self, a) {
       }
       if (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11) continue
       ctx.beginPath()
+      if (!visible) ctx.fillStyle = '#95e7ff91'
       ctx.moveTo(x - 4, y + 4)
       ctx.lineTo(x + 4, y + 4)
       ctx.lineTo(x, y + 9)

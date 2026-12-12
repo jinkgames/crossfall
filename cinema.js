@@ -34,16 +34,25 @@ export function cinema(renderer, world, camera, hands, closeup) {
     Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || []).some(
       (n) => n >= 2,
     )
-  let engine,
+  let medium = null,
+    engine,
     mode = 0,
     allocated = false
   function target(id, width, height, depth, samples) {
     const old = targets[id]
-    if (old && old.width === width && old.height === height && old.samples === samples) return
+    if (
+      old &&
+      old.width === width &&
+      old.height === height &&
+      old.samples === samples &&
+      !!old.depthTexture === (depth === 2)
+    )
+      return
     old?.dispose()
     targets[id] = new T.WebGLRenderTarget(width, height, {
       type: T.HalfFloatType,
       depthBuffer: !!depth,
+      depthTexture: depth === 2 ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
       samples,
     })
     allocated = true
@@ -54,8 +63,19 @@ export function cinema(renderer, world, camera, hands, closeup) {
     renderer.render(world, camera)
     if (foreground) {
       eyeSpace.value.setFromMatrix4(camera.matrixWorld)
-      renderer.clearDepth()
-      renderer.render(hands, closeup)
+      if (targets[id]?.depthTexture) {
+        // The nearest 0.3 percent of clip depth belongs to the hands. Keep
+        // world depth for the light pass without allocating a second HDR image.
+        gl.depthRange(0, 0.003)
+        try {
+          renderer.render(hands, closeup)
+        } finally {
+          gl.depthRange(0, 1)
+        }
+      } else {
+        renderer.clearDepth()
+        renderer.render(hands, closeup)
+      }
     }
   }
   function pass(index, id, a, b, c, d, param, gain) {
@@ -68,6 +88,24 @@ export function cinema(renderer, world, camera, hands, closeup) {
     u.texel.value.set(1 / targets[a].width, 1 / targets[a].height)
     u.gain.value = gain
     u.param.value = param
+    if (index === 4) {
+      const sun = world.children.find((x) => x.isDirectionalLight)
+      if (!sun?.shadow.map?.depthTexture?.compareFunction) return
+      u.canopy.value = sun.shadow.map.depthTexture
+      u.cameraToLight.value.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld)
+      u.eyeInverse.value.copy(camera.projectionMatrixInverse)
+      u.sunInEye.value.copy(sun.position).transformDirection(camera.matrixWorldInverse)
+      const zone = world.userData.district.value
+      u.sunlight.value.copy(sun.color).multiplyScalar(zone === 2 ? 0.0095 : zone === 1 ? 0.005 : 0.0023)
+      u.sceneZ.value = targets[a].depthTexture
+      medium = targets[id]
+    }
+    if (index === 3) {
+      u.fogLight.value = medium ? 1 : 0
+      u.mediumTex.value = medium?.texture || null
+      u.sceneZ.value = medium ? targets[a].depthTexture : null
+      if (medium) u.mediumPixel.value.set(1 / medium.width, 1 / medium.height)
+    }
     triangle.material = shader
     renderer.setRenderTarget(targets[id])
     renderer.render(postScene, eye)
@@ -81,7 +119,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
     engine = loadRenderer({ target, geometry, pass })
     const data = new Uint8Array(engine.memory.buffer)
     const decoder = new TextDecoder()
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const start = engine.shader(i)
       shaders.push(
         new T.ShaderMaterial({
@@ -91,6 +129,15 @@ export function cinema(renderer, world, camera, hands, closeup) {
             aux2: { value: null },
             aux3: { value: null },
             texel: { value: new T.Vector2() },
+            cameraToLight: { value: new T.Matrix4() },
+            eyeInverse: { value: new T.Matrix4() },
+            sunInEye: { value: new T.Vector3() },
+            sunlight: { value: new T.Color() },
+            sceneZ: { value: null },
+            canopy: { value: null },
+            mediumTex: { value: null },
+            mediumPixel: { value: new T.Vector2() },
+            fogLight: { value: 0 },
             rain: { value: new T.Vector2() },
             param: { value: 1 },
             gain: { value: 1 },
@@ -197,6 +244,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
       }
       try {
         shaders[3].uniforms.rain.value.set(time, zone === 3 && lens === 2 ? water : 0)
+        medium = null
         engine.frame(w, h, mode, zone, +foreground, lens === 2 ? 1 : 0.35)
       } catch (e) {
         console.warn('GPU fallback', e.message)

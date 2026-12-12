@@ -1,0 +1,51 @@
+# Astra handoff for Crossfall
+
+You are taking over [parsakhaz/crossfall](https://github.com/parsakhaz/crossfall), a private repository. Work from the current `main` branch. This prompt and the repository are the full handoff. The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is a reference. Development and testing work locally without hosting credentials.
+
+## Your assignment
+
+Continue improving an original browser FPS that captures the immediacy and atmosphere of classic Nplay BeGone. Keep Crossfall’s own maps, art, sound and identity. Prioritize how it feels to move, look and listen in first person. Aim for believable lighting and reflections, smooth character motion, responsive controls and high frame rates on desktop and mobile. Preserve the short path from opening a link to playing with a friend.
+
+Start with one measured improvement. Record the baseline, build the change, play it and compare the result. The strongest next candidate is character motion. Record a start, stop, strafe, stair ascent, jump and landing in both views at a fixed FOV. Check planted feet for sliding, camera motion for abrupt changes and teammate silhouettes for stiffness. Improve the most visible defect without changing collision or input timing unintentionally. If a reproducible blocker appears, fix it first.
+
+## Start from a clean checkout
+
+Use Node.js 22.13 or newer, npm and a hardware-accelerated WebGL 2 browser. Run these commands from the repository root.
+
+```sh
+git rev-parse HEAD
+npm ci
+npm test
+npm run test:rooms
+npm run preview
+```
+
+Open http://127.0.0.1:8731 in two tabs. The preview uses in-memory SQLite. Rebuild with `npm run build` and reload after client edits. Restart the preview after server edits. Read [README.md](README.md) for the release overview and [GUIDE.md](GUIDE.md) for controls, movement measurements, design assumptions, references and build commands.
+
+## Where to work
+
+| Concern | Files |
+| --- | --- |
+| Game loop, input, camera, bots, HUD, Supply and match state | `game.js`, `shell.html` |
+| Character rigs, poses and first-person models | `models.js`, `animateActor` and `render` in `game.js` |
+| GPU rendering | `scripts/renderer.cpp`, `cinema.js`, `finish.js`, `sun.js` |
+| Scenery and geometry | `world.js`, `cargo.js`, `terrain.js`, `grove.js`, `flora.js`, `districts.js`, `coast.js` |
+| Synthesized stereo sound | `audio.js`, [20-second listening sample](play/Crossfall-stereo.wav) |
+| Friend duels | `link.js`, `worker.js`, `drizzle/0000_duels.sql`, `preview.mjs`, `scripts/db.mjs` |
+| Bundling and verification | `build.mjs`, `package.json`, `scripts/*.mjs` |
+
+C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes visibility fields. Three.js submits geometry through WebGL 2. The normal build embeds the committed `scripts/renderer.wasm`. It does **not** recompile C++. After C++ edits use the Zig 0.14.1 command in GUIDE.md, commit both files and test shader compilation in a real browser. The Node renderer tests check the scheduling and meshes only. Keep the direct rendering fallback and reduced-motion behavior. The newest desktop light pass uses scene depth and the sun shadow map. Check close-object edges and the transition between sun and shadow.
+
+## Acceptance checks
+
+- Play all five arenas. Use Alder Mill for foliage, Foundry for skylight shadows, Night Line for rain and reflections, Sunport for water and directional surf, and Spillway for outdoor sightlines. Compare the gameplay captures in `screens/` at the same camera angle, resolution and settings. Use gameplay with HUD for comparisons. Photo mode in Free roam is for scenery inspection.
+- Preserve 3v3, 5v5 and 6v6 with bots, 100/200/500% health, adjustable FOV, right-click or Q toggle and Hold zoom, touch controls, camera switching and the 30 Supply entries. Verify keyboard, pointer lock, pause, resume and touch layouts in both orientations.
+- Create a room at 500% HP, join through its invite, ready up and start. Confirm synchronized health, movement, pause, outcomes, rematch and room closure. Check WebRTC and relay behavior. A duel has two human seats. Larger matches use bots.
+- Record browser, device, resolution, graphics preset and frame-time percentiles. Listen on headphones for movement, stereo direction, cue timing and clipping. Log any untested devices or paths. A prior short desktop sample showed 60 FPS at 1000 × 590. Physical mobile performance and production concurrency remain unverified. The local 250-room test simulates 500 seats and 10,000 updates. It cannot establish million-user capacity.
+- The prior blind still comparison scored Crossfall 8.4 outdoors and 8.3 indoors against 7.7 and 7.4. Those scores predate the latest lighting, trees and crates. The 9.9 goal is paused and unmet. If the owner resumes it, use independent blind comparisons with consistent framing and criteria. Rate motion and sound separately from stills.
+
+## Deliver your changes
+
+Run both test commands again. Fix regressions, refresh affected screenshots and update GUIDE.md for changed behavior. Run `npm run package:offline` to refresh `play/Crossfall.html`. Keep the README in launch-announcement style. Commit a focused change and report the branch, commit, before/after evidence, test results, outstanding risks and next recommendation.
+
+The standalone HTML supports offline solo play. Hosted room links require the same-origin `/duel` handler and a D1 database bound as `DB`. The build produces `dist/server/index.js`, `dist/index.html` and migrations under `dist/drizzle/`. GitHub pushes and live deployments are separate. Use the owner’s authorized publishing workflow for deploys. Keep credentials, local hosting metadata, room tokens and private invites out of Git.
