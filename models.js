@@ -198,7 +198,41 @@ function rig(enemy) {
     b(0, 1.076 + j * 0.049, 0.294 - 0.007 * j, 0.284, 0.023, 0.014, gear)
     b(0, 1.135 + j * 0.047, -0.2, 0.303, 0.021, 0.021, web)
   }
-  b(0, 1.364, 0.234, 0.145, 0.052, 0.017, band)
+  // Padded yoke, loops and a split reflective team tab.
+  const seam = enemy ? 0x8f7f60 : 0x596c74
+  const cord = (a, c, w, col = black) => rod(torso, vec(...a), vec(...c), w, col, w, 7)
+  r(0, 1.356, 0.213, 0.239, 0.098, 0.044, black).rotation.x = -0.18
+  for (const side of [-1, 1]) {
+    r(side * 0.063, 1.362, 0.239, 0.099, 0.037, 0.009, band)
+    r(side * 0.13, 1.432, -0.002, 0.088, 0.072, 0.266, gear).rotation.z = side * -0.26
+    cord([side * 0.143, 1.446, 0.057], [side * 0.172, 1.32, 0.184], 0.032, gear)
+    cord([side * 0.15, 1.456, 0.055], [side * 0.176, 1.32, 0.196], 0.006, seam)
+    r(side * 0.167, 1.158, 0.173, 0.046, 0.202, 0.092, gear).rotation.x = -0.19
+    r(side * 0.102, 1.189, 0.305, 0.031, 0.26, 0.014, gear).rotation.x = -0.13
+    for (let j = 0; j < 4; j++) {
+      const y = 1.097 + j * 0.054,
+        z = 0.311 - 0.007 * j
+      r(side * 0.103, y, z, 0.036, 0.016, 0.017, black)
+      b(side * 0.103, y + 0.008, z + 0.008, 0.031, 0.003, 0.003, seam)
+    }
+    for (let j = 0; j < 7; j++)
+      b(side * 0.143, 1.08 + j * 0.031, 0.302 - j * 0.0045, 0.007, 0.014, 0.006, seam)
+    r(side * 0.103, 1.285, 0.299, 0.051, 0.038, 0.028, 0x1a2123)
+    r(side * 0.103, 1.284, 0.314, 0.032, 0.012, 0.006, seam)
+    cord([side * 0.122, 1.301, 0.286], [side * 0.073, 1.33, 0.253], 0.006, seam)
+  }
+  for (let i = 0; i < 3; i++) {
+    r(0, 1.133 + i * 0.045, 0.307 - i * 0.006, 0.124, 0.029, 0.011, web)
+    b(0, 1.144 + i * 0.045, 0.314 - i * 0.006, 0.118, 0.003, 0.003, seam)
+  }
+  r(-0.163, 1.286, 0.18, 0.081, 0.145, 0.066, black)
+  r(-0.166, 1.278, 0.217, 0.064, 0.074, 0.029, gear)
+  cord([-0.146, 1.432, 0.196], [-0.196, 1.62, 0.039], 0.007, rubber)
+  cord([-0.196, 1.62, 0.039], [-0.126, 1.6, -0.077], 0.008, rubber)
+  r(0.189, 1.106, 0.127, 0.097, 0.178, 0.115, web).rotation.x = -0.23
+  r(0.189, 1.159, 0.176, 0.095, 0.045, 0.038, gear)
+  cord([-0.098, 1.407, 0.146], [0.115, 1.407, 0.146], 0.014, rubber)
+
   for (let i = -1; i <= 1; i++) {
     r(i * 0.092, 1.117, -0.189, 0.089, 0.172, 0.078, web)
     b(i * 0.092, 1.158, -0.229, 0.083, 0.044, 0.019, gear)
@@ -244,6 +278,26 @@ function rig(enemy) {
     gear,
     16,
   )
+  // Helmet rim and adjustable rear band.
+  for (let j = 0; j < 18; j++) {
+    let a = (j * Math.PI) / 18,
+      b = ((j + 1) * Math.PI) / 18
+    const rim = (t, h, r) => [
+      Math.cos(t) * r,
+      h - 0.012 * Math.sin(t),
+      -0.09 + Math.sin(t) * (r + 0.011),
+    ]
+    cord(rim(a, 1.655, 0.145), rim(b, 1.655, 0.145), 0.011, black)
+    cord(rim(a, 1.684, 0.144), rim(b, 1.684, 0.144), 0.008, web)
+  }
+  r(0, 1.662, 0.066, 0.113, 0.047, 0.024, rubber)
+  r(0, 1.67, 0.081, 0.072, 0.019, 0.008, web)
+  for (let side of [-1, 1]) {
+    cord([0.079 * side, 1.649, 0.042], [0.071 * side, 1.585, -0.012], 0.011, black)
+    r(0.057 * side, 1.74, 0.042, 0.046, 0.022, 0.012, seam).rotation.y = side * 0.39
+    r(0.087 * side, 1.691, 0.041, 0.032, 0.033, 0.015, black).rotation.y = side * 0.63
+    oval(torso, 0.087 * side, 1.69, 0.049, 0.007, 0.007, 0.008, trim)
+  }
   oval(torso, 0, 1.662, -0.17, 0.147, 0.031, 0.118, black)
   b(0, 1.717, -0.252, 0.066, 0.086, 0.036, steel)
   b(0, 1.729, -0.273, 0.047, 0.032, 0.018, black)
@@ -377,9 +431,10 @@ export function soldier(p, enemy) {
   return { root, body, legs, blob, proxy }
 }
 export function pose(a, far) {
-  let speed = Math.min(1, a.speed / 3.1),
+  let m = a.anim,
+    speed = Math.min(1, m.velocity / 3.1) * (1 - m.air * 0.74),
     t = a.walk,
-    weight = Math.abs(Math.cos(t)) * speed
+    weight = (0.5 + 0.5 * Math.cos(2 * t)) * speed
   a.proxy.visible = far
   a.body.visible = a.legs[0].visible = a.legs[1].visible = !far
   if (far) {
@@ -391,25 +446,37 @@ export function pose(a, far) {
     }
     return
   }
-  let angle = a.pitch * 0.72,
-    turn = Math.sin(t) * 0.075 * speed
-  a.body.rotation.set(angle, turn, Math.cos(t) * 0.033 * speed, 'YXZ')
+  let angle = m.pitch * 0.67 - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air,
+    turn = Math.sin(t) * 0.087 * speed + m.turn * 0.47
+  const roll = Math.cos(t) * 0.027 * speed - m.lean * 0.048 - m.turn * 0.09
+  a.body.rotation.set(angle, turn, roll, 'YXZ')
   a.body.position.set(
-    Math.sin(t) * 0.023 * speed,
-    -0.039 - weight * 0.032 - a.alert * 0.19 + 1.26 * (1 - Math.cos(angle)),
+    Math.sin(t) * 0.023 * speed + 1.26 * Math.sin(roll),
+    -0.036 -
+      0.48 * a.low -
+      weight * 0.038 +
+      Math.sin(m.breath) * 0.007 -
+      0.032 * m.air -
+      a.alert * 0.19 +
+      1.26 * (1 - Math.cos(angle)),
     -1.26 * Math.sin(angle),
   )
   for (let i = 0; i < 2; i++) {
     let thigh = a.legs[i],
       s = i ? 1 : -1,
       v = t + Math.PI * i
-    let advance = Math.sin(v) * 0.49 * speed,
-      knee = 0.35 + Math.max(0, -Math.cos(v)) * 0.93 * speed
-    thigh.position.set(s * 0.102, 0.886 - weight * 0.03, 0.04 + s * 0.059 * (1 - speed))
+    const swing = Math.sin(v) * speed * (1 - 0.51 * a.low)
+    let advance = swing * 0.63 * m.drive + m.air * (i ? 0.52 : -0.13),
+      knee =
+        0.35 +
+        1.79 * a.low +
+        m.air * (i ? 0.47 : 0.83) +
+        Math.max(0, Math.cos(v)) * 0.91 * speed * (1 - 0.58 * a.low)
+    thigh.position.set(s * 0.102, 0.886 - 0.48 * a.low - weight * 0.03, 0.04 + s * 0.059 * (1 - speed))
     thigh.rotation.set(
-      0.17 + advance + 0.22 * knee * speed - s * 0.13 * (1 - speed),
+      0.17 + 0.94 * a.low + advance + 0.22 * knee * speed * (1 - a.low) - s * 0.13 * (1 - speed),
       s * 0.08,
-      s * (0.168 - 0.086 * speed),
+      s * (0.168 - 0.086 * speed) + swing * m.lean * 0.49,
     )
     thigh.children[1].rotation.x = -knee
   }

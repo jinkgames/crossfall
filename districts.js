@@ -1,0 +1,587 @@
+import { foliage } from './flora.js'
+import * as T from 'three'
+import { Reflector } from 'three/addons/objects/Reflector.js'
+import { noiseTexture } from './finish.js'
+
+// Both districts use the same physical scale, but have independent routes.
+// All decorative architecture is batched once at level load.
+export function district({
+  root,
+  block,
+  trim,
+  pipe,
+  crate,
+  wood,
+  steel,
+  sign,
+  cheap,
+  concrete,
+  brick,
+  gravel,
+  rand,
+  night,
+  blocks,
+}) {
+  const ink = 0x24303c,
+    ochre = 0xf3a53e,
+    cream = 0xfce2ae,
+    green = 0x168482,
+    red = 0xcb4631
+  const cyan = 0x6bf6fc,
+    amber = 0xffb54a
+  const tint = (src, col, k = 1.42) => {
+    const m = src.clone()
+    m.color.set(col).multiplyScalar(k)
+    return m
+  }
+  const stucco = tint(concrete, night ? 0x67717f : 0xffeace)
+  const brickwork = tint(brick, night ? 0x844846 : 0xe47a55)
+  const tile = tint(concrete, night ? 0x373b45 : 0xf0c28d)
+  const glow = [],
+    lit = [],
+    updates = [],
+    fabric = foliage(root)
+  function lamp(x, y, z, w, h, d, c, r) {
+    lit.push([x, y, z, w, h, d, c])
+    if (r) glow.push([x, y, z, c, r])
+  }
+  function label(x, y, z, w, h, txt, bg, fg, ang = 0) {
+    sign(root, x, y, z, w, h, txt, bg, fg, ang)
+    let o = root.children.at(-1)
+    if (night) {
+      o.material.emissive.set(0xffffff)
+      o.material.emissiveMap = o.material.map
+      o.material.emissiveIntensity = 0.95
+    }
+  }
+  function wire(x, y, z, u, v, w, dip = 0.72) {
+    const at = (t) => [x + (u - x) * t, y + (v - y) * t - dip * 4 * t * (1 - t), z + (w - z) * t]
+    for (let i = 0; i < 9; i++) pipe(at(i / 9), at((i + 1) / 9), 0.018, ink)
+  }
+  function boundary(x, z, w, d, h) {
+    const b = new T.Box3(new T.Vector3(x - w / 2, 0, z - d / 2), new T.Vector3(x + w / 2, h, z + d / 2))
+    b.surface = 'stone'
+    blocks.push(b)
+  }
+  function stairs(x, z, dx, dz, n, h, mat) {
+    const width = 2.62,
+      step = 0.415
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) * step
+      block(x + t * dx, 0, z + t * dz, dx ? step : width, (h * (i + 1)) / n, dz ? step : width, mat)
+      trim(
+        x + t * dx,
+        (h * (i + 1)) / n,
+        z + t * dz,
+        dx ? step : width,
+        0.023,
+        dz ? step : width,
+        night ? steel : cream,
+      )
+    }
+    const at = (t) => [x + t * n * step * dx + dz * 1.3, h * t + 0.99, z + t * n * step * dz - dx * 1.3]
+    pipe(at(0), at(1), 0.05, night ? ochre : green)
+    for (let i = 0; i <= 5; i++) {
+      const [u, v, w] = at(i / 5)
+      trim(u, v - 0.5, w, 0.061, 1, 0.061, ink)
+    }
+  }
+  function gantry(x, z, w, h, d, mat) {
+    block(x, h - 0.33, z, w, 0.33, d, mat)
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) {
+        const a = x + s * (w / 2 - 0.34),
+          b = z + t * (d / 2 - 0.34)
+        block(a, 0, b, 0.51, h - 0.32, 0.51, mat)
+        trim(a, h - 0.54, b, 0.74, 0.41, 0.74, night ? steel : cream)
+      }
+  }
+  // Recessed windows, transoms, individual shutters, sills and roofline.
+  function facade(x, z, w, h, s, side, color) {
+    const pos = (u, v, p) => (side ? [x - s * p, v, z + u] : [x + u, v, z - s * p])
+    const part = (u, v, p, a, b, c, col) => trim(...pos(u, v, p), side ? c : a, b, side ? a : c, col)
+    const bays = Math.max(1, Math.floor(w / 2.65))
+    for (let row = 0; row < Math.floor((h - 0.85) / 3); row++) {
+      const y = row * 3 + 2.12
+      part(0, y + 1.24, 0.08, w, 0.13, 0.21, night ? steel : cream)
+      for (let i = 0; i < bays; i++) {
+        const u = w * ((i + 0.5) / bays - 0.5)
+        part(u, y, 0.07, 1.51, 1.94, 0.17, night ? ink : cream)
+        part(u, y, 0.175, 1.21, 1.66, 0.095, night ? 0x0a1423 : 0x244359)
+        if (night && rand() < 0.31)
+          lamp(
+            ...pos(u, y, 0.229),
+            side ? 0.025 : 1.1,
+            1.48,
+            side ? 1.1 : 0.025,
+            rand() < 0.5 ? 0xdf9450 : 0x5b99ac,
+          )
+        part(u, y + 0.41, 0.27, 1.28, 0.062, 0.056, color)
+        part(u, y, 0.27, 0.06, 1.69, 0.059, color)
+        part(u, y - 0.93, 0.21, 1.75, 0.16, 0.52, color)
+        if (!night)
+          for (let j of [-1, 1]) {
+            part(u + j * 0.95, y, 0.14, 0.45, 1.72, 0.13, color)
+            for (let k = -2; k <= 2; k++)
+              part(u + j * 0.95, y + k * 0.281, 0.229, 0.43, 0.042, 0.045, ink)
+          }
+      }
+    }
+    part(0, h, 0.12, w + 0.22, 0.34, 0.5, color)
+    part(0, h + 0.23, 0.12, w + 0.41, 0.13, 0.64, night ? ink : cream)
+  }
+  function kiosk(x, z, s, w, name, c) {
+    block(x, 0, z, w, 2.98, 2.66, tint(wood, c))
+    trim(x, 3.1, z, w + 0.36, 0.31, 3.08, ink)
+    for (let j of [-1, 1]) {
+      const p = z + j * 1.36
+      trim(x, 1.76, p, w - 0.4, 1.34, 0.14, ink)
+      for (let k of [-1, 1])
+        trim(x + k * w * 0.22, 1.76, p + j * 0.084, w * 0.41, 1.18, 0.048, night ? 0x427082 : 0x385766)
+      label(
+        x,
+        2.75,
+        p + j * 0.098,
+        w - 0.3,
+        0.54,
+        name,
+        night ? '#142439' : '#ffdfaa',
+        night ? '#ffe392' : '#284548',
+        j > 0 ? 0 : Math.PI,
+      )
+      trim(x, 1.11, p, w + 0.19, 0.088, 0.54, cream)
+      if (night) lamp(x, 3.09, p + j * 0.21, w + 0.2, 0.066, 0.074, s > 0 ? cyan : amber, 2.9)
+      else
+        for (let i = 0; i < 10; i++)
+          trim(
+            x + w * ((i + 0.5) / 10 - 0.5),
+            2.44,
+            p + j * 0.43,
+            w * 0.1,
+            0.093,
+            1.04,
+            i % 2 ? cream : c,
+          ).rotation.x = j * 0.25
+    }
+  }
+  block(0, -0.28, 0, 44, 0.28, 58, night ? tint(gravel, 0x3b4253) : tile, false)
+  for (const s of [-1, 1]) {
+    boundary(0, 28 * s, 44, 1, 16)
+    boundary(21 * s, 0, 1, 56, 16)
+    for (let t of [-1, 1]) {
+      const x = 18 * t,
+        z = 12 * s,
+        h = t * s > 0 ? 7.5 : 5.7
+      block(x, 0, z, 5, h, 9, t * s > 0 ? brickwork : stucco)
+      facade(15.5 * t, z, 9, h, t, true, t * s > 0 ? green : 0x3275ad)
+      facade(x, 16.5 * s, 5, h, -s, false, steel)
+      for (let j of [-1, 1])
+        trim(x + 0.48 * j, h * 0.5 + 0.37, z + s * 4.86, 0.078, h + 0.74, 0.081, ochre)
+      for (let j = 0.32; j < h + 0.7; j += 0.315) trim(x, j, z + 4.86 * s, 0.98, 0.064, 0.084, ochre)
+      if (night) lamp(15.11 * t, h - 0.26, z, 0.13, 0.086, 8.54, s * t > 0 ? cyan : amber, 3.6)
+    }
+    if (night) {
+      // Elevated commuter line. Two trains disappear into the terminal blocks.
+      for (let z of [-10, 10]) {
+        trim(0, 8.12, z + s * 1.04, 44, 0.48, 0.37, ink)
+        trim(0, 8.4, z + s * 0.7, 44, 0.12, 0.09, steel)
+        for (let x of [-12, 12]) {
+          block(x, 0, z + s * 0.86, 0.55, 8, 0.47, steel)
+          pipe([x, 6.5, z + s * 0.86], [x + 2 * s, 8, z + s * 0.86], 0.14, steel)
+          lamp(x, 4.6, z + s * 0.86, 0.59, 0.17, 0.52, amber, 1.24)
+        }
+        if (s > 0) for (let x = -20; x < 21; x += 2) trim(x, 8.05, z, 0.21, 0.19, 2.53, steel)
+      }
+      block(0, 0, 28 * s, 44, 3, 1, brickwork, false)
+      for (let i = -2; i <= 2; i++) {
+        let x = i * 9,
+          h = 11 + rand() * 19
+        block(x, 0, 32 * s, 8.94, h, 6, i % 2 ? brickwork : stucco, false)
+        facade(x, 29 * s, 8.94, h, s, false, steel)
+        trim(x, h + 1.17, 32 * s, 5, 2.4, 3, ink)
+        pipe([x, h, 32 * s], [x, h + 5, 32 * s], 0.068, steel)
+        lamp(x, h + 5, 32 * s, 0.17, 0.17, 0.17, 0xff2422, 1.7)
+      }
+      for (let i = -3; i <= 3; i++) {
+        const z = i * 8,
+          h = 9 + rand() * 14
+        block(24 * s, 0, z, 7, h, 8, i % 2 ? stucco : brickwork, false)
+        facade(s * 20.5, z, 8, h, s, true, steel)
+        if (i % 2 === 0) {
+          for (let j = 0; j < 4; j++) {
+            trim(20 * s, 3.8 + j * 2.5, z, 0.96, 0.15, 4.2, ink)
+            trim(19.54 * s, 4.57 + j * 2.5, z, 0.07, 0.07, 4.22, steel)
+            pipe([19.54 * s, 3.8 + j * 2.5, z - 2], [19.54 * s, 6.3 + j * 2.5, z + 2], 0.083, ink)
+          }
+        }
+      }
+      for (let i = -5; i <= 5; i++) {
+        const x = s * (26 + rand() * 12),
+          z = i * 13,
+          h = 17 + rand() * 38
+        trim(x, h * 0.5, z, 9, h, 11, ink)
+        for (let j = 12; j < h; j += 3) lamp(x - s * 4.55, j, z, 0.04, 0.17, 8, 0x5995ac)
+      }
+      for (let x of [5.15 * s]) {
+        trim(x, 0.012, 0, 0.12, 0.015, 55, ochre)
+        trim(x * 1.07, 0.035, 0, 0.17, 0.07, 55, steel)
+      }
+      for (let i = 0; i < 8; i++) trim(-3.88 + i * 1.1, 0.012, 17.15 * s, 0.54, 0.013, 2.45, 0xc8c5b8)
+      for (let z of [-21, -6, 6, 21]) {
+        let x = s * 6.25
+        block(x, 0, z, 0.17, 5.43, 0.17, ink)
+        pipe([x, 4.8, z], [s * 4.82, 5.47, z], 0.045, steel)
+        trim(5.42 * s, 5.5, z, 1.83, 0.084, 0.094, ink)
+        trim(4.68 * s, 5.38, z, 0.81, 0.19, 0.41, steel)
+        lamp(4.68 * s, 5.27, z, 0.68, 0.091, 0.34, 0xffd391, 4.57)
+        wire(x, 5.42, z, x, 5.42, z + 12, 0.56)
+      }
+      wire(-19, 10.2, 4 * s, 19, 10.2, 3 * s, 2.5)
+      wire(-19, 10.3, 4 * s, 19, 10.3, 4 * s, 2.3)
+      // Staggered subway entrances, center ticket bridge and offset roof access.
+      kiosk(8.96 * s, 15 * s, s, 4.8, s > 0 ? 'NIGHT   MART' : 'CAFE   24', s > 0 ? green : red)
+      kiosk(-11 * s, 4.4 * s, -s, 4.65, 'TICKETS', 0x445387)
+      if (s > 0) gantry(0, 0, 11.8, 3.6, 3.84, stucco)
+      stairs(5 * s, 9.39 * s, 0, -s, 18, 3.6, steel)
+      for (let j of [-1, 1]) {
+        trim(j * 4.85, 5.19, 1.72 * s, 0.145, 3.22, 0.146, ink)
+        trim(j * 3.76, 4.12, 1.85 * s, 2.63, 0.99, 0.089, ink)
+      }
+      trim(0, 6.81, 1.67 * s, 11.54, 0.32, 0.85, steel)
+      label(0, 5.79, 1.94 * s, 5.1, 1.18, 'M    CENTRAL', '#053c4e', '#96fffa', s > 0 ? 0 : Math.PI)
+      lamp(0, 6.68, s * 2.13, 11.36, 0.108, 0.085, cyan, 4.1)
+      lamp(0, 3.49, s * 1.95, 11.7, 0.069, 0.078, amber, 3.9)
+      if (s > 0) for (let i = -2; i <= 2; i++) trim(i * 1.6, 6.78, 0, 0.13, 0.17, 3.33, steel)
+      // Concrete planters, ticket barriers and freight
+      for (let [x, z, w, d, h] of [
+        [-2, 13, 3, 1.25, 1.2],
+        [12, 21, 4, 1.41, 1.02],
+        [-6, 18, 4, 0.88, 1.1],
+        [13, 0, 2.3, 3, 1.2],
+        [2, 4.3, 1, 2.4, 1.06],
+        [-16, 20, 2, 2, 1.22],
+      ]) {
+        block(x * s, 0, z * s, w, h, d, concrete)
+        trim(x * s, h - 0.21, z * s, w + 0.05, 0.17, d + 0.05, ochre)
+        for (let j of [-1, 1]) trim(x * s + j * w * 0.36, h * 0.5, z * s, 0.071, h + 0.05, d + 0.07, ink)
+      }
+      crate(-10 * s, 11 * s, 1.6, 2)
+      crate(s * 3, 20 * s, 1.04, 1.85)
+    } else portSide(s)
+  }
+  // Dynamic details are separate from the map's static shadow pass.
+  if (night) {
+    train(root, updates)
+    lightBatches(root, lit, glow)
+    weather(root, cheap, updates)
+  } else {
+    seascape(root, updates)
+    updates.push(fabric.build())
+  }
+  return (t) => {
+    for (let f of updates) f(t)
+  }
+
+  function portSide(s) {
+    // Sandstone quay facing a sheltered channel, with a narrow raised arcade.
+    for (let [x, z, w, d] of [
+      [s * 20.79, 0, 0.64, 56],
+      [0, 27.79 * s, 42, 0.64],
+    ]) {
+      block(x, 0, z, w, 0.85, d, stucco, false)
+      trim(x, 0.9, z, w + 0.08, 0.15, d + 0.08, cream)
+    }
+    for (let j = -18; j <= 18; j += 4) trim(j, 1.02, s * 27.59, 0.42, 0.35, 0.68, green)
+    for (let i = -2; i <= 2; i++) {
+      let x = -s * (24 + rand() * 3),
+        z = i * 11,
+        h = 5 + rand() * 7
+      block(x, 0, z, 6, h, 9, i % 2 ? stucco : brickwork, false)
+      facade(x + s * 3, z, 9, h, -s, true, i % 2 ? green : 0x255788)
+      trim(x, h + 0.4, z, 6.62, 0.68, 9.41, 0xad5030)
+      trim(x, h + 1, z, 4.7, 0.6, 7.14, 0xb06138)
+      trim(x, h + 1.5, z, 2.5, 0.43, 4.6, 0xc16b44)
+    }
+    // West and east overlooks are reached by long stairs parallel to the quay.
+    gantry(10.5 * s, -2 * s, 5.5, 3, 9.6, stucco)
+    stairs(10.5 * s, 8.61 * s, 0, -s, 14, 3, stucco)
+    for (let i of [-1, 1]) {
+      const x = (10.5 + 2.63 * i) * s
+      for (let z = -6.7; z <= 2.6; z += 1.31) trim(x, 3.52, z * s, 0.1, 1.04, 0.1, green)
+      for (let k of [0.18, 0.91]) trim(x, 3 + k, -2 * s, 0.12, 0.1, 9.6, green)
+    }
+    // Two vaulted alley mouths framing the central square.
+    const az = s * 10.6,
+      ax = -3.3 * s
+    for (let t of [-1, 1]) {
+      block(ax + t * 3.27, 0, az, 1.72, 5.85, 2.33, brickwork)
+      trim(ax + t * 3.27, 2.48, az, 1.94, 0.29, 2.61, cream)
+      trim(ax + t * 3.27, 0.26, az, 1.94, 0.52, 2.54, cream)
+    }
+    block(ax, 4.88, az, 4.82, 0.97, 2.33, brickwork)
+    for (let i = 0; i < 21; i++) {
+      const a = ((i + 0.5) * Math.PI) / 21
+      const x = ax + 2.49 * Math.cos(a),
+        y = 2.58 + 2.49 * Math.sin(a)
+      trim(x, y, az, 0.54, 0.397, 2.49, i % 2 ? cream : 0xdba46c).rotation.z = a
+      const u = ax + 2.38 * Math.cos(a),
+        v = 2.58 + 2.38 * Math.sin(a)
+      if (v < 4.9) block(u, v, az, 0.37, 4.94 - v, 2.32, stucco, false)
+    }
+    trim(ax, 5.96, az, 8.62, 0.3, 2.87, cream)
+    trim(ax, 6.19, az, 8.84, 0.19, 2.92, 0xbe532a)
+    label(
+      ax,
+      5.49,
+      az + s * 1.194,
+      3.38,
+      0.52,
+      'PORTO   SOLE',
+      '#174873',
+      '#ffeac1',
+      s > 0 ? 0 : Math.PI,
+    )
+    // Wires lined with fabric pennants.
+    for (let j = 0; j < 2; j++) {
+      const z = (12.62 + j * 6.29) * s
+      wire(-19, 7.59, z, 19, 7.59, z + 1.93, 2.85)
+      for (let k = 0; k < 34; k++) {
+        const t = (k + 0.5) / 34,
+          x = -19 + t * 38,
+          y = 7.59 - 11.4 * t * (1 - t)
+        const c = [red, cream, green, ochre, 0x3a6fa6][k % 5]
+        fabric.pennant(x, y, z + 1.93 * t, c)
+      }
+    }
+    kiosk(s * 9.4, s * 16.9, s, 4.53, 'MERCATO', red)
+    kiosk(-14 * s, 4.21 * s, -s, 4.2, 'LIMONE', green)
+    for (let [x, z] of [
+      [-11, 19],
+      [13.4, 11],
+      [-6, 4],
+      [4, 13],
+      [16.2, 23.7],
+    ]) {
+      x *= s
+      z *= s
+      let h = 5.1 + rand() * 2.55
+      block(x, 0, z, 1.31, 0.77, 1.31, brickwork)
+      trim(x, 0.78, z, 1.41, 0.17, 1.41, cream)
+      boundary(x, z, 0.35, 0.35, h)
+      pipe([x, 0.7, z], [x + 0.26, h, z], 0.21, 0x63412e, 0.121)
+      fabric.palm(x + 0.26, h, z, rand)
+      for (let j = 0; j < 13; j++) {
+        let u = j / 13
+        pipe(
+          [x + 0.26 * u, 0.7 + (h - 0.7) * u, z],
+          [x + 0.26 * u, 0.77 + (h - 0.7) * u, z],
+          0.224 - u * 0.071,
+          0x856044,
+          0.206 - u * 0.07,
+        )
+      }
+    }
+    for (let [u, v, h, w] of [
+      [-3, 19, 1.15, 2.21],
+      [13, 19, 1.7, 1.68],
+      [3, 6, 1.4, 1.88],
+      [-10, 13, 1.07, 1.77],
+      [17, 2, 1.34, 2.41],
+      [-4, 1, 1.16, 2.07],
+    ])
+      crate(u * s, v * s, h, w)
+    block(3.3 * s, 0, -2.36 * s, 4.2, 1.18, 1.58, stucco)
+    trim(3.3 * s, 1.18, -2.36 * s, 4.32, 0.12, 1.68, cream)
+    // Lighthouse and striped lantern room offshore.
+    const x = 10 * s,
+      z = -44 * s
+    for (let i = 0; i < 7; i++)
+      pipe(
+        [x, 2.35 * i - 3, z],
+        [x, 2.35 * (i + 1) - 3, z],
+        3.14 - 0.21 * i,
+        i % 2 ? red : cream,
+        2.93 - 0.21 * i,
+      )
+    pipe([x, 13.45, z], [x, 13.98, z], 2.72, ink)
+    pipe([x, 13.98, z], [x, 16.23, z], 1.48, 0x467481)
+    for (let i = 0; i < 10; i++)
+      trim(x + Math.sin(i * 0.628) * 1.49, 15, z + Math.cos(i * 0.628) * 1.49, 0.11, 2.24, 0.11, ink)
+    pipe([x, 16.22, z], [x, 17.87, z], 2.17, red, 0.1)
+    pipe([x, 17, z], [x, 19.36, z], 0.08, ink)
+    for (let j = 0; j < 16; j++) {
+      let x = rand() * 106 - 53,
+        z = s * (68 + rand() * 23),
+        h = rand() * 12 + 1.8
+      pipe([x, -5, z], [x, h, z], 9, 0x798576, 3.25)
+    }
+  }
+}
+
+function lightBatches(root, lit, glow) {
+  const o = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), lit.length)
+  const matrix = new T.Matrix4()
+  lit.forEach(([x, y, z, w, h, d, c], i) => {
+    o.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z))
+    o.setColorAt(i, new T.Color(c))
+  })
+  root.add(o)
+  const m = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+   varying vec2 pos;varying vec3 hue;
+   void main(){
+     hue=instanceColor;pos=uv-.5;
+     vec4 center=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.);
+     center.xy+=pos*instanceMatrix[0][0];center.z+=.22;
+     gl_Position=projectionMatrix*center;
+   }`,
+    fragmentShader: `
+   varying vec2 pos;varying vec3 hue;
+   void main(){
+     float r=dot(pos,pos);
+     float falloff=.28*exp(-22.*r)+.5*exp(-184.*r)+.13*exp(-43.*r-2100.*pos.y*pos.y);
+     gl_FragColor=vec4(hue,falloff);
+   }`,
+  })
+  const halos = new T.InstancedMesh(new T.PlaneGeometry(), m, glow.length)
+  glow.forEach(([x, y, z, c, r], i) => {
+    halos.setMatrixAt(i, matrix.makeScale(r, r, r).setPosition(x, y, z))
+    halos.setColorAt(i, new T.Color(c))
+  })
+  root.add(halos)
+}
+function train(root, updates) {
+  const body = new T.Group()
+  root.add(body)
+  const parts = []
+  for (let i = 0; i < 3; i++) {
+    const x = i * 9.47
+    parts.push(
+      [x, 0, 0, 9.26, 2.34, 2.07, 0x49576a],
+      [x, -0.81, 0, 9.28, 0.23, 2.12, 0xfb6524],
+      [x, 1.23, 0, 8.6, 0.19, 1.8, 0x121923],
+    )
+    for (let j of [-1, 1]) {
+      for (let w = -3.8; w < 4; w += 1.05) {
+        parts.push([x + w, 0.23, j * 1.044, 0.86, 1.07, 0.027, w < -1 ? 0xfad48d : 0xb5eeee])
+        parts.push([x + w, 0.43, j * 1.066, 0.86, 0.05, 0.029, 0x213044])
+      }
+      parts.push([x - 4.64, -0.55, j * 0.71, 0.04, 0.27, 0.23, 0xffeddb])
+    }
+  }
+  lightBatches(body, parts, [[-4.78, -0.55, 0, 0xffd48a, 4]])
+  updates.push((t) => {
+    const p = (t * 0.082) % 1
+    body.position.set(43 - 105 * p, 9.78, Math.floor(t * 0.082) % 2 ? 10 : -10)
+  })
+}
+function weather(root, cheap, updates) {
+  // A real mirrored camera for ripples in the asphalt. One low-resolution pass.
+  const mirror = new Reflector(new T.PlaneGeometry(44, 58), {
+    textureWidth: cheap ? 256 : 576,
+    textureHeight: cheap ? 144 : 324,
+    multisample: 0,
+    clipBias: 0.001,
+  })
+  mirror.rotation.x = -Math.PI / 2
+  mirror.position.y = 0.009
+  const mat = mirror.material
+  mat.transparent = true
+  mat.depthWrite = false
+  mat.uniforms.grit = { value: noiseTexture() }
+  mat.uniforms.clock = { value: 0 }
+  mat.vertexShader =
+    'varying vec2 asphalt;\n' +
+    mat.vertexShader.replace('void main() {', 'void main() { asphalt=position.xy;')
+  mat.fragmentShader = `
+   varying vec4 vUv;
+   varying vec2 asphalt;
+   uniform sampler2D tDiffuse,grit;
+   uniform float clock;
+   void main(){
+     vec4 n=texture2D(grit,asphalt*.118);
+     vec4 fine=texture2D(grit,asphalt*.67);
+     float wet=smoothstep(.47,.71,n.r+.21*fine.r);
+     vec2 ripple=texture2D(grit,asphalt*.31+vec2(.024,-.037)*clock).ba-.5;
+     vec2 bend=(.53*ripple+.62*(fine.ba-.5)+.47*(n.ba-.5))*(.035-.022*wet);
+     vec2 uv=vUv.xy/vUv.w+bend;
+     vec3 col=texture2D(tDiffuse,uv).rgb;
+     col+=texture2D(tDiffuse,uv+bend*.54).rgb;
+     col+=texture2D(tDiffuse,uv-bend*.54).rgb;
+     gl_FragColor=vec4(col*.31,.14+.39*wet);
+     #include <colorspace_fragment>
+   }`
+  root.add(mirror)
+  const count = cheap ? 630 : 2000
+  const p = [],
+    g = new T.BufferGeometry()
+  for (let i = 0; i < count; i++) {
+    let x = Math.random() * 44 - 22,
+      y = Math.random() * 16,
+      z = Math.random() * 58 - 29
+    p.push(x, y, z, x, y, z)
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  const rain = new T.LineSegments(
+    g,
+    new T.ShaderMaterial({
+      uniforms: { clock: mat.uniforms.clock },
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `uniform float clock;varying float a;
+    void main(){float f=mod(float(gl_VertexID),2.);vec3 pt=position;
+    pt.y=mod(pt.y-clock*(11.+fract(pt.x)*3.),16.);
+    pt.x+=.16*pt.y;pt.xy+=vec2(.043,.28)*f;
+    vec4 v=modelViewMatrix*vec4(pt,1.);
+    a=(1.-f)*.36*(1.-smoothstep(3.,24.,-v.z))*smoothstep(.15,1.,-v.z);
+    gl_Position=projectionMatrix*v;}`,
+      fragmentShader: `varying float a;void main(){gl_FragColor=vec4(.64,.79,1.,a);}`,
+    }),
+  )
+  rain.frustumCulled = false
+  root.add(rain)
+  updates.push((t) => {
+    mat.uniforms.clock.value = t
+  })
+}
+function seascape(root, updates) {
+  const water = new T.Mesh(
+    new T.PlaneGeometry(225, 225),
+    new T.ShaderMaterial({
+      uniforms: { clock: { value: 0 }, foam: { value: noiseTexture() } },
+      vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 p;uniform sampler2D foam;uniform float clock;
+  void main(){
+   vec2 uv=p*vec2(.052,.28);
+   vec4 n=texture2D(foam,uv+clock*.047);
+   float w=texture2D(foam,uv*.51-clock*.043).r;
+   float foaminess=smoothstep(.72,.95,n.r*.64+.57*w);
+   vec3 col=mix(vec3(.03,.42,.49),vec3(.24,.74,.77),n.r);
+   gl_FragColor=vec4(mix(col,vec3(.93,1.,1.),foaminess),1.);
+  }`,
+    }),
+  )
+  water.rotation.x = -Math.PI / 2
+  water.position.y = -1.37
+  root.add(water)
+  const g = new T.BufferGeometry(),
+    p = []
+  for (let i = 0; i < 13; i++) {
+    const x = Math.random() * 35 - 17,
+      y = 12 + Math.random() * 7,
+      z = -23 + Math.random() * 15
+    for (let s of [-1, 1]) p.push(x, y, z, x + 0.71 * s, y + 0.24, z + 0.18, x, y - 0.14, z + 0.24)
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  const birds = new T.Mesh(g, new T.MeshBasicMaterial({ color: 0x394954, side: T.DoubleSide }))
+  root.add(birds)
+  updates.push((t) => {
+    water.material.uniforms.clock.value = t
+    birds.rotation.y = t * 0.12
+    birds.position.y = Math.sin(0.72 * t)
+  })
+}

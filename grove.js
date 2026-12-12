@@ -1,0 +1,414 @@
+import { meadow } from './flora.js'
+import * as T from 'three'
+import { landscape } from './terrain.js'
+import { noiseTexture } from './finish.js'
+
+// Leaf clusters and undergrowth are drawn from a seeded stream. They share two
+// alpha-tested batches regardless of the number of branches in the clearing.
+const seed = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647
+const tau = 2 * Math.PI
+let canopy, soil
+function canvas(size) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  return c.getContext('2d')
+}
+function texture(a) {
+  const t = new T.CanvasTexture(a.canvas)
+  t.colorSpace = T.SRGBColorSpace
+  return t
+}
+function leafCluster() {
+  const a = canvas(512),
+    r = seed(1704)
+  const leaf = (x, y, w, h, color) => {
+    a.fillStyle = color
+    a.beginPath()
+    a.ellipse(x, y, w, h, r() * Math.PI, 0, tau)
+    a.fill()
+  }
+  // A clump has internal gaps, lit tips and a shadowed lower face.
+  for (let i = 0; i < 105; i++) {
+    const angle = r() * tau,
+      rad = Math.sqrt(r()) * 190
+    let x = 256 + Math.cos(angle) * rad,
+      y = 256 + Math.sin(angle) * rad
+    const light = 0.52 + r() * 0.48 - y / 990
+    for (let j = 0; j < 71; j++) {
+      const v = r() * tau,
+        d = Math.pow(r(), 0.68) * 62,
+        u = Math.cos(v) * d,
+        w = Math.sin(v) * d
+      let l = Math.max(0.12, light + 0.22 * r() - 0.006 * w + (0.5 - r()) * 0.21)
+      const k = 2.2 + r() * 6.3
+      leaf(
+        x + u,
+        y + w,
+        k * 0.53,
+        k,
+        'rgb(' + Math.floor(149 * l) + ',' + Math.floor(170 * l) + ',' + Math.floor(70 * l) + ')',
+      )
+    }
+  }
+  return texture(a)
+}
+export function pathDistance(x, z) {
+  return Math.min(
+    Math.abs(x - 3 * Math.sin(z * 0.21)),
+    Math.abs(z - 0.19 * x) * 1.5,
+    Math.abs(Math.abs(x) - 13 + Math.sin(z * 0.31)),
+  )
+}
+function terrainTexture() {
+  const a = canvas(1024),
+    r = seed(497),
+    raw = noiseTexture().image.data
+  const pixels = a.createImageData(1024, 1024)
+  if (!pixels.data.length) return new T.Texture()
+  const noise = (x, z) => raw[4 * ((x & 511) + 512 * (z & 511))] / 255
+  for (let i = 0; i < 1024 * 1024; i++) {
+    let u = i % 1024,
+      v = i >> 10,
+      x = (u / 1024 - 0.5) * 44,
+      z = (v / 1024 - 0.5) * 58
+    const d = pathDistance(x, z)
+    const t = noise(u * 2, v * 2),
+      m = noise(u * 6, v * 6),
+      q = r()
+    const bare = T.MathUtils.smoothstep(2.15 - d + 1.3 * (t - 0.5) + 0.93 * (m - 0.5), 0, 1.8)
+    let l = 0.51 + t * 0.46 + m * 0.42 + (q - 0.5) * 0.31
+    if (Math.abs(d - 0.69) < 0.14 && bare > 0.6) l *= 0.86
+    pixels.data[i * 4] = (75 + bare * 105) * l
+    pixels.data[i * 4 + 1] = (83 + bare * 64) * l
+    pixels.data[i * 4 + 2] = (42 + bare * 64) * l
+    pixels.data[i * 4 + 3] = 255
+  }
+  a.putImageData(pixels, 0, 0)
+  for (let i = 0; i < 4800; i++) {
+    const x = r() * 1024,
+      y = r() * 1024
+    a.fillStyle = i % 2 ? '#2a1d1360' : '#d7c89570'
+    a.fillRect(x, y, 1 + r() * 3, 1 + r())
+  }
+  const t = texture(a)
+  t.anisotropy = 4
+  return t
+}
+function batch(root, map, list, shadows) {
+  const plane = new T.PlaneGeometry(1, 1, shadows ? 5 : 2, shadows ? 5 : 1)
+  const positions = plane.attributes.position
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i),
+      y = positions.getY(i)
+    positions.setZ(
+      i,
+      shadows ? 0.14 - 0.55 * (x * x + y * y) + 0.028 * Math.sin(11 * x + 6 * y) : 0.11 - 0.62 * x * x,
+    )
+  }
+  const mat = shadows
+    ? new T.MeshBasicMaterial({ map, side: T.DoubleSide, alphaTest: 0.34, shadowSide: T.DoubleSide })
+    : new T.MeshLambertMaterial({ map, side: T.DoubleSide, alphaTest: 0.3 })
+  const clock = { value: 0 }
+  // Keep leaves lit like a canopy instead of lighting them like flat panels.
+  mat.customProgramCacheKey = () => (shadows ? 'crown' : 'grass')
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.breeze = clock
+    if (!shadows)
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <normal_fragment_begin>',
+        `
+   #include <normal_fragment_begin>
+   normal=normalize(mat3(viewMatrix)*vec3(-.14,1.,.09));
+   `,
+      )
+    s.vertexShader =
+      'uniform float breeze;\n' +
+      s.vertexShader
+        .replace(
+          '#include <begin_vertex>',
+          `
+  #include <begin_vertex>
+  vec3 site=instanceMatrix[3].xyz;
+  transformed.x+=uv.y*(.013*sin(site.x+site.z+breeze*1.53)+.008*sin(site.x*.63+breeze*2.6));
+  `,
+        )
+        .replace(
+          '#include <defaultnormal_vertex>',
+          `
+  #include <defaultnormal_vertex>
+  transformedNormal=mat3(viewMatrix)*normalize(vec3(-.23,1.,-.14));
+  `,
+        )
+  }
+  const o = new T.InstancedMesh(plane, mat, list.length)
+  let dummy = new T.Object3D()
+  list.forEach(([x, y, z, w, h, ry, rx, color], i) => {
+    dummy.position.set(x, y, z)
+    dummy.scale.set(w, h, w)
+    dummy.rotation.set(rx, ry, 0, 'YXZ')
+    dummy.updateMatrix()
+    o.setMatrixAt(i, dummy.matrix)
+    o.setColorAt(i, color)
+  })
+  o.castShadow = shadows
+  o.receiveShadow = !shadows
+  root.add(o)
+  return clock
+}
+export function grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap }) {
+  let r = seed(24168)
+  const leaves = []
+  const tint = (c, level = 1) => new T.Color(c).multiplyScalar(level)
+  const earth = new T.Mesh(
+    new T.PlaneGeometry(44, 58, 1, 1),
+    new T.MeshStandardMaterial({ map: (soil ??= terrainTexture()), roughness: 1 }),
+  )
+  earth.rotation.x = -Math.PI / 2
+  earth.receiveShadow = true
+  root.add(earth)
+  earth.material.onBeforeCompile = (s) => {
+    s.uniforms.grit = { value: noiseTexture() }
+    s.fragmentShader =
+      'uniform sampler2D grit;\n' +
+      s.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+     #include <color_fragment>
+     vec4 fleck=texture2D(grit,vMapUv*vec2(39.,52.));
+     vec4 earth=texture2D(grit,vMapUv*vec2(7.8,10.4));
+     float dapple=earth.r+.46*texture2D(grit,vMapUv*vec2(23.,31.)).r;
+     diffuseColor.rgb*=.46+.51*fleck.g+.33*earth.r+.31*fleck.r;
+     diffuseColor.rgb*=mix(vec3(.49,.59,.67),vec3(1.31,1.18,1.),smoothstep(.52,.81,dapple));
+     diffuseColor.rgb+=vec3(.081,.079,.056)*smoothstep(.79,.98,texture2D(grit,vMapUv*vec2(24.,31.)).r+fleck.g*.21);
+     diffuseColor.rgb+=vec3(.069,.058,.039)*smoothstep(.84,1.,earth.g+.19*fleck.g);
+   `,
+      )
+  }
+  landscape(root, 30)
+  const faded = wood.clone()
+  faded.color.set(0xb1563a)
+  const tar = 0x363934,
+    pale = 0xebd9ae
+  function trunk(x, z, h, near = true) {
+    let bark = 0x56432d
+    const topX = x + (r() - 0.5) * 1.23
+    pipe([x, -0.14, z], [topX, h * 0.86, z], h * 0.027, bark, 0.085)
+    if (near) {
+      let b = new T.Box3(
+        new T.Vector3(x - 0.23, 0, z - 0.23),
+        new T.Vector3(x + 0.23, h * 0.81, z + 0.23),
+      )
+      b.surface = 'wood'
+      blocks.push(b)
+      for (let j = 0; j < 11; j++) {
+        const a = (j * tau) / 11,
+          dx = Math.cos(a),
+          dz = Math.sin(a)
+        const y = h * (0.39 + 0.24 * r()),
+          rad = 0.027 * h
+        pipe(
+          [x + rad * dx, -0.1, z + rad * dz],
+          [x + ((topX - x) * y) / (h * 0.86) + rad * 0.45 * dx, y, z + rad * 0.45 * dz],
+          0.021 + r() * 0.024,
+          j % 3 ? 0x433624 : 0x6d5744,
+          0.012,
+        )
+      }
+      for (let j = 0; j < 6; j++) {
+        let t = (j * tau) / 6
+        pipe(
+          [x + 0.67 * Math.cos(t), -0.04, z + 0.67 * Math.sin(t)],
+          [x, 0.84, z],
+          0.112,
+          0x493922,
+          0.057,
+        )
+      }
+    }
+    const sides = near ? 11 : 5,
+      season = r() > 0.78 ? 0xffc35d : 0xeefbbc
+    for (let i = 0; i < sides; i++) {
+      const a = i * 2.4 + z,
+        reach = h * (0.15 + 0.128 * r()) * (1 - (i / sides) * 0.48)
+      const u = topX + Math.cos(a) * reach,
+        w = z + Math.sin(a) * reach,
+        y = h * (0.58 + (i * 0.36) / sides + r() * 0.085)
+      if (near) {
+        const fork = [(u + topX) * 0.5, y - h * 0.128, (w + z) * 0.5]
+        pipe([x + (topX - x) * 0.56, y - h * 0.24, z], fork, 0.102, bark, 0.066)
+        pipe(fork, [u, y, w], 0.065, bark, 0.019)
+        pipe(fork, [u + 0.63, y - 0.4, w + 0.55], 0.037, bark, 0.012)
+      }
+      let size = h * (near ? 0.24 + 0.24 * r() : 0.37 + 0.29 * r()),
+        color = tint(season, 0.33 + (1.28 * i) / sides + r() * 0.38)
+      leaves.push(
+        [u, y, w, size, size * (0.52 + 0.59 * r()), a, 0.26, color],
+        [u, y - 0.17, w, size * 0.89, size, a + 1.53, -0.35, color],
+      )
+      if (near && i % 2 === 0) leaves.push([u, y, w, size * 0.74, size * 0.81, a + 0.31, 0.91, color])
+    }
+  }
+  for (let side of [-1, 1]) {
+    // Perimeter fence, valley approach and timber stands.
+    for (let i = -20; i <= 20; i += 2) {
+      block(i, 0, side * 28, 2, 2.3, 0.33, wood, false)
+      trim(i, 1.27, side * 27.72, 0.15, 2.54, 0.18, tar)
+    }
+    for (let i = -27; i <= 27; i += 2) {
+      block(side * 21, 0, i, 0.34, 2.45, 2, wood, false)
+      trim(side * 20.72, 1.32, i, 0.18, 2.65, 0.15, tar)
+    }
+    // Closed boundaries match the playable footprint of the other arenas.
+    for (const [x, z, w, d] of [
+      [0, side * 28, 44, 1],
+      [side * 21, 0, 1, 56],
+    ]) {
+      const b = new T.Box3(
+        new T.Vector3(x - w / 2, 0, z - d / 2),
+        new T.Vector3(x + w / 2, 10, z + d / 2),
+      )
+      b.surface = 'wood'
+      blocks.push(b)
+    }
+    for (let j = 0; j < 13; j++) trunk(side * (23 + r() * 9), -33 + j * 5.5, 7 + r() * 10, false)
+    for (let j = 0; j < 13; j++) trunk(-32 + j * 5.25, side * (30 + r() * 8), 9 + r() * 11, false)
+    for (const [x, z, h] of [
+      [-8, 20, 10],
+      [6.6, 17.5, 11.2],
+      [-13, 12, 9.4],
+      [2.8, 8, 12.7],
+      [-5, 4.5, 8.1],
+      [16, 2, 11.7],
+      [-18, 23.7, 10.4],
+      [14.7, 25, 12.2],
+    ]) {
+      trunk(x * side, z * side, h)
+    }
+    // Two low woodsheds with an open central loading bay.
+    for (const signX of [-1, 1]) {
+      const x = signX * 18,
+        z = side * 12,
+        h = side * signX > 0 ? 7.5 : 5.7
+      block(x, 0, z, 5, h, 9, faded)
+      for (let i = -4; i <= 4; i++) {
+        trim(x - signX * 2.52, h * 0.5, z + i, 0.085, h, 0.083, 0x5a3e2c)
+        if (i % 2) {
+          trim(x - signX * 2.59, 3.76, z + i, 0.12, 1.6, 1.46, pale)
+          trim(x - signX * 2.66, 3.76, z + i, 0.08, 1.41, 1.26, 0x273336)
+          trim(x - signX * 2.72, 3.76, z + i, 0.06, 1.41, 0.06, pale)
+          trim(x - signX * 2.72, 3.76, z + i, 0.06, 0.06, 1.26, pale)
+        }
+      }
+      for (const t of [-1, 1]) {
+        trim(x, h - 0.1, z + t * 4.5, 5.34, 0.24, 0.21, pale)
+        trim(x + t * 0.5, h * 0.5 + 0.32, z + 4.72 * side, 0.09, h + 0.64, 0.09, 0xf9b21a)
+      }
+      for (let j = 0.3; j < h + 0.61; j += 0.32) trim(x, j, z + 4.72 * side, 1, 0.067, 0.078, 0xf9b21a)
+      trim(x, h - 0.11, z, 5.42, 0.25, 9.4, tar)
+      block(x, 0, z - side * 4.55, 3.5, 2.8, 0.13, wood)
+    }
+    // Log stacks with end grain, dark bark, retaining posts and steel straps.
+    for (let [ax, az, n] of [
+      [-4.7, 15, 5],
+      [7.7, 12, 3],
+      [-11.7, 2.7, 4],
+      [12.2, 19.5, 4],
+    ]) {
+      const x = ax * side,
+        z = az * side
+      for (let j = 0; j < n; j++) {
+        let y = 0.2 + j * 0.38
+        pipe([x - 2.26, y, z], [x + 2.26, y, z], 0.21, 0x503421)
+        pipe([x - 2.26, y, z + 0.34], [x + 2.26, y, z + 0.34], 0.21, 0x76563a)
+        for (let a = 0; a < 9; a++) {
+          const v = (a * tau) / 9
+          const dz = Math.sin(v) * 0.206 + (a < 5 ? 0.34 : 0)
+          const q = y + 0.2 * Math.cos(v)
+          pipe([x - 2.21, q, z + dz], [x + 2.22, q + 0.014, z + dz], 0.016, a % 2 ? 0x53311f : 0x876141)
+        }
+        for (let t of [-1, 1])
+          for (let d of [0, 0.34]) {
+            pipe([x + 2.25 * t, y, z + d], [x + 2.28 * t, y, z + d], 0.179, 0xd8af78)
+            pipe([x + 2.28 * t, y, z + d], [x + 2.29 * t, y, z + d], 0.104, 0xbb8857)
+          }
+      }
+      for (let i of [-1, 1])
+        for (let t of [-1, 1])
+          trim(x + i * 1.65, n * 0.206, z + 0.17 + t * 0.41, 0.13, n * 0.412, 0.11, tar)
+      const b = new T.Box3(
+        new T.Vector3(x - 2.26, 0, z - 0.2),
+        new T.Vector3(x + 2.26, n * 0.38, z + 0.54),
+      )
+      b.surface = 'wood'
+      blocks.push(b)
+    }
+    // Footbridge and covered mill deck. The route below stays open.
+    const x = side * 8
+    block(x, 0, 0, 2.72, 3, 4.21, wood)
+    for (let t of [-1, 1]) {
+      for (let i = 0; i < 14; i++) {
+        const h = (3 * (14 - i)) / 14,
+          z = t * (2.31 + i * 0.42)
+        block(x, 0, z, 2.72, h, 0.42, wood)
+        trim(x, h - 0.032, z + t * 0.207, 2.72, 0.072, 0.06, steel)
+      }
+      pipe([x + 1.35 * side, 4.02, t * 2], [x + 1.35 * side, 1, t * 8], 0.065, tar)
+      for (let j = 0; j < 5; j++)
+        trim(x + 1.35 * side, 3.53 - j * 0.72, t * (2.1 + j * 1.42), 0.102, 1, 0.102, tar)
+    }
+    for (let z of [-2.55, 2.55]) {
+      block(side * 4.6, 0, z, 0.39, 6.15, 0.4, wood)
+      trim(side * 4.6, 5.78, z, 0.52, 0.52, 0.51, tar)
+      trim(side * 4.45, 3.36, z, 2.37, 0.7, 0.18, faded)
+      trim(side * 3.9, 3.89, z, 3.62, 0.13, 0.14, tar)
+      for (let t of [2.17, 3.34, 5.62]) trim(side * t, 3.45, z, 0.087, 0.91, 0.087, tar)
+      pipe([side * 4.61, 1.69, z], [side * 3.55, 2.63, z], 0.112, 0x5e402e)
+      pipe([side * 4.6, 4.53, z], [side * 3.2, 6.03, z], 0.111, 0x6e4828)
+    }
+    block(side * 3.54, 0, 0, 1.85, 1.08, 2.07, wood)
+    crate(side * 5, 20.3 * side, 1.04, 1.73)
+    crate(side * 10, 9.36 * side, 1.6, 1.75)
+    crate(side * 1.3, 13.4 * side, 1.08, 1.7)
+    crate(-side * 13.65, 18.3 * side, 1.1, 1.77)
+    crate(-side * 13.65, 18.3 * side, 1.05, 1.75, 1.1)
+    for (let dx of [-4.6, 0, 4.6]) pipe([dx, 6.03, side * 3.24], [dx, 7.65, 0], 0.107, tar)
+    trim(0, 6.86, side * 1.7, 11.5, 0.21, 3.91, 0x723e30).rotation.x = side * 0.456
+    trim(0, 6, side * 3.4, 11.56, 0.24, 0.19, pale)
+    for (let j = -5.5; j <= 5.5; j += 0.37)
+      trim(j, 6.99, side * 1.7, 0.05, 0.09, 3.91, 0x885045).rotation.x = side * 0.456
+    trim(0, 5.93, side * 2.61, 10.4, 0.36, 0.27, 0x553924)
+    sign(
+      root,
+      0,
+      5.71,
+      side * 2.85,
+      4.8,
+      1.05,
+      'ALDER   •   MILL',
+      '#294437',
+      '#ffe7b1',
+      side === 1 ? 0 : Math.PI,
+    )
+    // Distant watchtower and telephone line
+    let u = side * 14,
+      v = -side * 34
+    for (let x of [-1, 1])
+      for (let z of [-1, 1]) {
+        trim(u + x * 1.66, 5, v + z * 1.66, 0.27, 10, 0.27, tar)
+        pipe([u + x * 1.66, 1, v + z * 1.66], [u - x * 1.66, 8.8, v + z * 1.66], 0.12, 0x7d623f)
+      }
+    trim(u, 9, v, 5.9, 0.35, 5.9, tar)
+    trim(u, 10, v, 4.6, 2, 4.6, 0xc27240)
+    trim(u, 11.3, v, 4.6, 1.14, 4.6, 0x283132)
+    trim(u, 12, v, 5.6, 0.28, 5.6, tar)
+    pipe([u, 12, v], [u, 17, v], 0.062, tar)
+  }
+  block(0, 2.72, 0, 13.3, 0.28, 5.72, wood)
+  for (let i = -6; i < 7; i++) trim(i, 2.64, 0, 0.22, 0.24, 5.87, 0x543c29)
+  const clock = batch(root, (canopy ??= leafCluster()), leaves, true)
+  const field = meadow(root, r, cheap, pathDistance)
+  return (t) => {
+    clock.value = t
+    field(t)
+  }
+}

@@ -1,20 +1,38 @@
-# Introducing Crossfall
+# Crossfall opens three new arenas
 
-**A browser FPS for the friend who always asked for one more round.**
+**Challenge a friend in a rainstorm, at a sawmill or on a sunlit quay. All you need is a browser and a room link.**
 
 [Play Crossfall](https://crossfall-spillway.parsakhaz.chatgpt.site) · [Player guide](GUIDE.md) · [Run locally](#run-locally)
 
-![Crossfall cover art showing a masked competitor overlooking the dam](cover.jpg)
+![A passing train reflected in wet asphalt on Night Line](screens/night-line.jpg)
 
-**December 12, 2026** — Crossfall is live on desktop and mobile. Open a tab, pick an arena and send a friend a room link. You each get one life per round. First to four wins.
+**December 12, 2026** — Crossfall launches today with five original arenas, one-on-one friend duels and team games with up to 12 players including bots. Desktop and mobile players can share the same room. Open a tab, send the link and race to four round wins.
 
-We built Crossfall for the kind of match you could squeeze in between classes. The first round takes seconds to start. By the third, you know exactly which friend keeps taking the stairs.
+We built Crossfall for the kind of match you could squeeze in between classes. By the third round, you know exactly which friend keeps taking the stairs.
 
-## Two arenas, two ways to listen
+## Three new places to play
+
+**Night Line** puts you on the late shift at Central Station. Follow the glow of the ticket booths through the rain or climb to the platform as the last train rolls past. The signs, sky and players reflect in the wet street below.
+
+**Alder Mill** opens on a footpath through windblown grass. Take the covered bridge over the clearing or follow the sound of footsteps through the trees. Birds call from different sides of the valley.
+
+![Alder Mill from the woodland approach](screens/alder-mill.jpg)
+
+**Sunport** runs along the waterfront. Look through the striped arches toward the lighthouse or cross the market square beneath strings of pennants. The high walkways give you a clear view across the quay.
+
+![Sunport from the market arcade](screens/sunport.jpg)
+
+## Two returning arenas, remixed
 
 On **Spillway**, wind and rushing water fill the gaps between short, distant echoes. In **Foundry**, machinery hums under the galleries and sound lingers a little longer. Walk from the yard onto a crate, then climb the metal stairs. Even with your eyes on the bridge, you can hear the surface change.
 
 The browser synthesizes every sound. Headphones help place footsteps to your left or right. You can adjust the ambience and interface cues independently, or check your stereo mix in **Settings → Sound**.
+
+![Looking over a player’s shoulder toward the Foundry skylights](screens/foundry.jpg)
+
+## A closer look
+
+Press **V** or tap the camera to switch between first person and a shoulder view. The camera pulls in at walls. Movement now blends through strides, sidesteps, jumps and landings. At the end of a match, see each round’s result and duration, choose a rematch or move your bot squad to the next arena.
 
 ## Your first match
 
@@ -35,6 +53,8 @@ npm ci
 npm test
 npm run preview
 ```
+
+Run `npm run test:rooms` for a local relay isolation check across 250 rooms. This uses in-memory SQLite and measures no production traffic.
 
 Open [localhost](http://127.0.0.1:8731) in two tabs to try a duel. The preview uses an in-memory SQLite database. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
 

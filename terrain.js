@@ -53,7 +53,7 @@ function pine(seed) {
   return tex
 }
 let trees
-export function landscape(root) {
+export function landscape(root, density = 108) {
   let rng = seedGen(621),
     noise = noiseTexture().image.data
   function lookup(x, y) {
@@ -98,9 +98,9 @@ export function landscape(root) {
   trees ??= [pine(16029), pine(462)]
   for (let tree of trees) {
     let m = new T.MeshBasicMaterial({ map: tree, alphaTest: 0.39, side: T.DoubleSide })
-    let o = new T.InstancedMesh(new T.PlaneGeometry(1, 1), m, 216),
+    let o = new T.InstancedMesh(new T.PlaneGeometry(1, 1), m, density * 2),
       dummy = new T.Object3D()
-    for (let i = 0; i < 108; i++) {
+    for (let i = 0; i < density; i++) {
       let x = (rng() > 0.5 ? 1 : -1) * (21.9 + rng() * 26),
         z = rng() * 88 - 44,
         h = 6 + rng() * 14
@@ -118,33 +118,60 @@ export function landscape(root) {
   }
 }
 export function atmosphere(s) {
-  let sky = new T.Mesh(
-    new T.SphereGeometry(142, 32, 16),
+  // Sample a preintegrated cloud volume. Cancelling camera translation keeps
+  // the horizon at infinity even on a rapid jump or change of spectator.
+  const district = (s.userData.district = { value: 0 }),
+    ready = { value: 0 },
+    drift = { value: 0 }
+  const map = new T.TextureLoader().load('data:image/jpeg;base64,@sky', () => {
+    ready.value = 1
+    s.userData.onSkyReady?.()
+  })
+  map.wrapS = T.RepeatWrapping
+  map.minFilter = T.LinearFilter
+  map.generateMipmaps = false
+  const sky = new T.Mesh(
+    new T.SphereGeometry(110, 36, 18),
     new T.ShaderMaterial({
-      uniforms: { tex: { value: noiseTexture() } },
+      uniforms: { district, clouds: { value: map }, ready, drift },
       side: T.BackSide,
       depthWrite: false,
-      vertexShader:
-        'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      vertexShader: `
+       varying vec3 ray;
+       void main(){
+         ray=position;
+         vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+         gl_Position=clip.xyww;
+       }`,
       fragmentShader: `
- varying vec3 p;uniform sampler2D tex;
- void main(){
- vec3 d=normalize(p);vec3 light=normalize(vec3(-28.,41.,-17.));
- float sun=max(dot(d,light),0.);
- vec2 st=d.xz/(.11+max(.001,d.y))*.23;
- float cloud=texture2D(tex,st).r*.65+texture2D(tex,st*2.6).r*.25+texture2D(tex,st*7.).r*.1;
- float density=smoothstep(.36,.57,cloud);
- float rim=texture2D(tex,st+vec2(.016,.005)).r;
- vec3 color=mix(vec3(.95,.89,.82),vec3(.18,.46,.64),smoothstep(.07,.86,d.y));
- vec3 lit=mix(vec3(.74,.77,.81),vec3(1.,.98,.91),smoothstep(-.18,.22,cloud-rim+.12));
- color=mix(color,lit,density*.86);
- color+=vec3(1.,.79,.49)*(.31*pow(sun,5.)+.48*pow(sun,65.)+1.2*pow(sun,1220.));
- gl_FragColor=vec4(color,1.);}`,
+       varying vec3 ray;
+       uniform sampler2D clouds;
+       uniform float ready;
+       uniform float drift;uniform float district;
+       void main(){
+         vec3 d=normalize(ray);
+         vec2 uv=vec2(.5+atan(d.x,-d.z)*.159154943,asin(clamp(d.y,0.,1.))*.636619772);
+         uv.x+=drift*smoothstep(0.,.18,d.y);
+         vec3 fallback=mix(vec3(.87,.91,.94),vec3(.18,.39,.63),smoothstep(.0,.77,d.y));
+         vec3 rgb=mix(fallback,texture2D(clouds,uv).rgb,ready);
+         float sun=max(0.,dot(d,normalize(vec3(-28.,37.,-17.))));
+         rgb+=vec3(.115,.079,.023)*pow(sun,28.);
+
+         if(district==3.){
+           float a=dot(rgb,vec3(.25,.6,.15));
+           rgb=vec3(.045,.086,.159)+vec3(.36,.395,.48)*pow(a,3.);
+           rgb+=vec3(.21,.116,.049)*exp(-d.y*6.);
+         }else if(district==4.){
+           rgb=pow(rgb,vec3(1.54,1.,.81));
+         }else if(district==2.){
+           rgb+=vec3(.17,.071,.008)*exp(-d.y*3.2);
+         }
+         gl_FragColor=vec4(rgb,1.);
+       }`,
     }),
   )
+  s.userData.skyDrift = drift
+  sky.frustumCulled = false
   sky.renderOrder = 8
-  sky.onBeforeRender = (r, s, c) => {
-    sky.position.copy(c.position)
-  }
   s.add(sky)
 }

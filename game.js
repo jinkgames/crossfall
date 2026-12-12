@@ -35,6 +35,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
   PI = Math.PI,
   rnd = Math.random
 const icons = {
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   duel: 'M7 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8M1 21v-2q0-5 6-5t6 5v2M15 4a4 4 0 0 1 0 7M17 14q5 0 5 5v2',
   play: 'M5 3L21 12 5 21Z',
   gear: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
@@ -69,10 +70,11 @@ let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPo
     sens: 100,
     zoom: 65,
     fov: null,
+    shoulder: 0,
     bob: 80,
     size: 5,
     diff: 1,
-    map: 0,
+    map: 2,
     mute: false,
     wins: 0,
     kills: 0,
@@ -95,7 +97,8 @@ S.name =
     .replace(/[^a-z0-9 _.-]/gi, '')
     .slice(0, 14) || 'Rookie'
 mobile = S.touch === undefined ? touchDevice : !!S.touch
-const maps = ['Spillway', 'Foundry']
+const maps = ['Spillway', 'Foundry', 'Alder Mill', 'Night Line', 'Sunport']
+if (!Number.isInteger(S.map) || !maps[S.map]) S.map = 0
 const save = () => {
   try {
     localStorage.setItem('crossfall-v1', JSON.stringify(S))
@@ -105,6 +108,7 @@ function refresh() {
   $('name').textContent = S.name
   html('format', S.size + 'V' + S.size + ' BOTS')
   html('mapName', maps[S.map])
+  $('camera').setAttribute('aria-pressed', String(!!S.shoulder))
   html(
     'stats',
     '<span>Wins <strong>' +
@@ -228,8 +232,10 @@ function menuTick(t) {
 }
 function dispose(p) {
   p.traverse((o) => {
-    if (o.isMesh) {
+    if (o.isMesh || o.isPoints || o.isLine) {
+      if (o.isInstancedMesh || o.isReflector) o.dispose()
       o.geometry.dispose()
+      o.material.map?.dispose()
       o.material.dispose()
     }
   })
@@ -239,7 +245,7 @@ function init() {
   if (!renderer) {
     renderer = new T.WebGLRenderer({
       canvas: view,
-      antialias: false,
+      antialias: !mobile && S.quality !== 1,
       alpha: false,
       powerPreference: 'high-performance',
     })
@@ -249,7 +255,10 @@ function init() {
     renderer.autoClear = false
     renderer.shadowMap.enabled = true
     renderer.shadowMap.autoUpdate = false
-    renderer.shadowMap.type = T.BasicShadowMap
+    renderer.shadowMap.type = mobile ? T.BasicShadowMap : T.PCFShadowMap
+    scene.userData.onSkyReady = () => {
+      if (phase === 'menu') preview()
+    }
     sun = lighting(scene, mobile)
     size()
     quality()
@@ -276,9 +285,36 @@ function init() {
     )
     hand.add(flash)
   }
-  if (mapID !== S.map) {
+  if (mapID !== S.map || level.cheap !== (mobile || S.quality === 1)) {
     if (level) dispose(level.root)
-    level = world(scene, S.map)
+    level = world(scene, S.map, mobile || S.quality === 1)
+    level.cheap = mobile || S.quality === 1
+    const woodlands = S.map === 2
+    scene.userData.district.value = S.map
+    scene.fog.density = woodlands ? 0.017 : S.map === 1 ? 0.012 : 0.0106
+    scene.fog.color.set(woodlands ? 0xd5dcca : S.map === 1 ? 0x728392 : 0xc7d4d9)
+    const night = S.map === 3,
+      port = S.map === 4
+    if (night) {
+      scene.fog.color.set(0x63758b)
+      scene.fog.density = 0.023
+    }
+    if (port) {
+      scene.fog.color.set(0xeee1ca)
+      scene.fog.density = 0.012
+    }
+    sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 4.64 : S.map === 1 ? 4.3 : 3.34
+    sun.color.set(night ? 0x94bafc : woodlands ? 0xffd591 : 0xffdfb3)
+    lamp.color.set(night ? 0x8ec4ff : 0xffe0b3)
+    lamp.intensity = night ? 1.34 : 2.1
+    sun.position.set(-28, 37, -17)
+    scene.children.find((n) => n.isHemisphereLight).intensity = night
+      ? 0.82
+      : woodlands
+        ? 0.94
+        : S.map === 1
+          ? 0.93
+          : 1.49
     blocks = level.blocks
     mapID = S.map
     renderer.shadowMap.needsUpdate = true
@@ -292,18 +328,23 @@ function preview() {
       a.root.visible = a.blob.visible = false
     }
     cam.aspect = 16 / 9
-    cam.position.set(10, 6.2, 8.4)
-    cam.lookAt(-5, 2.8, -3)
+    if (S.map === 2) cam.position.set(4, 3.4, 19)
+    else if (S.map === 3) cam.position.set(-2.6, 2.1, 18.6)
+    else if (S.map === 4) cam.position.set(4, 4.26, 20)
+    else cam.position.set(10, 6.2, 8.4)
+    cam.lookAt(S.map >= 2 ? 0 : -5, 2.8, -3)
     cam.fov = 57
     cam.updateProjectionMatrix()
+    level.animate?.(1.78)
     renderer.clear()
     renderer.render(scene, cam)
     let t = document.createElement('canvas')
-    t.width = 312
-    t.height = 176
-    t.getContext('2d').drawImage(view, 0, 0, 312, 176)
+    t.width = 720
+    t.height = 405
+    t.getContext('2d').drawImage(view, 0, 0, t.width, t.height)
     cam.aspect = width / height
     $('thumb').src = t.toDataURL('image/jpeg', 0.9)
+    refreshScenery()
   } catch (e) {
     console.error(e)
     $('thumb').hidden = true
@@ -440,6 +481,8 @@ function opts(k, arr) {
           v +
           '" class="choice ' +
           (S[k] == v ? 'on' : '') +
+          '" aria-pressed="' +
+          String(S[k] == v) +
           '">' +
           s +
           '</button>',
@@ -456,7 +499,10 @@ function buttons() {
         (el.onclick = () => {
           let k = el.dataset.key
           S[k] = Number(el.dataset.v)
-          el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', el === b))
+          el.parentElement.querySelectorAll('button').forEach((b) => {
+            b.classList.toggle('on', el === b)
+            b.setAttribute('aria-pressed', String(el === b))
+          })
           save()
           refresh()
           if (k == 'map') preview()
@@ -473,11 +519,36 @@ function buttons() {
         }),
     )
 }
+function refreshScenery() {
+  const area = $('area')
+  if (!area) return
+  const captions = [
+    'Hydroelectric yard',
+    'West casting hall',
+    'Highland sawmill',
+    'Central station  /  Rain',
+    'South quay  /  Clear',
+  ]
+  area.src = $('thumb').src
+  $('location').textContent = maps[S.map]
+  $('areaType').textContent = captions[S.map]
+  if (!reduced.matches)
+    area.animate?.(
+      [
+        { opacity: 0.4, transform: 'scale(1.05)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { duration: 330, easing: 'ease-out' },
+    )
+}
+function scenery() {
+  return '<div class="scenery"><img id="area" alt=""><div><small id="areaType"></small><strong id="location"></strong></div></div>'
+}
 function setup() {
   panel(
     'setup',
     'Match setup',
-    '<h3>Arena</h3>' +
+    scenery() +
       opts(
         'map',
         maps.map((m, i) => [i, m]),
@@ -499,6 +570,7 @@ function setup() {
       action('go', 'Play now'),
   )
   buttons()
+  refreshScenery()
   $('go').onclick = start
   $('solo').onclick = (e) => start(e, true)
 }
@@ -510,6 +582,7 @@ function controls() {
   let list = mobile
     ? [
         ['Move / sprint', 'Left stick / push fully'],
+        ['Change view', 'Camera icon'],
         ['Look', 'Drag on right'],
         ['Fire and aim', 'Drag fire button'],
         ['Toggle zoom', 'Crosshair'],
@@ -528,6 +601,7 @@ function controls() {
         ['Buy / binoculars', 'B / Z'],
         ['Scoreboard / fullscreen', 'Tab / F'],
         ['Narrow / widen view', '[ / ]'],
+        ['Change view', 'V'],
         ['Pause', 'Esc / P'],
       ]
   panel(
@@ -622,6 +696,11 @@ function options() {
     'Settings',
     fovControl() +
       (phase === 'menu' ? '' : option('liveFov', 'Preview in game')) +
+      '<h3>Camera</h3>' +
+      opts('shoulder', [
+        [0, 'First person'],
+        [1, 'Shoulder'],
+      ]) +
       '<h3>Controls</h3>' +
       opts('touch', [
         [0, 'Mouse'],
@@ -681,6 +760,7 @@ function options() {
       sens: 100,
       zoom: 65,
       fov: null,
+      shoulder: 0,
       bob: 80,
       assist: 1,
       quality: 0,
@@ -726,7 +806,15 @@ document.addEventListener(
   'click',
   (e) => {
     const el = e.target.closest('button')
-    if (!el || el.disabled || el.closest('#touch') || el.id === 'sound' || el.id === 'audioTest') return
+    if (
+      !el ||
+      el.disabled ||
+      el.closest('#touch') ||
+      el.id === 'sound' ||
+      el.id === 'audioTest' ||
+      el.id === 'camera'
+    )
+      return
     fx.init()
     fx.menu(el.id === 'back' || el.id === 'leave' ? 'back' : 'tap')
   },
@@ -804,6 +892,7 @@ function doReload() {
   fx.click(1)
 }
 function equip(i) {
+  if (slot !== i) me.draw = 0.19
   slot = i
   reload = 0
   delay = 0.17
@@ -819,9 +908,18 @@ function cycle(n = 1) {
   const w = [0, 1, primary]
   equip(w[(w.indexOf(slot) + n + 3) % 3])
 }
+function changeView() {
+  S.shoulder = Number(!S.shoulder)
+  save()
+  refresh()
+  fx.menu('tap')
+  say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
+}
+$('camera').onclick = changeView
 function lookBy(dx, dy) {
   if (phase != 'active' || modal || !me.hp) return
   const k = (mobile ? 0.0047 : 0.00215) * S.sens * 0.01 * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
+  me.lookLift = clamp(me.lookLift + dy * 0.00014, -0.029, 0.029)
   me.yaw -= dx * k
   me.pitch = clamp(me.pitch - dy * k, -1.37, 1.37)
   mouseKick = clamp(mouseKick + dx * 0.00018, -0.046, 0.046)
@@ -860,6 +958,7 @@ addEventListener('keydown', (e) => {
     pause()
     return
   }
+  if (k == 'KeyV') changeView()
   if (k == 'Tab') score()
   if (k == 'KeyB') shop()
   if (k == 'KeyR') doReload()
@@ -1056,6 +1155,7 @@ function route(p, x, z) {
 }
 function move(a, dt, x, z) {
   const p = a.p,
+    startY = p.y,
     r = 0.31
   for (let axis of ['x', 'z']) {
     let v = axis == 'x' ? x : z
@@ -1087,9 +1187,11 @@ function move(a, dt, x, z) {
       }
     }
   if (p.y <= floor + 0.001) {
-    a.surface = surface
+    const lift = floor - startY
+    if (lift > 0 && lift < 0.27) a.rise = Math.min(0.23, (a.rise || 0) + lift)
+    a.surface = floor === 0 && S.map === 2 ? 'grass' : floor === 0 && S.map === 3 ? 'wet' : surface
     if (a == me && a.vy < -5) {
-      fx.land(surface)
+      fx.land(a.surface)
       fall = 0.07
       a.step = 0.9
     }
@@ -1156,6 +1258,7 @@ function start(event, explore = false) {
   )
   me = people[0]
   side = [0, 0]
+  me.results = []
   money = roaming ? 9999 : 800
   owned = [1, 1, 1, 0, 0]
   primary = 2
@@ -1166,8 +1269,8 @@ function start(event, explore = false) {
   $('touch').hidden = !mobile
   $('hud').classList.toggle('mobile', mobile)
   resetInput()
-  resume()
   nextRound()
+  resume()
 }
 function nextRound() {
   phase = 'active'
@@ -1220,6 +1323,10 @@ function nextRound() {
       pitch: 0,
       ground: 0.1,
       walk: 0,
+      draw: 0.21,
+      anim: null,
+      rise: 0,
+      lookLift: 0,
       speed: 0,
       step: 0.22,
       energy: 100,
@@ -1277,6 +1384,8 @@ function score() {
 function finish(j) {
   if (room) duelRoundEnd = j
   phase = 'round'
+  me.results ??= []
+  me.results.push({ team: j, seconds: Math.max(0, Math.round(90 - time)) })
   winTimer = 3.8
   if (j >= 0) side[j]++
   let reward = (j == 0 ? 650 : 300) + (me.hp ? 200 : 0)
@@ -1304,17 +1413,39 @@ function end() {
   panel(
     'end',
     side[0] > side[1] ? 'Victory' : 'Defeat',
-    '<h3>' +
+    '<div class="recap"><div class="duelScore"><strong class="blue">' +
+      side[0] +
+      '</strong><div><small>' +
       maps[S.map] +
-      ' · ' +
-      side.join(' — ') +
-      '</h3><p>' +
-      me.k +
-      ' kills &nbsp; / &nbsp; ' +
-      me.d +
-      ' deaths in ' +
+      '</small><br>' +
       round +
-      ' rounds.</p>' +
+      ' rounds</div><strong class="red">' +
+      side[1] +
+      '</strong></div><div class="ribbon">' +
+      (me.results || [])
+        .map(
+          ({ team, seconds }, i) =>
+            '<span style="animation-delay:' +
+            Math.min(i * 54, 550) +
+            'ms" class="' +
+            (team === 0 ? 'blue' : team === 1 ? 'red' : 'draw') +
+            '"><small>R' +
+            (i + 1) +
+            '</small>' +
+            (team === 0 ? 'W' : team === 1 ? 'L' : 'D') +
+            '<small>' +
+            seconds +
+            's</small></span>',
+        )
+        .join('') +
+      '</div><div class="row"><span>' +
+      me.k +
+      ' kills</span><span>' +
+      me.d +
+      ' deaths</span><span>' +
+      Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
+      's avg. round</span></div></div>' +
+      (room ? '' : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
       option('exit', 'Main menu') +
       action('go', 'Rematch'),
     home,
@@ -1322,6 +1453,14 @@ function end() {
   $('go').onclick = start
   $('exit').onclick = home
   if (room) rematch()
+  else
+    $('nextArena').onclick = () => {
+      S.map = (S.map + 1) % maps.length
+      save()
+      refresh()
+      preview()
+      start()
+    }
 }
 function say(t) {
   notice = t
@@ -1502,6 +1641,7 @@ function player(dt) {
   move(a, dt, a.vx, a.vz)
   a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
   if (a.ground > 0) {
+    a.walk += (a.speed * dt * PI) / 1.68
     sway += a.speed * dt * 1.88
     a.step -= a.speed * dt
     if (a.step < 0) {
@@ -1650,7 +1790,7 @@ function bot(a, dt) {
     lastZ = p.z
   move(a, dt, x, z)
   a.speed = Math.hypot(p.x - lastX, p.z - lastZ) / dt
-  a.walk += dt * a.speed * 2.51
+  a.walk += (dt * a.speed * PI) / 1.82
   if (a.ground > 0) a.step -= a.speed * dt
   if (a.step < 0) {
     a.step = 1.82
@@ -1662,6 +1802,9 @@ function bot(a, dt) {
 }
 function update(dt) {
   for (let a of people) {
+    a.draw = Math.max(0, a.draw - dt)
+    a.rise *= Math.exp(-dt * 19)
+    a.lookLift *= Math.exp(-dt * 12)
     a.alert = Math.max(0, a.alert - dt)
     a.dying = Math.max(0, a.dying - dt)
   }
@@ -1701,24 +1844,110 @@ function update(dt) {
     focus = blue[((watch % blue.length) + blue.length) % blue.length]
   }
 }
+// Keep the camera on the visible side of nearby surfaces, with a margin for the near plane.
+function shoulderView(actor, strength, narrow, dt) {
+  if (!strength || !actor.hp) {
+    actor.anim.arm = 0
+    return false
+  }
+  const origin = cam.position.clone()
+  const hinge = vec(0.51 * narrow, 0.18, 1.38).applyQuaternion(cam.quaternion)
+  const distance = hinge.length()
+  hinge.normalize()
+  const available = Math.min(distance * strength, wall(origin, hinge, distance + 0.16) - 0.16)
+  const limit = (actor.anim.arm = Math.min(available, (actor.anim.arm ?? available) + dt * 6.6))
+  if (limit < 0.52) return false
+  const forward = cam.getWorldDirection(vec())
+  let reach = wall(origin, forward, 60)
+  for (const target of people) {
+    if (!target.hp || target.team === actor.team) continue
+    const delta = target.p.clone().sub(origin)
+    const d = forward.dot(delta) + forward.y * (1.15 - target.low * 0.35)
+    if (d <= 0 || d >= reach) continue
+    const hit = origin.clone().addScaledVector(forward, d).sub(target.p)
+    if (hit.y > 0 && hit.y < 1.88 && Math.hypot(hit.x, hit.z) < 0.4) reach = d
+  }
+  cam.position.copy(origin).addScaledVector(hinge, limit)
+  cam.lookAt(origin.addScaledVector(forward, Math.max(1, reach)))
+  return true
+}
+// Integrate presentation once per display frame. Input, collisions and hit
+// tests keep their exact simulation orientation even during a fast turn.
+let renderTime = 0
+function animateActor(a, dt) {
+  const m = (a.anim ??= {
+    yaw: a.yaw,
+    pitch: a.pitch,
+    x: a.p.x,
+    z: a.p.z,
+    lean: 0,
+    drive: 0,
+    velocity: 0,
+    air: 0,
+    breath: 0,
+    turn: 0,
+  })
+  const gap = Math.atan2(sin(a.yaw - m.yaw), cos(a.yaw - m.yaw))
+  const alpha = 1 - Math.exp(-dt * 14)
+  m.turn = lerp(m.turn, clamp(gap, -0.46, 0.46), alpha)
+  m.yaw += gap * (1 - Math.exp(-dt * (a === me ? 28 : 15)))
+  m.pitch = lerp(m.pitch, a.pitch, alpha)
+  const dx = (a.p.x - m.x) / dt,
+    dz = (a.p.z - m.z) / dt
+  const speed = Math.max(2.5, Math.hypot(dx, dz))
+  m.lean = lerp(m.lean, clamp((dx * cos(m.yaw) - dz * sin(m.yaw)) / speed, -1, 1), alpha)
+  m.drive = lerp(m.drive, clamp(-(dz * cos(m.yaw) + dx * sin(m.yaw)) / speed, -1, 1), alpha)
+  m.velocity = lerp(m.velocity, a.hp ? a.speed : 0, alpha)
+  m.air = lerp(m.air, a.ground <= 0 || a.surface === 'air' ? 1 : 0, alpha)
+  m.breath += dt * (2.33 + (100 - a.energy) * 0.022)
+  m.x = a.p.x
+  m.z = a.p.z
+}
 function render() {
+  const now = performance.now(),
+    dt = clamp((now - renderTime) * 0.001, 0.001, 0.08)
+  renderTime = now
+  for (const actor of people) animateActor(actor, dt)
+  if (!reduced.matches) {
+    const ticks = performance.now() * 0.001
+    level.animate?.(ticks)
+    scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
+  }
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
     normal = self && modal !== 'lens',
     aiming = normal ? aim : 0,
-    speed = clamp(focus.speed / 4, 0, 1),
+    speed = clamp(focus.anim.velocity / 4, 0, 1) * (1 - focus.anim.air * 0.74),
     run = normal ? sprint : 0
-  let motion = speed * S.bob * 0.01 * (1 - aiming * 0.95),
+  let amount = reduced.matches ? 0 : S.bob * 0.01,
+    motion = speed * amount * (1 - aiming * 0.95),
     wave = sin(sway),
     bounce = cos(2 * sway)
   cam.position.copy(eye(focus))
-  cam.position.y += bounce * motion * 0.026 - fall
-  cam.rotation.set(focus.pitch + (self ? recoil : 0), focus.yaw, motion * wave * 0.006, 'YXZ')
-  cam.fov = lerp(fieldAngle() + run * 4, spy ? 20 : slot == 3 ? 30 : 48, aiming)
+  const breath = sin(focus.anim.breath) * 0.0042 * (1 - aiming) * (1 - speed * 0.9) * amount
+  const lean = focus.anim.lean * speed * amount * (1 - aiming)
+  cam.position.y += bounce * motion * 0.019 - fall * amount - focus.rise + breath
+  cam.rotation.set(
+    focus.pitch + (self ? recoil : 0),
+    focus.yaw,
+    motion * wave * 0.005 - lean * 0.008,
+    'YXZ',
+  )
+  const shoulder = shoulderView(
+    focus,
+    S.shoulder && !spy ? 1 - T.MathUtils.smoothstep(aiming, 0.04, 0.62) : 0,
+    narrow,
+    dt,
+  )
+  cam.fov = lerp(
+    fieldAngle() + run * 4 * (reduced.matches ? 0 : 1),
+    spy ? 20 : slot == 3 ? 30 : 48,
+    aiming,
+  )
   cam.updateProjectionMatrix()
   for (let a of people) {
-    a.root.visible = a != focus && (a.hp > 0 || a.dying > 0)
+    a.root.visible = (a != focus || shoulder) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
     if (a.root.visible && distance > 4) {
       let axis = cam.getWorldDirection(vec())
@@ -1751,32 +1980,50 @@ function render() {
     a.blob.position.copy(a.p)
     a.blob.position.y += 0.023
     a.root.position.copy(a.p)
-    a.root.scale.y = 1 - a.low * 0.29
-    a.root.rotation.set(a.hp ? 0 : -(1 - a.dying / 0.55) * 1.5, a.yaw, 0, 'YXZ')
+    a.root.position.y -= a.rise
+    a.root.scale.y = 1
+    a.proxy.scale.y = 1 - a.low * 0.29
+    const collapse = a.hp ? 0 : T.MathUtils.smoothstep(1 - a.dying / 0.55, 0, 1)
+    a.root.rotation.set(-collapse * 1.13, a.anim.yaw, collapse * 0.53, 'YXZ')
     pose(a, distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming))
   }
   renderer.clear()
   renderer.render(scene, cam)
   let k = self ? slot : 2
-  let hide = self && (!me.hp || spy)
+  let hide = shoulder || (self && (!me.hp || spy))
   if (!hide) {
-    let tilt = reload && self ? sin((PI * reload) / me.duration) : 0
+    const progress = reload && self ? 1 - reload / me.duration : 0
+    const smooth = T.MathUtils.smoothstep
+    const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
+    const settle = sin(progress * PI * 5) * tilt * 0.015
+    const draw = self ? smooth(me.draw, 0, 0.19) : 0
     handCam.fov = 58 + (1 - narrow) * 14
     handCam.updateProjectionMatrix()
     hand.scale.setScalar(lerp(0.89, 1, aiming))
     hand.position.set(
-      lerp(0.232 * narrow, 0, aiming) + motion * wave * 0.014 + mouseKick - 0.136 * run + 0.09 * tilt,
+      lerp(0.232 * narrow, 0, aiming) +
+        motion * wave * 0.014 +
+        mouseKick * amount -
+        0.136 * run +
+        0.09 * tilt -
+        lean * 0.018 +
+        settle,
       lerp(-0.302, k == 1 ? -0.114 : -0.179, aiming) +
-        motion * bounce * 0.009 -
-        fall -
+        motion * bounce * 0.012 +
+        breath +
+        focus.lookLift * amount -
+        0.24 * draw -
+        0.024 * focus.anim.air * amount +
+        settle -
+        fall * amount -
         0.064 * run -
         0.075 * tilt,
       lerp(-0.505, -0.39, aiming) + recoil * 2 + 0.081 * run + (k ? 0 : Math.max(0, delay) * -0.55),
     )
     hand.rotation.set(
-      0.118 * (1 - aiming) + recoil + tilt * 0.83,
+      0.118 * (1 - aiming) + recoil + tilt * 0.52 - draw * 0.6 + settle * 3,
       0.18 * (1 - aiming) + run * 0.91 - 0.3 * tilt,
-      0.034 * wave * motion - 0.22 * run - 0.69 * tilt,
+      0.034 * wave * motion - 0.22 * run - 0.53 * tilt - 0.073 * lean - 0.3 * draw,
       'YXZ',
     )
     models.forEach((o, i) => (o.visible = i == k))
@@ -1818,7 +2065,9 @@ function hud(self, a) {
       if (x < 4 || x > w - 4 || y < 12 || y > h - 10) continue
       const half = Math.ceil(ctx.measureText(b.name).width / 2) + 4
       // Keep team markers in place when their names would cover one another or the reticle.
-      const obscured = labels.some((tag) => Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23)
+      const obscured = labels.some(
+        (tag) => Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23,
+      )
       const center = Math.abs(x - m) < half + 14 && Math.abs(y - n) < 26
       ctx.fillStyle = '#95e7ff'
       if (!obscured && !center && x > half && x < w - half && y > 54) {
@@ -2145,7 +2394,11 @@ async function manual(host) {
     let data
     try {
       data = JSON.parse(atob($('incoming').value.trim()))
-      if (![0, 1].includes(data.map) || JSON.parse(data.sdp).type !== (host ? 'answer' : 'offer'))
+      if (
+        !Number.isInteger(data.map) ||
+        !maps[data.map] ||
+        JSON.parse(data.sdp).type !== (host ? 'answer' : 'offer')
+      )
         throw Error()
     } catch {
       $('incoming').value = ''
@@ -2195,7 +2448,7 @@ function duelMenu(invite) {
       '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>' +
       (invite
         ? ''
-        : '<h3>Arena</h3>' +
+        : scenery() +
           opts(
             'map',
             maps.map((m, i) => [i, m]),
@@ -2205,6 +2458,7 @@ function duelMenu(invite) {
       (invite ? '' : option('codes', 'Use connection codes')),
     exitRoom,
   )
+  refreshScenery()
   $('alias').value = S.name
   buttons()
   if (!invite) $('codes').onclick = directMenu
@@ -2412,7 +2666,9 @@ function receiveFriend(s) {
   if (s.round !== round) return
   let other = people[1]
   opponentGoal.set(clamp(s.pos[0], -21, 21), clamp(s.pos[1], 0, 13), clamp(s.pos[2], -28, 28))
-  other.surface = ['stone', 'wood', 'metal', 'air'].includes(s.surface) ? s.surface : 'stone'
+  other.surface = ['stone', 'wood', 'metal', 'grass', 'wet', 'air'].includes(s.surface)
+    ? s.surface
+    : 'stone'
   other.yaw = s.yaw
   other.pitch = clamp(s.pitch, -1.4, 1.4)
   other.low = clamp(s.low, 0, 1)
@@ -2475,7 +2731,7 @@ function updateDuel(dt) {
   }
   if (room.host) time -= dt
   b.p.lerp(opponentGoal, 1 - Math.exp(-dt * (room.direct ? 32 : 16)))
-  b.walk += dt * b.speed * 2.51
+  b.walk += (dt * b.speed * PI) / 1.68
   if (b.surface !== 'air') b.step -= dt * b.speed
   if (b.step < 0) {
     b.step = 1.68

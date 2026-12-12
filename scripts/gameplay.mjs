@@ -3,7 +3,7 @@ import * as T from 'three'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 let dummy = new Proxy(() => dummy, {
-  get: (f, k) => (k == 'createImageData' ? () => ({ data: [] }) : dummy),
+  get: (f, k) => (k === 'canvas' ? {} : k == 'createImageData' ? () => ({ data: [] }) : dummy),
 })
 global.document = { createElement: () => ({ getContext: dummy }) }
 const { world, vec } = await import('../world.js')
@@ -22,7 +22,8 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1]){
+for(let m of [0,1,2,3,4]){
+ S.map=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
  people=Array.from({length:10},(_,i)=>({team:+(i>=5),name:'A'+i,p:vec(),root:{},blob:{},k:0,d:0}))
@@ -30,13 +31,13 @@ for(let m of [0,1]){
  nextRound()
  const run=(t)=>{for(let i=0;i<Math.round(t*90);i++)player(1/90)}
  keys={ShiftLeft:true};run(.5);assert.equal(me.energy,100)
- assert(w.blocks.some(b=>b.surface==='wood')&&w.blocks.some(b=>b.surface==='metal'))
+ assert(w.blocks.some(b=>b.surface==='wood'));if(m===2) assert.equal(me.surface,'grass');else if(m!==4)assert(w.blocks.some(b=>b.surface==='metal'))
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- me.p.set(8,0,9);run(1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
+ me.p.set(m===3?5:m===4?10.5:8,0,m===3?10:9);run(m===3?1.45:1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
  me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
- me.p.set(0,0,15);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
+ me.energy=100;me.vy=0;me.ground=.1;me.p.set(0,0,23);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
  keys={};round=0
  while(!side.includes(4)&&round<9){
  nextRound()

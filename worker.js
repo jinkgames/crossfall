@@ -29,7 +29,7 @@ export async function duel(request, db) {
       id,
       key,
       now,
-      +!!msg.map,
+      [0, 1, 2, 3, 4].includes(msg.map) ? msg.map : 0,
       now,
     ).run()
     return reply({ ok: true })

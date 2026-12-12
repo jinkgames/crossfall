@@ -11,7 +11,12 @@ let ctx,
   volumeLevel = 0.65,
   ambience = 0.7,
   cues = 0.8
-let indoors = false,
+let rain,
+  surf,
+  zone = 0,
+  woods,
+  songs,
+  indoors = false,
   running = false,
   nextHover = 0,
   foot = 1
@@ -48,11 +53,22 @@ function panTo(node, p) {
 function atmosphere() {
   wind = gain(bed, 0)
   motor = gain(bed, 0)
+  woods = gain(bed, 0)
+  rain = gain(bed, 0)
+  surf = gain(bed, 0)
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const a = noise.getChannelData(0)
   for (let i = 0; i < a.length; i++) a[i] = random() * 2 - 1
   // Independent wind gusts and high spray at opposite ends of the spillway.
   for (const [bus, pan, hz, depth, speed, v] of [
+    [rain, -0.61, 4700, 570, 0.16, 0.067],
+    [rain, 0.77, 2460, 310, 0.13, 0.054],
+    [rain, -0.09, 570, 210, 0.114, 0.093],
+    [surf, -0.44, 830, 625, 0.156, 0.118],
+    [surf, 0.62, 468, 326, 0.116, 0.104],
+    [surf, 0.25, 2300, 1620, 0.151, 0.035],
+    [woods, -0.48, 770, 310, 0.118, 0.11],
+    [woods, 0.68, 2980, 1120, 0.166, 0.022],
     [wind, -0.53, 380, 165, 0.093, 0.148],
     [wind, 0.64, 1320, 370, 0.066, 0.062],
     [motor, 0.26, 244, 48, 0.24, 0.126],
@@ -135,11 +151,12 @@ export function init() {
   ui = gain(master, cues)
   bed = gain(master, 0)
   atmosphere()
-  air(running, indoors)
+  air(running, zone)
 }
-export function air(on, map = indoors) {
+export function air(on, map = zone) {
   running = on
-  indoors = !!map
+  zone = map
+  indoors = map === 1
   if (!bed) return
   if (ctx.createConvolver) {
     const i = +indoors
@@ -156,7 +173,74 @@ export function air(on, map = indoors) {
     }
   }
   fade(bed, on ? ambience : 0, 0.14)
-  fade(wind, indoors ? 0 : 1, 0.1)
+  fade(wind, map === 0 ? 1 : 0, 0.1)
+  fade(woods, map === 2 ? 1 : 0, 0.14)
+  fade(surf, map === 4 ? 1 : 0, 0.23)
+  fade(rain, map === 3 ? 1 : 0, 0.21)
+  clearTimeout(songs)
+  if (on && (map === 3 || map === 4)) {
+    const call = () => {
+      if (!running || zone !== map) return
+      const harbor = map === 4
+      const bus = harbor ? surf : rain
+      const id = harbor ? 'gulls' : 'rolling'
+      if (volumeLevel && ambience) {
+        if (!bank.has(id))
+          bank.set(
+            id,
+            synth(
+              harbor
+                ? [
+                    [0, 0.37, 1110, 1480, 0.063, 0, 0.11],
+                    [0.11, 0.52, 1425, 679, 0.062, 0, 0.06],
+                    [0.12, 0.43, 2830, 1320, 0.018, 0, 0.11],
+                    [0.49, 0.33, 1360, 1060, 0.031, 0, 0.07],
+                  ]
+                : [
+                    [0, 1.81, 209, 60, 0.32, 1, 0.061],
+                    [0.15, 3.4, 106, 33, 0.43, 1, 0.126],
+                    [0.54, 1.68, 470, 61, 0.19, 2, 0.076],
+                    [0.86, 3.2, 139, 41, 0.38, 1, 0.28],
+                    [1.34, 3.4, 96, 37, 0.39, 1, 0.34],
+                  ],
+            ),
+          )
+        const v = ctx.createBufferSource()
+        v.buffer = bank.get(id)
+        v.playbackRate.value = 0.82 + random() * 0.23
+        v.connect(panTo(bus, random() * 1.44 - 0.72))
+        v.start()
+      }
+      songs = setTimeout(call, (harbor ? 8500 : 12100) + random() * 9000)
+    }
+    songs = setTimeout(call, 2300 + random() * 3800)
+  }
+  if (on && map === 2) {
+    const sing = () => {
+      if (!running || zone !== 2) return
+      const pan = random() * 1.75 - 0.875
+      const rate = 0.75 + random() * 0.51
+      if (volumeLevel && ambience) {
+        for (const delay of [0, 0.14, 0.28 + random() * 0.1]) {
+          const voice = ctx.createBufferSource()
+          if (!bank.has('wren'))
+            bank.set(
+              'wren',
+              synth([
+                [0, 0.158, 2390, 3850, 0.057, 0, 0.039],
+                [0.043, 0.139, 3400, 2010, 0.036, 0, 0.009],
+              ]),
+            )
+          voice.buffer = bank.get('wren')
+          voice.playbackRate.value = rate + random() * 0.09
+          voice.connect(panTo(woods, pan))
+          voice.start(ctx.currentTime + delay)
+        }
+      }
+      songs = setTimeout(sing, 5400 + random() * 8700)
+    }
+    songs = setTimeout(sing, 800 + random() * 1450)
+  }
   fade(motor, indoors ? 1 : 0, 0.1)
 }
 // Each layer specifies onset, length, start and end frequency, gain and texture.
@@ -320,7 +404,16 @@ export function step(v, p = 0, surface = 'stone', local = false) {
     [0.061, 0.17, 1140, 345, 0.26, 2, 0.012],
     [0.046, 0.162, 420, 138, 0.42, 1, 0.009],
   ]
-  if (surface === 'metal')
+  if (surface === 'wet') {
+    layers.push(
+      [0.009, 0.171, 4700, 1310, 0.21, 2, 0.015],
+      [0.065, 0.155, 2180, 5910, 0.117, 2, 0.023],
+      [0.113, 0.089, 1230, 1920, 0.021, 0, 0.009],
+    )
+  } else if (surface === 'grass') {
+    layers.push([0.025, 0.22, 4800, 2300, 0.116, 2, 0.014], [0.067, 0.21, 2200, 640, 0.21, 2, 0.02])
+    v *= 0.78
+  } else if (surface === 'metal')
     layers.push(
       [0, 0.14, 4800, 1250, 0.29, 2],
       [0.004, 0.235, 474, 467, 0.058],

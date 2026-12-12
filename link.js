@@ -60,6 +60,13 @@ export class Room {
   startUpdates() {
     this.tick = setInterval(() => {
       if (this.dc?.readyState == 'open' && this.dc.bufferedAmount < 9000) this.dc.send(this.packet())
+      // A direct link sends 30 updates per second without a database write.
+      // Resume relay immediately when that stream goes quiet.
+      if (!this.manual && this.sleeping && !this.direct) {
+        clearTimeout(this.timer)
+        this.sleeping = false
+        this.poll()
+      }
       if (this.seen && Date.now() - this.seen > 35000) this.fail('Your friend disconnected.')
     }, 33)
   }
@@ -112,13 +119,19 @@ export class Room {
     let delay = this.failedAt
       ? 1200
       : this.direct
-        ? 2800
+        ? 12000
         : this.state.mode == 'game'
           ? 48
           : this.peer
             ? 360
             : 970
-    if (!this.closed) this.timer = setTimeout(() => this.poll(), delay)
+    if (!this.closed) {
+      this.sleeping = delay === 12000
+      this.timer = setTimeout(() => {
+        this.sleeping = false
+        this.poll()
+      }, delay)
+    }
   }
   async connect() {
     if (!window.RTCPeerConnection) return

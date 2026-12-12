@@ -204,6 +204,48 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #hud.mobile #award{top:38%}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+#camera[aria-pressed=true]{border-color:var(--orange);color:var(--orange)}
+.scenery{height:clamp(88px,19vh,188px);position:relative;overflow:hidden;margin:18px 0 10px;border:1px solid #ffffff26;background:#17232b}
+.scenery img{width:100%;height:100%;object-fit:cover}
+.scenery div{position:absolute;inset:0;padding:14px 16px;background:linear-gradient(15deg,#020a0fe6 3%,transparent 67%);display:flex;justify-content:end;flex-direction:column;text-shadow:0 2px 5px #0009}
+.scenery strong{font:30px Anton;letter-spacing:.035em;text-transform:uppercase;line-height:1.1}
+.scenery small{font-size:10px;color:#ffe1b7;margin-bottom:5px}
+#panel .pair:has([data-key=map]){display:grid;grid-template-columns:repeat(6, minmax(0,1fr));gap:6px}
+#panel .pair [data-key=map]{grid-column:span 2;padding:9px 3px;white-space:nowrap}
+#panel .pair [data-key=map]:nth-child(n+4){grid-column:span 3}
+#panel:has(.scenery) .choice{font-size:clamp(14px,4vw,18px)}
+#hud.mobile #gunBox{bottom:calc(clamp(44px,11vmin,68px) * .8 + 3% + 7px)}
+@media(max-height:465px){.scenery{height:82px;margin-top:10px}.scenery strong{font-size:24px}.scenery div{padding:10px}}
+@media(max-width:570px) and (orientation:landscape){#topBtns{gap:4px}#topBtns button{width:31px;height:32px}}
+@media(max-width:430px){#hud #fps{top:100px!important;font-size:10px;right:10px!important}}
+
+.recap{margin:20px 0 16px;padding:15px;background:#08141994;border:1px solid #fff2}
+.duelScore{display:flex;justify-content:space-around;align-items:center;text-align:center;font-size:22px;text-transform:uppercase}
+.duelScore strong{font:52px Anton}.duelScore small,.recap .row{color:#cad6db}
+.recap .row{font-size:clamp(14px,3.9vw,18px)}
+.ribbon{display:flex;gap:4px;overflow-x:auto;margin:14px 0}
+.ribbon span{flex:1;text-align:center;border-top:3px solid;font-size:24px;min-width:27px;background:#fff1;padding:6px 0;animation:result .27s ease-out both}
+.ribbon small{font-size:10px;letter-spacing:0;display:block;color:#d2dee3}
+@keyframes result{from{transform:translateY(7px);opacity:0}}
+#panel:has(#solo) p{font-size:14px;margin:10px 0}
+#panel:has(#solo) .primary{margin-top:12px}
+@media(min-width:740px) and (min-height:460px) and (max-height:759px){
+ #panel:has(#solo){width:min(836px,95vw);display:grid;grid-template-columns:1.04fr 1fr;column-gap:22px;align-items:center;padding:20px}
+ #panel:has(#solo)>.row{grid-column:span 2}
+ #panel:has(#solo) .scenery {grid-column:1;grid-row:2/6;height:100%;margin:0;min-height:185px}
+ #panel:has(#solo) .pair:has([data-key=map]){grid-column:1;grid-row:6/8;margin-top:10px}
+ #panel:has(#solo)>p{grid-column:2;grid-row:6/8}
+ #panel:has(#solo) #solo,#panel:has(#solo) #go{height:49px;margin-top:16px}
+ #panel:has(#solo) h3{margin:12px 0 6px}
+ #panel:has(#solo)>.row{margin-bottom:10px}
+ #panel:has(#solo) .choice{padding:10px 3px}
+}
+@media(max-width:450px){
+ #topBtns{gap:4px;top:55px}
+ #topBtns button{height:33px;width:33px}
+ #hud #feed{top:54px}
+ #hud #tally{left:50%}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -214,7 +256,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div id="hpBox"><div id="health"></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="energy"></i></div><div id="funds"></div></div>
 <div id="gunBox"><div id="held"></div><div id="ammo"></div></div>
 <div id="center"><div id="aim" hidden></div></div><div id="message"></div><div id="tip"></div><div id="award"></div><button id="buyHint" hidden></button>
-<div id="topBtns"><button class="icon" id="scores" aria-label="Scoreboard" data-icon="score"></button><button class="icon" id="pause" aria-label="Pause" data-icon="pause"></button></div>
+<div id="topBtns"><button id="camera" class="icon" data-icon="camera" aria-label="Change view" title="Change view (V)"></button><button class="icon" id="scores" aria-label="Scoreboard" data-icon="score"></button><button class="icon" id="pause" aria-label="Pause" data-icon="pause"></button></div>
 <div id="score" hidden></div>
 <div id="touch" hidden><div id="stick"><div id="nub"></div></div>
 <button id="fire" data-icon="target" aria-label="Fire"></button><button id="scope" style="bottom:48%;right:3%" data-icon="scope" aria-label="Aim"></button>

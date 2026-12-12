@@ -106,7 +106,11 @@ export function finish(material, style) {
  float value=grain.r+.11*texture2D(patina,fabricUV*6.).r;
  float camoMask=step(.39,value)*.36+step(.56,value)*.28+step(.68,value)*.29;
  diffuseColor.rgb*=mix(.78+grain.g*.31,.56+camoMask*.89+(grain.g-.5)*.47,cloth);
- diffuseColor.rgb*=.77+.23*smoothstep(-.7,.44,faceN.y);
+ diffuseColor.rgb*=.67+.33*smoothstep(-.7,.44,faceN.y);
+ float fibre=sin(fabricUV.x*1330.)*sin(fabricUV.y*1120.);
+ diffuseColor.rgb*=1.+(.15*fibre+.12*(grain.g-.5))*cloth;
+ diffuseColor.rgb*=.89+.15*smoothstep(1.,1.71,pp.y);
+
  `
                 : `
  vec2 p=vec2(pp.x+.71*pp.z,pp.y-.31*pp.z);
@@ -120,7 +124,14 @@ export function finish(material, style) {
  float fabric=.68+smoothstep(.36,.41,grain.r)*.4+smoothstep(.59,.64,grain.r)*.32;
  diffuseColor.rgb*=.92+grit*.42+.26*pat.r;
  diffuseColor.rgb*=mix(1.,fabric+.11*weave,cloth);
- diffuseColor.rgb+=vec3(.38,.34,.28)*scuff*(.14+.42*edge);
+ float bevel=smoothstep(.008,.29,1.-max(max(an.x,an.y),an.z));
+ vec4 wear=texture2D(patina,p*vec2(1.7,33.));
+ vec4 freckles=texture2D(patina,p*vec2(18.,16.));
+ float chips=smoothstep(.54,.73,pat.r+.29*wear.r+.23*freckles.g);
+ float cut=smoothstep(.75,.84,wear.r+grain.g*.32);
+ diffuseColor.rgb*=.63+.67*texture2D(patina,p*6.4).r+.46*(grain.g-.5);
+ diffuseColor.rgb+=vec3(.26,.249,.226)*(scuff*(.34+.56*edge)+(.037*cut+.53*bevel*chips+.073*chips)*(1.-cloth));
+ diffuseColor.rgb+=vec3(.024,.029,.03)*pow(abs(sin(1060.*p.y)),12.)*(1.-cloth);
  diffuseColor.rgb*=.7+.34*smoothstep(-.085,.12,pp.y);
  `),
         )
@@ -135,10 +146,42 @@ export function finish(material, style) {
         .replace(
           '#include <opaque_fragment>',
           `
+ ${
+   style === 'wet'
+     ? `
+ vec2 cell=vec2(abs(pp.x)-4.68,min(abs(abs(pp.z)-6.),abs(abs(pp.z)-21.)));
+ float pool=exp(-.111*dot(cell,cell))*clamp(1.25-.154*pp.y,.0,1.);
+ vec2 edge=max(vec2(0.),abs(pp.xz)-vec2(5.92,2.19));
+ float station=exp(-.26*dot(edge,edge))*exp(-.048*pow(abs(4.-pp.y),2.));
+ outgoingLight+=diffuseColor.rgb*(vec3(2.63,1.24,.32)*pool+vec3(.18,1.4,1.71)*station);
+ outgoingLight+=vec3(.125,.059,.021)*pool+vec3(.004,.085,.106)*station;
+ `
+     : style === 'grove'
+       ? `
+ float woodMask=step(diffuseColor.g*1.23,diffuseColor.r)*step(diffuseColor.b*1.19,diffuseColor.g);
+ vec4 fibre=texture2D(patina,vec2(pp.x*.32+pp.y*1.12,pp.y*4.8+pp.z*2.71)+.13*grain.r);
+ outgoingLight*=mix(1.,.35+fibre.r*1.05+fibre.g*.32,woodMask);
+ vec2 shadeUV=(pp.xz+pp.y*vec2(.754,.46))*.065;
+ float speckle=texture2D(patina,shadeUV).r+.43*texture2D(patina,shadeUV*3.76).r;
+ outgoingLight*=mix(vec3(.59,.69,.81),vec3(1.24,1.17,1.),smoothstep(.56,.76,speckle));
+ `
+       : style === 'hall'
+         ? `
+ // Diffuse secondary light under the lanterns and bands through the clerestory.
+ vec3 pos=rawPoint;
+ vec2 cell=vec2(abs(pos.x)-12.,mod(pos.z+6.,12.)-6.);
+ float pool=exp(-.085*dot(cell,cell))*clamp(1.33-.12*pos.y,.0,1.);
+ vec2 projection=vec2(pos.x-(10.8-pos.y)*.757,pos.z-(10.8-pos.y)*.459);
+ float bay=abs(mod(projection.y+3.,6.)-3.);
+ float shaft=(1.-smoothstep(1.55,2.8,abs(projection.x+1.6)))*(1.-smoothstep(2.01,2.8,bay));
+ outgoingLight+=diffuseColor.rgb*(vec3(1.02,.631,.281)*pool+vec3(.62,.57,.42)*shaft);
+ `
+         : ''
+ }
  float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
  float grazing=pow(1.-facing,3.);
  outgoingLight+=grazing*vec3(.19,.23,.26)*${held ? '.64' : actor ? '.31' : '.055'};
- ${held ? 'outgoingLight+=vec3(.15,.18,.2)*pow(max(dot(normal,normalize(vec3(-.4,.7,.6))),0.),6.)*.48;' : ''}
+ ${held ? 'outgoingLight+=vec3(.17,.196,.219)*pow(max(dot(normal,normalize(vec3(-.4,.7,.6))),0.),7.)*.46;outgoingLight+=vec3(.16,.18,.19)*bevel*chips*(1.-cloth)*(.25+.76*grazing);' : ''}
  #include <opaque_fragment>
  `,
         )

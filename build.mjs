@@ -25,7 +25,9 @@ const result = await build({
   write: false,
   target: 'es2020',
 })
-const js = result.outputFiles[0].text.replaceAll('</script', '<\\/script')
+const js = result.outputFiles[0].text
+  .replace('@sky', fs.readFileSync('sky.jpg').toString('base64'))
+  .replaceAll('</script', '<\\/script')
 fs.mkdirSync('dist', { recursive: true })
 fs.writeFileSync(
   'dist/index.html',

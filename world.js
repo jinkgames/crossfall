@@ -1,3 +1,5 @@
+import { district } from './districts.js'
+import { grove } from './grove.js'
 import { finish } from './finish.js'
 import { landscape, atmosphere } from './terrain.js'
 import * as T from 'three'
@@ -185,7 +187,9 @@ const wood = surface('#977a56', 3),
   brick = surface('#b1a59a', 4)
 const steelTex = surface('#9e9c94', 2),
   olive = surface('#64684c', 3)
-export function world(scene, indoor) {
+export function world(scene, arena, cheap = false) {
+  const indoor = arena === 1
+  let animate
   let root = group(scene),
     solid = group(root),
     vil = group(root),
@@ -203,17 +207,18 @@ export function world(scene, indoor) {
     if (c.isMaterial) {
       o.geometry = unit.clone()
       let { uv, normal } = o.geometry.attributes
+      const phase = Math.abs(Math.sin(x * 9.31 + y * 1.51 + z * 6.72))
       for (let i = 0; i < uv.count; i++)
         uv.setXY(
           i,
-          (uv.getX(i) * (normal.getX(i) ? d : w)) / 5,
+          phase + (uv.getX(i) * (normal.getX(i) ? d : w)) / 5,
           (uv.getY(i) * (normal.getY(i) ? d : h)) / 5,
         )
     }
     if (collision) {
       const bounds = new T.Box3(vec(x - w / 2, y, z - d / 2), vec(x + w / 2, y + h, z + d / 2))
       bounds.surface =
-        c === wood || c === olive
+        c === wood || c === olive || c.map === wood.map
           ? 'wood'
           : typeof c === 'number' || c.map === steelTex.map
             ? 'metal'
@@ -223,7 +228,7 @@ export function world(scene, indoor) {
     return o
   }
   let trim = (...a) => box(solid, ...a)
-  let pipe = (a, b, r, c) => rod(solid, vec(...a), vec(...b), r, c)
+  let pipe = (a, b, r, c, r2 = r) => rod(solid, vec(...a), vec(...b), r, c, r2)
   function line(a, b, r, c) {
     rod(vil, vec(...a), vec(...b), r, c, r, 6)
   }
@@ -260,7 +265,36 @@ export function world(scene, indoor) {
         0.05,
         indoor ? 0x797e57 : 0xb69165,
       ).rotation.z = s * Math.atan2(h - 0.25, w - 0.1)
-      trim(x + 0.24, y + h * 0.66, z + s * (w / 2 + 0.04), 0.35, 0.23, 0.02, 0xe0d8b4)
+      const labelZ = z + s * (w / 2 + 0.072)
+      trim(x + 0.24, y + h * 0.66, labelZ, 0.35, 0.23, 0.024, 0xd9d3b5)
+      for (let j = 0; j < 15; j++) {
+        const black = 0x383832
+        trim(
+          x + 0.103 + j * 0.012,
+          y + h * 0.66 + 0.025,
+          labelZ + s * 0.014,
+          0.003 + ((j * 7) % 5) * 0.002,
+          0.105,
+          0.004,
+          black,
+        )
+      }
+      trim(x + 0.34, y + h * 0.66 + 0.024, labelZ + s * 0.014, 0.077, 0.098, 0.006, 0xbd542e)
+      for (let j = 0; j < 2; j++)
+        trim(
+          x + 0.21,
+          y + h * 0.66 - 0.05 - 0.024 * j,
+          labelZ + s * 0.014,
+          0.221 - 0.046 * j,
+          0.014,
+          0.005,
+          ink,
+        )
+      for (let j of [-1, 1])
+        for (let t of [0.09, h - 0.09]) {
+          trim(x + j * (w * 0.5 - 0.091), y + t, z + s * (w * 0.5 + 0.039), 0.17, 0.13, 0.039, steel)
+          trim(x + j * (w * 0.5 - 0.091), y + t, z + s * (w * 0.5 + 0.064), 0.05, 0.05, 0.014, ink)
+        }
     }
   }
   function container(x, z, wide, c, y = 0) {
@@ -304,245 +338,312 @@ export function world(scene, indoor) {
     for (let i = -w / 2; i <= w / 2 + 0.01; i += w / Math.ceil(w / 2))
       trim(x + (axis ? 0 : i), y + 0.5, z + (axis ? i : 0), 0.075, 1, 0.075, yellow)
   }
-  block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
-  for (let x of [-17, -9, 9, 17]) {
-    for (let z = -24; z <= 24; z += 3) trim(x, 0.004, z, 0.11, 0.008, 1.8, 0xe8bf64)
-  }
-  for (let s of [-1, 1]) {
-    block(0, 0, 28 * s, 44, indoor ? 11 : 4, 1, indoor ? brick : concrete)
-    block(21 * s, 0, 0, 1, indoor ? 11 : 3.6, 56, indoor ? brick : concrete)
-    trim(0, 1.22, 27.48 * s, 41, 0.32, 0.05, s > 0 ? blue : orange)
-    trim(20.48 * s, 1.24, 0, 0.05, 0.32, 55, s > 0 ? orange : blue)
-    for (let i = -18; i <= 18; i += 6) {
-      trim(i, 2, 27.4 * s, 0.38, 4, 0.34, steel)
-      trim(20.45 * s, 1.88, i, 0.4, 3.76, 0.46, steel)
+  if (arena >= 3)
+    animate = district({
+      root,
+      block,
+      trim,
+      pipe,
+      crate,
+      wood,
+      steel,
+      sign,
+      blocks,
+      cheap,
+      concrete,
+      brick,
+      gravel,
+      rand,
+      night: arena === 3,
+    })
+  else if (arena === 2)
+    animate = grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap })
+  else {
+    block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
+    for (let x of [-17, -9, 9, 17]) {
+      for (let z = -24; z <= 24; z += 3) trim(x, 0.004, z, 0.11, 0.008, 1.8, 0xe8bf64)
     }
-    // Outer service halls and skylights
-    for (let side of [-1, 1]) {
-      let x = side * 18,
-        z = s * 12,
-        height = side * s == 1 ? 7.5 : 5.7
-      block(x, 0, z, 5, height, 9)
-      for (let j of [-0.49, 0.49])
-        trim(x + j, height * 0.5 + 0.34, z + 4.74 * s, 0.089, height + 0.68, 0.089, yellow)
-      for (let j = 0.26; j < height + 0.5; j += 0.32) trim(x, j, z + 4.74 * s, 1, 0.064, 0.064, yellow)
-      for (let i of [-1, 1]) {
-        trim(x + 1.98 * i, height + 0.45, z, 0.1, 0.85, 9, steel)
-        trim(x + 1.98 * i, height + 0.91, z, 0.14, 0.1, 9, yellow)
+    for (let s of [-1, 1]) {
+      block(0, 0, 28 * s, 44, indoor ? 11 : 4, 1, indoor ? brick : concrete)
+      block(21 * s, 0, 0, 1, indoor ? 11 : 3.6, 56, indoor ? brick : concrete)
+      trim(0, 1.22, 27.48 * s, 41, 0.32, 0.05, s > 0 ? blue : orange)
+      trim(20.48 * s, 1.24, 0, 0.05, 0.32, 55, s > 0 ? orange : blue)
+      for (let i = -18; i <= 18; i += 6) {
+        trim(i, 2, 27.4 * s, 0.38, 4, 0.34, steel)
+        trim(20.45 * s, 1.88, i, 0.4, 3.76, 0.46, steel)
       }
-      trim(x, height, z, 5.55, 0.26, 9.5, ink)
-      trim(x - side * 2.52, 1.44, z, 0.06, 0.4, 9, side * s == 1 ? blue : orange)
-      // Weathered roofline, vents and service conduits
-      for (let j of [-2.45 * s]) {
-        block(x, height, z + j, 3.21, 1.35, 2.6, 0x8b9090)
-        for (let n = 0; n < 8; n++)
-          trim(x - 1.62 * side, height + 0.25 + n * 0.121, z + j, 0.06, 0.06, 2.15, ink)
-        trim(x, height + 1.39, z + j, 3.29, 0.11, 2.7, steel)
+      // Outer service halls and skylights
+      for (let side of [-1, 1]) {
+        let x = side * 18,
+          z = s * 12,
+          height = side * s == 1 ? 7.5 : 5.7
+        block(x, 0, z, 5, height, 9)
+        for (let j of [-0.49, 0.49])
+          trim(x + j, height * 0.5 + 0.34, z + 4.74 * s, 0.089, height + 0.68, 0.089, yellow)
+        for (let j = 0.26; j < height + 0.5; j += 0.32) trim(x, j, z + 4.74 * s, 1, 0.064, 0.064, yellow)
+        for (let i of [-1, 1]) {
+          trim(x + 1.98 * i, height + 0.45, z, 0.1, 0.85, 9, steel)
+          trim(x + 1.98 * i, height + 0.91, z, 0.14, 0.1, 9, yellow)
+        }
+        trim(x, height, z, 5.55, 0.26, 9.5, ink)
+        trim(x - side * 2.52, 1.44, z, 0.06, 0.4, 9, side * s == 1 ? blue : orange)
+        // Weathered roofline, vents and service conduits
+        for (let j of [-2.45 * s]) {
+          block(x, height, z + j, 3.21, 1.35, 2.6, 0x8b9090)
+          for (let n = 0; n < 8; n++)
+            trim(x - 1.62 * side, height + 0.25 + n * 0.121, z + j, 0.06, 0.06, 2.15, ink)
+          trim(x, height + 1.39, z + j, 3.29, 0.11, 2.7, steel)
+        }
+        for (let dx of [-1.9, 1.9])
+          pipe([x + dx, 0.2, z + 4.58 * s], [x + dx, height, z + 4.58 * s], 0.077, steel)
+        for (let j = -3; j <= 3; j++) {
+          trim(x - side * 2.52, height - 1.4, z + j, 0.1, 1.5, 0.92, 0x344857)
+          trim(x - side * 2.6, height - 1.4, z + j, 0.08, 0.06, 1, steel)
+        }
+        trim(x, 1.7, z + 4.53 * s, 3.8, 3.4, 0.1, siding)
+        for (let y = 0; y < 3.3; y += 0.24) trim(x, y, z + 4.59 * s, 3.8, 0.03, 0.08, steel)
+        sign(
+          root,
+          x,
+          4.43,
+          z + 4.52 * s,
+          2.3,
+          0.95,
+          side * s == 1 ? 'PUMP 4' : 'BAY 2',
+          '#293c41',
+          '#f9c761',
+          s > 0 ? 0 : Math.PI,
+        )
       }
-      for (let dx of [-1.9, 1.9])
-        pipe([x + dx, 0.2, z + 4.58 * s], [x + dx, height, z + 4.58 * s], 0.077, steel)
-      for (let j = -3; j <= 3; j++) {
-        trim(x - side * 2.52, height - 1.4, z + j, 0.1, 1.5, 0.92, 0x344857)
-        trim(x - side * 2.6, height - 1.4, z + j, 0.08, 0.06, 1, steel)
+      // A walkable central freight bridge
+      let x = s * 8
+      block(x, 0, 0, 3.4, 3, 4.2)
+      for (let t of [-1, 1]) {
+        for (let i = 0; i < 14; i++) {
+          let h = (3 * (14 - i)) / 14,
+            z = t * (2.31 + i * 0.42)
+          block(x, 0, z, 3.1, h, 0.42, steel)
+          trim(x, h - 0.04, z + t * 0.21, 3.12, 0.08, 0.03, 0xc39a53)
+        }
+        pipe([x + s * 1.53, 4, t * 2.1], [x + s * 1.53, 1, t * 8], 0.045, yellow)
+        for (let i = 0; i < 4; i++)
+          trim(x + s * 1.53, 3.5 - i, t * (2.1 + i * 1.96), 0.08, 1, 0.08, yellow)
       }
-      trim(x, 1.7, z + 4.53 * s, 3.8, 3.4, 0.1, siding)
-      for (let y = 0; y < 3.3; y += 0.24) trim(x, y, z + 4.59 * s, 3.8, 0.03, 0.08, steel)
+      if (!indoor) rail(x + s * 1.62, 0, 4.2, 3, 1)
+      rail(2.15 * s, s * 1.34, 4.3)
+      trim(0, 2.66, 1.28 * s, 13, 0.38, 0.16, orange)
+      block(4.65 * s, 2.99, 0, 2.1, 1.16, 1.68, steel)
+      // Divergent routes off spawn
+      container(-6 * s, 16 * s, true, s == 1 ? blue : orange)
+      crate(-2.05 * s, 16 * s)
+      crate(5.5 * s, 19.2 * s, 1.05, 2.1)
+      crate(7.7 * s, 19.2 * s, 2.1, 2.1)
+      block(1.5 * s, 0, 12 * s, 5.1, 1.18, 1.12)
+      trim(1.5 * s, 1, 12 * s, 5.14, 0.2, 1.16, yellow)
+      container(11.85 * s, 11.8 * s, false, 0x496874)
+      block(-4.3 * s, 0, 7.4 * s, 3, 4.25, 3.45)
+      trim(-4.3 * s, 4.24, 7.4 * s, 3.3, 0.24, 3.75, steel)
+      trim(-4.3 * s, 2.95, 7.4 * s, 3.04, 2.38, 3.49, s == 1 ? orange : blue)
       sign(
         root,
-        x,
-        4.43,
-        z + 4.52 * s,
-        2.3,
-        0.95,
-        side * s == 1 ? 'PUMP 4' : 'BAY 2',
-        '#293c41',
-        '#f9c761',
-        s > 0 ? 0 : Math.PI,
+        -4.3 * s,
+        2.98,
+        9.16 * s,
+        2.5,
+        1.9,
+        s == 1 ? 'A' : 'B',
+        s == 1 ? '#c55223' : '#345963',
+        '#efe7d5',
+        s == 1 ? 0 : Math.PI,
+      )
+      crate(3.4 * s, 5.3 * s, 1.82, 1.84)
+      crate(1.65 * s, 5.3 * s)
+      crate(-13.4 * s, 6 * s, 1.12, 2.2)
+      block(-13.4 * s, 0, 8.7 * s, 3.7, 1.04, 0.8)
+      if (indoor) {
+        crate(14 * s, 1 * s, 2.41, 2.15)
+        crate(12 * s, -1.5 * s, 1.05, 2.1)
+        container(-13 * s, 18 * s, false, 0x646854)
+        crate(1.5 * s, 10.35 * s, 2.1, 1.9)
+      } else {
+        container(13.8 * s, 0.4 * s, false, s == 1 ? orange : blue)
+        crate(18 * s, 1 * s, 1.14, 2.1)
+        crate(18 * s, -1.15 * s, 2.28, 2.1)
+      }
+      // Overhead mains
+      for (let i = 0; i < 2; i++) {
+        let z = s * (11 + i * 0.95)
+        pipe([-21, 5.2, z], [21, 5.2, z], 0.35, i ? steel : 0xc46133)
+        for (let j = -18; j <= 18; j += 3) pipe([j, 5.2, z], [j + 0.12, 5.2, z], 0.4, ink)
+      }
+      for (let i of [-10.2, 10.2]) {
+        block(i, 0, s * 11.45, 0.36, 5, 0.48, steel)
+        trim(i, 4.72, s * 11.45, 0.62, 0.24, 2.4, ink)
+        trim(i, 1.2, s * 11.45, 0.39, 0.45, 0.53, yellow)
+      }
+      if (indoor) {
+        // Two overhead galleries lead from the main bridge to the service roofs
+        block(13 * s, 2.73, 0, 7, 0.27, 2.35, steel)
+        block(16.9 * s, 2.73, 0, 2.35, 0.27, 14.9, steel)
+        for (let t of [-1, 1]) {
+          rail(12.64 * s, t * 1.13, 5.9)
+          for (let j = 0; j < 5; j++) trim(16.9 * s, 2.66, t * (j * 1.45 + 0.1), 2.45, 0.21, 0.12, ink)
+          rail(18 * s, t * 3.6, 7.2, 3, 1)
+        }
+        crate(-1.2 * s, 17.45 * s, 1.13, 1.85)
+        for (let j = 0; j < 9; j++) trim((j - 4) * 4.8, 11.5, s * 16, 1.8, 0.16, 5.4, steel)
+        for (let x of [-16, -10, 11, 16]) {
+          crate(x, 22 * s, 2.18, 2.15)
+          crate(x, 22 * s, 1.1, 2.12, 2.18)
+          crate(x + (x < 0 ? 2.15 : -2.15), 22 * s, 1.1, 2.12)
+        }
+        for (let i = -24; i <= 24; i += 3) {
+          trim(20.42 * s, 9, i, 0.16, 2.25, 2.76, 0x9ab9c2)
+          for (let y of [8.4, 9.3]) trim(20.28 * s, y, i, 0.14, 0.08, 3, steel)
+        }
+        for (let i = -24; i <= 24; i += 6) {
+          trim(20 * s, 5, i, 0.53, 10, 0.55, ink)
+          trim(13 * s, 11, i, 15, 0.3, 5.9, siding)
+          trim(0, 10.3, i, 41, 0.45, 0.32, ink)
+          trim(0, 8.94, i, 41, 0.17, 0.21, steel)
+          for (let j = 0; j < 20; j += 1.6)
+            trim(s * (j + 0.7), 9.62, i, 0.13, 2.1, 0.12, steel).rotation.z = j % 3.2 < 1 ? 0.82 : -0.82
+        }
+      } else {
+        // dam buttresses
+        for (let i = -6; i <= 6; i++) {
+          rand()
+          block(i * 7, -3, s * 43, 7, 18, 6, concrete, false)
+          for (let j of [-2.25, -0.85, 0.85, 2.25]) {
+            box(vil, i * 7 + j, 13.4, s * 39.2, 0.11, 3, 0.13, ink)
+            box(vil, i * 7 + j, 16.4, s * 39.9, 0.064, 1.28, 0.064, steel)
+          }
+          for (let j of [16.2, 16.93]) box(vil, i * 7, j, s * 39.9, 7, 0.09, 0.09, yellow)
+          if (i % 3 == 1) {
+            for (let j = 0; j < 10; j++)
+              box(vil, i * 7, 0.75 + j * 1.15, 39.82 * s, 6.2, 0.34, 0.42, steel)
+          }
+          box(vil, i * 7, 7, s * 39, 1.7, 18, 2.6, 0xb4b3a9).rotation.x = 0.21 * s
+          box(vil, i * 7, 13.1, s * 39.9, 6.1, 3, 1, steel)
+          box(vil, i * 7, 16, s * 40, 0.37, 4, 0.37, steel)
+          box(vil, i * 7, 17.6, s * 40, 6.95, 0.15, 0.15, yellow)
+          if (i % 3 == 0) {
+            box(vil, i * 7, 18, s * 42, 5, 6, 6, light)
+            box(vil, i * 7, 19.4, s * 38.99, 4.6, 1.1, 0.3, ink)
+            box(vil, i * 7, 21, s * 42, 5.6, 0.36, 6.45, steel)
+          }
+        }
+      }
+      // Industrial pipe collars, structural braces, lighting poles and insulators
+      for (let x of [-10.22, 10.22]) {
+        for (let i = 0; i < 4; i++) trim(x, 3.95 + i * 0.17, 11.37 * s, 0.44, 0.065, 0.51, 0x927045)
+        for (let j of [-1, 1]) pipe([x, 3.2, 11.5 * s], [x + j * 1.72, 4.86, 11.5 * s], 0.085, steel)
+        box(vil, x, 4.32, s * 26, 0.13, 8.65, 0.15, ink)
+        for (let j of [-1, 1]) {
+          box(vil, x + j * 0.34, 8.6, s * 26, 0.62, 0.46, 0.38, ink)
+          box(vil, x + j * 0.34, 8.59, s * 25.8, 0.53, 0.38, 0.07, 0xffecd1)
+        }
+      }
+      for (let j = 0; j < 3; j++) {
+        for (let i = -20; i < 20; i += 2) {
+          let h = (x) => 7.9 + 0.005 * x * x - j * 0.22
+          line([i, h(i), s * (17 + j * 0.4)], [i + 2, h(i + 2), s * (17 + j * 0.4)], 0.022, ink)
+        }
+      }
+      for (let i of [-1, 1]) {
+        line([i * 20, 0, s * 17.45], [i * 20, 10.2, s * 17.45], 0.11, steel)
+        for (let j = 0; j < 3; j++)
+          line([i * 20, 9.89 - 0.22 * j, s * 16.3], [i * 20, 9.89 - 0.22 * j, s * 18.6], 0.054, ink)
+      }
+      // Substation towers and hanging cables
+      for (let i of [-1, 1]) {
+        let x = s * 26,
+          z = i * 24
+        for (let t of [-1, 1]) {
+          line([x + 3 * t, 0, z], [x + 0.45 * t, 20, z], 0.15, steel)
+          for (let j = 0; j < 5; j++)
+            line(
+              [x + (3 - j * 0.51) * t, j * 4, z],
+              [x - (2.49 - j * 0.51) * t, j * 4 + 4, z],
+              0.08,
+              steel,
+            )
+        }
+        for (let h of [14, 17, 20]) {
+          line([x - 4, h, z], [x + 4, h, z], 0.15, steel)
+          for (let j = -26; j < 26; j += 2) {
+            let y = (u) => h - 0.0045 * (676 - u * u)
+            line([j, y(j), z], [j + 2, y(j + 2), z], 0.028, ink)
+          }
+        }
+      }
+    }
+    block(0, 2.58, 0, 12.65, 0.42, 2.65, steel)
+    for (let x of [-4.9, 4.9]) block(x, 0, 0, 0.46, 2.6, 2.5, ink)
+    // Forest, escarpment, weeds
+    if (!indoor) landscape(root)
+    for (let i = 0; i < 850; i++) {
+      let x = (rand() > 0.5 ? -1 : 1) * (18 + rand() * 2.6),
+        z = rand() * 54 - 27
+      if (i < 380) {
+        x = rand() * 40 - 20
+        z = (rand() > 0.5 ? -1 : 1) * (25 + rand() * 2.4)
+      }
+      rod(
+        vil,
+        vec(x, 0, z),
+        vec(x + rand() * 0.5 - 0.25, rand() * 0.62, z + 0.12),
+        rand() * 0.13 + 0.02,
+        rand() > 0.4 ? 0x878044 : 0xaf9959,
+        0.001,
+        3,
       )
     }
-    // A walkable central freight bridge
-    let x = s * 8
-    block(x, 0, 0, 3.4, 3, 4.2)
-    for (let t of [-1, 1]) {
-      for (let i = 0; i < 14; i++) {
-        let h = (3 * (14 - i)) / 14,
-          z = t * (2.31 + i * 0.42)
-        block(x, 0, z, 3.1, h, 0.42, steel)
-        trim(x, h - 0.04, z + t * 0.21, 3.12, 0.08, 0.03, 0xc39a53)
-      }
-      pipe([x + s * 1.53, 4, t * 2.1], [x + s * 1.53, 1, t * 8], 0.045, yellow)
-      for (let i = 0; i < 4; i++)
-        trim(x + s * 1.53, 3.5 - i, t * (2.1 + i * 1.96), 0.08, 1, 0.08, yellow)
-    }
-    if (!indoor) rail(x + s * 1.62, 0, 4.2, 3, 1)
-    rail(2.15 * s, s * 1.34, 4.3)
-    trim(0, 2.66, 1.28 * s, 13, 0.38, 0.16, orange)
-    block(4.65 * s, 2.99, 0, 2.1, 1.16, 1.68, steel)
-    // Divergent routes off spawn
-    container(-6 * s, 16 * s, true, s == 1 ? blue : orange)
-    crate(-2.05 * s, 16 * s)
-    crate(5.5 * s, 19.2 * s, 1.05, 2.1)
-    crate(7.7 * s, 19.2 * s, 2.1, 2.1)
-    block(1.5 * s, 0, 12 * s, 5.1, 1.18, 1.12)
-    trim(1.5 * s, 1, 12 * s, 5.14, 0.2, 1.16, yellow)
-    container(11.85 * s, 11.8 * s, false, 0x496874)
-    block(-4.3 * s, 0, 7.4 * s, 3, 4.25, 3.45)
-    trim(-4.3 * s, 4.24, 7.4 * s, 3.3, 0.24, 3.75, steel)
-    trim(-4.3 * s, 2.95, 7.4 * s, 3.04, 2.38, 3.49, s == 1 ? orange : blue)
-    sign(
-      root,
-      -4.3 * s,
-      2.98,
-      9.16 * s,
-      2.5,
-      1.9,
-      s == 1 ? 'A' : 'B',
-      s == 1 ? '#c55223' : '#345963',
-      '#efe7d5',
-      s == 1 ? 0 : Math.PI,
-    )
-    crate(3.4 * s, 5.3 * s, 1.82, 1.84)
-    crate(1.65 * s, 5.3 * s)
-    crate(-13.4 * s, 6 * s, 1.12, 2.2)
-    block(-13.4 * s, 0, 8.7 * s, 3.7, 1.04, 0.8)
-    if (indoor) {
-      crate(14 * s, 1 * s, 2.41, 2.15)
-      crate(12 * s, -1.5 * s, 1.05, 2.1)
-      container(-13 * s, 18 * s, false, 0x646854)
-      crate(1.5 * s, 10.35 * s, 2.1, 1.9)
-    } else {
-      container(13.8 * s, 0.4 * s, false, s == 1 ? orange : blue)
-      crate(18 * s, 1 * s, 1.14, 2.1)
-      crate(18 * s, -1.15 * s, 2.28, 2.1)
-    }
-    // Overhead mains
-    for (let i = 0; i < 2; i++) {
-      let z = s * (11 + i * 0.95)
-      pipe([-21, 5.2, z], [21, 5.2, z], 0.35, i ? steel : 0xc46133)
-      for (let j = -18; j <= 18; j += 3) pipe([j, 5.2, z], [j + 0.12, 5.2, z], 0.4, ink)
-    }
-    for (let i of [-10.2, 10.2]) {
-      block(i, 0, s * 11.45, 0.36, 5, 0.48, steel)
-      trim(i, 4.72, s * 11.45, 0.62, 0.24, 2.4, ink)
-      trim(i, 1.2, s * 11.45, 0.39, 0.45, 0.53, yellow)
-    }
-    if (indoor) {
-      // Two overhead galleries lead from the main bridge to the service roofs
-      block(13 * s, 2.73, 0, 7, 0.27, 2.35, steel)
-      block(16.9 * s, 2.73, 0, 2.35, 0.27, 14.9, steel)
-      for (let t of [-1, 1]) {
-        rail(12.64 * s, t * 1.13, 5.9)
-        for (let j = 0; j < 5; j++) trim(16.9 * s, 2.66, t * (j * 1.45 + 0.1), 2.45, 0.21, 0.12, ink)
-        rail(18 * s, t * 3.6, 7.2, 3, 1)
-      }
-      crate(-1.2 * s, 17.45 * s, 1.13, 1.85)
-      for (let j = 0; j < 9; j++) trim((j - 4) * 4.8, 11.5, s * 16, 1.8, 0.16, 5.4, steel)
-      for (let x of [-16, -10, 11, 16]) {
-        crate(x, 22 * s, 2.18, 2.15)
-        crate(x, 22 * s, 1.1, 2.12, 2.18)
-        crate(x + (x < 0 ? 2.15 : -2.15), 22 * s, 1.1, 2.12)
-      }
-      for (let i = -24; i <= 24; i += 3) {
-        trim(20.42 * s, 9, i, 0.16, 2.25, 2.76, 0x9ab9c2)
-        for (let y of [8.4, 9.3]) trim(20.28 * s, y, i, 0.14, 0.08, 3, steel)
-      }
-      for (let i = -24; i <= 24; i += 6) {
-        trim(20 * s, 5, i, 0.53, 10, 0.55, ink)
-        trim(13 * s, 11, i, 15, 0.3, 5.9, siding)
-        trim(0, 10.3, i, 41, 0.45, 0.32, ink)
-        trim(0, 8.94, i, 41, 0.17, 0.21, steel)
-        for (let j = 0; j < 20; j += 1.6)
-          trim(s * (j + 0.7), 9.62, i, 0.13, 2.1, 0.12, steel).rotation.z = j % 3.2 < 1 ? 0.82 : -0.82
-      }
-    } else {
-      // dam buttresses
-      for (let i = -6; i <= 6; i++) {
-        rand()
-        block(i * 7, -3, s * 43, 7, 18, 6, concrete, false)
-        for (let j of [-2.25, -0.85, 0.85, 2.25]) {
-          box(vil, i * 7 + j, 13.4, s * 39.2, 0.11, 3, 0.13, ink)
-          box(vil, i * 7 + j, 16.4, s * 39.9, 0.064, 1.28, 0.064, steel)
-        }
-        for (let j of [16.2, 16.93]) box(vil, i * 7, j, s * 39.9, 7, 0.09, 0.09, yellow)
-        if (i % 3 == 1) {
-          for (let j = 0; j < 10; j++)
-            box(vil, i * 7, 0.75 + j * 1.15, 39.82 * s, 6.2, 0.34, 0.42, steel)
-        }
-        box(vil, i * 7, 7, s * 39, 1.7, 18, 2.6, 0xb4b3a9).rotation.x = 0.21 * s
-        box(vil, i * 7, 13.1, s * 39.9, 6.1, 3, 1, steel)
-        box(vil, i * 7, 16, s * 40, 0.37, 4, 0.37, steel)
-        box(vil, i * 7, 17.6, s * 40, 6.95, 0.15, 0.15, yellow)
-        if (i % 3 == 0) {
-          box(vil, i * 7, 18, s * 42, 5, 6, 6, light)
-          box(vil, i * 7, 19.4, s * 38.99, 4.6, 1.1, 0.3, ink)
-          box(vil, i * 7, 21, s * 42, 5.6, 0.36, 6.45, steel)
-        }
-      }
-    }
-    // Industrial pipe collars, structural braces, lighting poles and insulators
-    for (let x of [-10.22, 10.22]) {
-      for (let i = 0; i < 4; i++) trim(x, 3.95 + i * 0.17, 11.37 * s, 0.44, 0.065, 0.51, 0x927045)
-      for (let j of [-1, 1]) pipe([x, 3.2, 11.5 * s], [x + j * 1.72, 4.86, 11.5 * s], 0.085, steel)
-      box(vil, x, 4.32, s * 26, 0.13, 8.65, 0.15, ink)
-      for (let j of [-1, 1]) {
-        box(vil, x + j * 0.34, 8.6, s * 26, 0.62, 0.46, 0.38, ink)
-        box(vil, x + j * 0.34, 8.59, s * 25.8, 0.53, 0.38, 0.07, 0xffecd1)
-      }
-    }
-    for (let j = 0; j < 3; j++) {
-      for (let i = -20; i < 20; i += 2) {
-        let h = (x) => 7.9 + 0.005 * x * x - j * 0.22
-        line([i, h(i), s * (17 + j * 0.4)], [i + 2, h(i + 2), s * (17 + j * 0.4)], 0.022, ink)
-      }
-    }
-    for (let i of [-1, 1]) {
-      line([i * 20, 0, s * 17.45], [i * 20, 10.2, s * 17.45], 0.11, steel)
-      for (let j = 0; j < 3; j++)
-        line([i * 20, 9.89 - 0.22 * j, s * 16.3], [i * 20, 9.89 - 0.22 * j, s * 18.6], 0.054, ink)
-    }
-    // Substation towers and hanging cables
-    for (let i of [-1, 1]) {
-      let x = s * 26,
-        z = i * 24
-      for (let t of [-1, 1]) {
-        line([x + 3 * t, 0, z], [x + 0.45 * t, 20, z], 0.15, steel)
-        for (let j = 0; j < 5; j++)
-          line(
-            [x + (3 - j * 0.51) * t, j * 4, z],
-            [x - (2.49 - j * 0.51) * t, j * 4 + 4, z],
-            0.08,
-            steel,
-          )
-      }
-      for (let h of [14, 17, 20]) {
-        line([x - 4, h, z], [x + 4, h, z], 0.15, steel)
-        for (let j = -26; j < 26; j += 2) {
-          let y = (u) => h - 0.0045 * (676 - u * u)
-          line([j, y(j), z], [j + 2, y(j + 2), z], 0.028, ink)
-        }
-      }
-    }
   }
-  block(0, 2.58, 0, 12.65, 0.42, 2.65, steel)
-  for (let x of [-4.9, 4.9]) block(x, 0, 0, 0.46, 2.6, 2.5, ink)
-  // Forest, escarpment, weeds
-  if (!indoor) landscape(root)
-  for (let i = 0; i < 850; i++) {
-    let x = (rand() > 0.5 ? -1 : 1) * (18 + rand() * 2.6),
-      z = rand() * 54 - 27
-    if (i < 380) {
-      x = rand() * 40 - 20
-      z = (rand() > 0.5 ? -1 : 1) * (25 + rand() * 2.4)
-    }
-    rod(
-      vil,
-      vec(x, 0, z),
-      vec(x + rand() * 0.5 - 0.25, rand() * 0.62, z + 0.12),
-      rand() * 0.13 + 0.02,
-      rand() > 0.4 ? 0x878044 : 0xaf9959,
-      0.001,
-      3,
+  if (indoor) {
+    // Warm workshop lamps, glass window muntins, scattered motes in the skylights.
+    const bulbs = new T.InstancedMesh(
+      new T.CylinderGeometry(0.31, 0.31, 0.06, 12),
+      new T.MeshBasicMaterial({ color: 0xffefc1 }),
+      10,
     )
+    let index = 0
+    for (let s of [-1, 1]) {
+      for (let z = -24; z <= 24; z += 12) {
+        const x = s * 12
+        pipe([x, 10, z], [x, 7.3, z], 0.025, ink)
+        pipe([x, 7.4, z], [x, 7, z], 0.148, steel, 0.447)
+        bulbs.setMatrixAt(index++, new T.Matrix4().makeTranslation(x, 6.98, z))
+        trim(s * 20, 4.25, z, 0.73, 0.35, 0.67, orange)
+      }
+      for (let z = -24; z <= 24; z += 3) {
+        for (let k of [-0.88, 0, 0.88]) trim(s * 20.3, 9, z + k, 0.082, 2.22, 0.064, ink)
+        trim(s * 20.3, 7.82, z, 0.41, 0.128, 3, ink)
+      }
+    }
+    root.add(bulbs)
+    const dust = new T.BufferGeometry(),
+      points = []
+    for (let j = 0; j < (cheap ? 130 : 460); j++) {
+      const y = 0.15 + 10.37 * rand()
+      points.push((10.8 - y) * 0.757 + rand() * 8 - 4, y, rand() * 51 - 25.5)
+    }
+    dust.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+    const specks = new T.Points(
+      dust,
+      new T.PointsMaterial({
+        color: 0xffe7c6,
+        size: 0.038,
+        transparent: true,
+        opacity: 0.43,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    )
+    root.add(specks)
+    animate = (t) => {
+      specks.position.set(0.38 * Math.sin(t * 0.53), 0.18 * Math.sin(t * 0.9), 0.31 * Math.cos(t * 0.46))
+    }
   }
   // Contact shading and grit at the foot of solids
   let layer = document.createElement('canvas')
@@ -579,7 +680,9 @@ export function world(scene, indoor) {
   bake(vil, false)
   bake(solid, true)
   for (let o of vil.children) finish(o.material, 'world')
-  return { blocks, root }
+  if (indoor || arena >= 2)
+    for (let o of solid.children) finish(o.material, ['', 'hall', 'grove', 'wet', 'port'][arena])
+  return { blocks, root, animate }
 }
 export function lighting(s, low) {
   s.fog = new T.FogExp2(0xc7d4d9, 0.0106)
