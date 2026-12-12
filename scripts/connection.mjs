@@ -38,3 +38,16 @@ try {
   r.close()
 }
 console.log('PASS • stale packets ignored, direct session sleeps, relay wakes on disconnect')
+
+for (const hp of [100, 200, 500]) {
+  const host = new Room(null, 1, 'Blue', () => {}, assert.fail, hp)
+  const guest = new Room(host.id, 1, 'Red', () => {}, assert.fail, 100)
+  assert.equal(guest.hp, null)
+  guest.consume(host.packet())
+  assert.equal(guest.hp, hp)
+  host.consume(JSON.stringify({ mode: 'lobby', maxHP: 500, seq: 1 }))
+  assert.equal(host.hp, hp)
+  guest.consume(JSON.stringify({ mode: 'game', maxHP: 100, seq: 2 }))
+  assert.equal(guest.hp, hp)
+}
+console.log('PASS • 100%, 200% and 500% room health stays locked to the host')

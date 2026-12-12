@@ -11,10 +11,12 @@ export function gun(k) {
   const g = group(),
     b = (x, y, z, w, h, d, c = black) => box(g, x, y, z, w, h, d, c, true)
   const tube = (z, z1, r, c, y = 0) => rod(g, vec(0, y, z), vec(0, y, z1), r, c, r, 12)
-  let side = k == 1,
+  let side = k == 1 || k >= 8,
     long = k == 3,
     base = k == 2,
-    accent = long ? 0x81705b : base ? 0x404a50 : 0x334048
+    accent =
+      [, , , , , 0x864d30, 0x637044, 0x325962, 0x5a4076, 0x954c32][k] ||
+      (long ? 0x81705b : base ? 0x404a50 : 0x334048)
   if (k == 0) {
     b(0, 0, -0.26, 0.048, 0.077, 0.27, trim)
     b(0, 0, -0.08, 0.053, 0.08, 0.15, black)
@@ -71,6 +73,21 @@ export function gun(k) {
       b(0, 0.1, -0.245, 0.014, 0.032, 0.02, orange)
     }
   }
+  // Numbered enamel stripes and a luminous power gauge for the alternate kits.
+  if (k >= 5) {
+    const edge = [0xffac52, 0xc3cd78, 0x60efea, 0xd9a4ff, 0xff712b][k - 5]
+    for (const dir of [-1, 1]) {
+      for (let i = 0; i < (k === 5 ? 3 : k === 8 ? 2 : 1); i++)
+        b(dir * 0.055, 0.036, -0.08 + i * 0.032, 0.009, 0.022, 0.016, edge).rotation.x = -0.31
+      if (!side) {
+        b(dir * 0.078, 0.174, -0.044, 0.011, 0.092, 0.006, accent)
+        b(dir * 0.052, 0.243, -0.045, 0.019, 0.012, 0.007, edge)
+      }
+    }
+    if (k === 6) b(0, -0.15, -0.185, 0.23, 0.16, 0.225, accent)
+    if (k === 7) for (let i = 0; i < 4; i++) b(0, 0.095, -0.05 + i * 0.028, 0.069, 0.009, 0.01, edge)
+    b(0, 0.004, 0.088, 0.085, 0.035, 0.009, accent)
+  }
   // gloved hands and sleeves
   function arm(a, m, e) {
     limb(g, a, m, 0.105, 0.079, 0x566057)
@@ -91,7 +108,7 @@ export function gun(k) {
     oval(g, ...e, 0.061, 0.062, 0.073, rubber)
   }
   arm([0.295, -0.4, 0.39], [0.046, -0.21, 0.07], [0.007, -0.146, -0.011])
-  if (k > 1) {
+  if (k > 1 && !side) {
     arm([-0.455, -0.34, 0.28], [-0.15, -0.144, -0.235], [-0.068, -0.063, -0.345])
     for (let i = 0; i < 4; i++) b(-0.054, -0.047, -0.29 - i * 0.033, 0.084, 0.09, 0.03, steel)
     b(-0.068, -0.006, -0.35, 0.052, 0.06, 0.136, rubber)

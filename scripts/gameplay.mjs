@@ -14,11 +14,12 @@ const test = new Function(
   'T',
   'assert',
   `
-let room=null,atBase=()=>me.p.z>18,roaming=false,decals=[],S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sway,sprint,aim,hit,injury,flashT,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,fall,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
-let fx=new Proxy({},{get:()=>()=>{}}),$=()=>({hidden:true,classList:{remove(){}}}),save=()=>{}
+let scene=new T.Scene(),room=null,atBase=()=>me.p.z>18,roaming=false,decals=[],S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sway,sprint,aim,hit,injury,flashT,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,fall,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
+let fx=new Proxy({},{get:()=>()=>{}}),$=()=>({hidden:true,classList:{remove(){},toggle(){}}}),save=()=>{}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.sin,cos=Math.cos,PI=Math.PI,rnd=()=>((seed=seed*16807%2147483647)/2147483647);let seed=1248
 ` +
     src.slice(src.indexOf('const weapons'), src.indexOf('let models')) +
+    src.slice(src.indexOf('function doReload()'), src.indexOf('function equip(')) +
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
@@ -33,7 +34,25 @@ for(let m of [0,1,2,3,4]){
  }
  assert(route(vec(0,0,24.5),0,-24.5).length>0, 'missing route across arena '+m)
 
- nextRound()
+ for(let health of [200,500,100]){
+  S.health=health;round=0;nextRound()
+  assert(people.every(p=>p.hp===health))
+  me.hp-=38;me.kit.utility=2;activate();assert.equal(me.hp,health-3)
+  activate();assert.equal(me.hp,health-3)
+ }
+ assert.equal(weapons.length-1+utilities.length+lenses.length+mods.length,30)
+ S.toggleAim=1;requestAim(true);requestAim(false);assert(ads)
+ requestAim(true);assert(!ads)
+ S.toggleAim=0;requestAim(true);assert(ads);requestAim(false);assert(!ads)
+ for(const [index,count] of [[5,3],[8,2],[7,1]]){
+  slot=index;queued=true;delay=0
+  for(let j=0;j<23;j++){delay-=1/90;player(1/90)}
+  assert.equal(ammo[slot],weapons[index].cap-count)
+  assert.equal(me.kit.charge,0)
+  assert.equal(me.kit.burst,0)
+ }
+ round=0;nextRound()
+ assert.equal(me.kit.used,false)
  const run=(t)=>{for(let i=0;i<Math.round(t*90);i++)player(1/90)}
  keys={ShiftLeft:true};run(.5);assert.equal(me.energy,100)
  assert(w.blocks.some(b=>b.surface==='wood'));if(m===2) assert.equal(me.surface,'grass');else if(m!==4)assert(w.blocks.some(b=>b.surface==='metal'))

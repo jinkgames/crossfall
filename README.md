@@ -34,6 +34,12 @@ The browser synthesizes every sound. Headphones help place footsteps to your lef
 
 Press **V** or tap the camera to switch between first person and a shoulder view. The camera pulls in at walls. Movement now blends through strides, sidesteps, jumps and landings. At the end of a match, see each round’s result and duration, choose a rematch or move your bot squad to the next arena.
 
+## Pick the pace
+
+Play with the default **100 HP** or give everyone **200 or 500 HP** for longer encounters. The host sets health for friend duels. Both players see it in the lobby.
+
+Open **Supply** with B in a bot game. Choose from six primaries, three sidearms, three utilities, six optics and twelve upgrades. Every option is free to try in Free roam. Right-click once to zoom and again to pull back. If you prefer holding the button, choose **Settings → Zoom input → Hold**.
+
 ## Your first match
 
 - **Bring a friend.** Choose **Play a friend → Create room → Copy link**. Your friend opens the invite, joins and selects **Ready up**. Select **Start duel** when you're both ready.

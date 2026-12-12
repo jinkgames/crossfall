@@ -450,7 +450,7 @@ export function shot(k = 2, v = 1, p = 0) {
     play('swish', [[0, 0.29, 2400, 340, 0.47, 2, 0.038]], v, p, rate)
     return
   }
-  const f = [1, 1.3, 1.07, 0.76, 0.91][k]
+  const f = [1, 1.3, 1.07, 0.76, 0.91, 1.19, 0.85, 0.69, 1.44, 0.98][k] || 1
   const far = v < 0.38
   play(
     'report' + k + variant + far,
@@ -602,4 +602,41 @@ export function test(map) {
   )
   note(440, 0.32, 0.13, 0.67)
   note(659, 0.5, 0.12, 0.78)
+}
+export function zoom(on) {
+  play(
+    'lens',
+    [
+      [0, 0.101, 1800, 460, 0.19, 2, 0.014],
+      [0.032, 0.062, 365, 180, 0.09],
+      [0.04, 0.09, 820, 1220, 0.06, 2],
+    ],
+    0.74,
+    0,
+    on ? 1.19 : 0.86,
+    0,
+    true,
+  )
+}
+export function purchase() {
+  note(660, 0.092, 0.09, 0)
+  note(990, 0.14, 0.073, 0.058)
+}
+export function utility(i) {
+  const f = [450, 320, 620][i]
+  note(f, 0.24, 0.11, 0)
+  note(f * 1.5, 0.22, 0.086, 0.117)
+  note(f * 2, 0.24, 0.063, 0.205)
+}
+export function charge() {
+  play(
+    'glide',
+    [
+      [0, 0.142, 92, 750, 0.25, 0, 0.018],
+      [0, 0.12, 430, 1700, 0.22, 2, 0.022],
+    ],
+    0.8,
+    0,
+    1,
+  )
 }
