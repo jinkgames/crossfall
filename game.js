@@ -1,3 +1,4 @@
+import { shadows } from './sun.js'
 import { reach } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
@@ -78,6 +79,7 @@ let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPo
     sens: 100,
     zoom: 65,
     toggleAim: 1,
+    reticle: 0,
     fov: null,
     shoulder: 0,
     bob: 80,
@@ -139,6 +141,7 @@ let scene = new T.Scene(),
   renderer,
   level,
   composer,
+  movingShade,
   skipCinema = false,
   mapID = -1,
   blocks = [],
@@ -396,9 +399,13 @@ function init() {
     renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = mobile ? T.BasicShadowMap : T.PCFShadowMap
     scene.userData.onSkyReady = () => {
-      if (level) composer.capture(S.map, people)
+      if (level) {
+        movingShade(people, sun, 0)
+        composer.capture(S.map, people)
+      }
     }
     sun = lighting(scene, mobile)
+    movingShade = shadows(renderer, scene)
     composer = cinema(renderer, scene, cam, weaponScene, handCam)
     size()
     quality()
@@ -457,7 +464,9 @@ function init() {
           : 1.49
     blocks = level.blocks
     composer.bake(blocks)
+    level.animate?.(weatherTime)
     mapID = S.map
+    movingShade(people, sun, 0)
     renderer.shadowMap.needsUpdate = true
     composer.capture(S.map, people)
     navigation()
@@ -845,6 +854,13 @@ function options() {
         [1, 'Toggle'],
         [0, 'Hold'],
       ]) +
+      '<h3>Crosshair</h3>' +
+      opts('reticle', [
+        [0, 'White'],
+        [1, 'Cyan'],
+        [2, 'Lime'],
+        [3, 'Dot'],
+      ]) +
       body +
       option('audioTest', 'Test sound <b>Left · Right · Center</b>') +
       '<h3>Graphics</h3>' +
@@ -910,6 +926,7 @@ function options() {
       sens: 100,
       zoom: 65,
       toggleAim: 1,
+      reticle: 0,
       fov: null,
       shoulder: 0,
       bob: 80,
@@ -2219,17 +2236,20 @@ function animateActor(a, dt) {
   m.x = a.p.x
   m.z = a.p.z
 }
+let lensWater = 0,
+  weatherTime = 0
 function render() {
   const now = performance.now(),
     dt = clamp((now - renderTime) * 0.001, 0.001, 0.08)
   renderTime = now
   for (const actor of people) animateActor(actor, dt)
   if (!reduced.matches) {
-    const ticks = performance.now() * 0.001
+    weatherTime += dt
+    const ticks = weatherTime
     level.animate?.(ticks)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
-  fx.listen(focus.p, focus.yaw, level.root.userData.train)
+  fx.listen(focus.p, focus.yaw, level.root.userData.train, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
@@ -2271,6 +2291,12 @@ function render() {
     aiming,
   )
   cam.updateProjectionMatrix()
+  const dynamicShadows =
+    S.quality === 1 || skipCinema || (mobile && S.quality !== 2)
+      ? 0
+      : S.quality === 2 && !mobile
+        ? 1536
+        : 1024
   for (let a of people) {
     a.root.visible = (a != focus || shoulder) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
@@ -2301,25 +2327,31 @@ function render() {
       }
     }
     a.blob.visible = a.root.visible
-    if (!a.root.visible) continue
-    a.blob.position.copy(a.p)
-    if (a.ground <= 0) {
-      const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
-      a.blob.position.y += 0.04 - depth
-      a.blob.material.opacity = Math.max(0, 1 - depth * 0.63)
-      a.blob.scale.setScalar(1 + Math.min(1, depth) * 0.44)
-    } else {
-      a.blob.scale.setScalar(1)
-      a.blob.material.opacity = 1
+    if (!a.root.visible && (!dynamicShadows || (!a.hp && a.dying <= 0))) continue
+    if (a.root.visible) {
+      a.blob.position.copy(a.p)
+      if (a.ground <= 0) {
+        const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
+        a.blob.position.y += 0.04 - depth
+        a.blob.material.opacity = Math.max(0, 1 - depth * 0.63)
+        a.blob.scale.setScalar(1 + Math.min(1, depth) * 0.44)
+      } else {
+        a.blob.scale.setScalar(1)
+        a.blob.material.opacity = 1
+      }
+      a.blob.position.y += 0.023
     }
-    a.blob.position.y += 0.023
     a.root.position.copy(a.p)
     a.root.position.y -= a.rise
     a.root.scale.y = 1
     a.proxy.scale.y = 1 - a.low * 0.29
     const collapse = a.hp ? 0 : T.MathUtils.smoothstep(1 - a.dying / 0.55, 0, 1)
     a.root.rotation.set(-collapse * 1.13, a.anim.yaw, collapse * 0.53, 'YXZ')
-    pose(a, distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming))
+    pose(
+      a,
+      (!a.root.visible && a !== focus) ||
+        distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming),
+    )
   }
   let k = self ? slot : 2
   let hide = shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
@@ -2389,7 +2421,21 @@ function render() {
     lamp.color.set(S.map === 3 ? 0x99ceff : 0xffdbab)
     if (flash.visible && !reduced.matches) lamp.color.r += flashT * 12
   }
-  composer.draw(!hide, S.map, S.quality, S.lens, mobile, skipCinema)
+  movingShade(people, sun, dynamicShadows)
+  if (S.map === 3 && !reduced.matches && S.lens === 2) {
+    const exposed = wall(cam.position, vec(0, 1, 0), 22) > 21
+    lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
+  } else lensWater = 0
+  composer.draw(
+    !hide,
+    S.map,
+    S.quality,
+    S.lens,
+    mobile,
+    skipCinema,
+    weatherTime,
+    lensWater * (1 - 0.93 * aiming),
+  )
   hud(self, aiming)
 }
 function hud(self, a) {
@@ -2545,18 +2591,31 @@ function hud(self, a) {
     ctx.restore()
   }
   if (self && me.hp && a < 0.86 && !reload) {
-    let gap = 4 + disp * 13 + me.speed * 1.65
-    for (let [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      line(m + dx * gap, n + dy * gap, m + dx * (gap + 6), n + dy * (gap + 6), '#06151aab', 3.2)
-      line(m + dx * gap, n + dy * gap, m + dx * (gap + 6), n + dy * (gap + 6), 'white', 1.6)
-    }
-    ctx.fillStyle = 'white'
-    ctx.fillRect(m - 1, n - 1, 2, 2)
+    const ink = ['#ffffff', '#60faff', '#cfff58', '#ffffff'][S.reticle] || '#ffffff'
+    const scale = clamp(Math.min(w, h) / 710, 0.93, 1.58)
+    const gap = (4.5 + disp * 13 + me.speed * 1.65) * scale
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.shadowBlur = 0
+    if (S.reticle !== 3)
+      for (let [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const end = gap + 6 * scale
+        line(m + dx * gap, n + dy * gap, m + dx * end, n + dy * end, '#021017ef', 4 * scale)
+        line(m + dx * gap, n + dy * gap, m + dx * end, n + dy * end, ink, 1.85 * scale)
+      }
+    ctx.beginPath()
+    ctx.arc(m, n, (S.reticle === 3 ? 2.26 : 1.52) * scale, 0, 2 * PI)
+    ctx.lineWidth = 2.5 * scale
+    ctx.strokeStyle = '#021017ef'
+    ctx.stroke()
+    ctx.fillStyle = ink
+    ctx.fill()
+    ctx.restore()
   }
   if (hit > 0) {
     const r = 6 + 4 * (hit / 0.16) ** 2

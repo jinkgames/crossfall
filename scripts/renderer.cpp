@@ -160,6 +160,25 @@ void main(){
 )glsl",
 // Linear composite with edge-aware resolve, film shoulder, and off-axis ghosting.
 R"glsl(
+// Transient water beads refract a small patch of the image. Only the outside
+// of the frame is affected, and a sheltered camera sheds water over time.
+uniform vec2 rain;
+vec3 bead(vec2 uv,float zoom,float t){
+ vec2 p=uv*zoom*vec2(texel.y/texel.x,1.);
+ vec2 cell=floor(p);
+ vec3 seed=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
+ seed+=dot(seed,seed.yzx+19.19);
+ seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+ float age=fract(seed.z+t*(.153+.202*seed.x));
+ float size=.052+.087*seed.y;
+ vec2 q=fract(p)-(.22+.56*seed.xy);
+ q.y+=.118*age*age;
+ q.x+=q.y*(.21*seed.x-.1);
+ q.y*=.94-.29*age;
+ float d=length(q)/size;
+ float fade=smoothstep(0.,.09,age)*(1.-smoothstep(.37,.97,age));
+ return vec3(q/size,(1.-smoothstep(.5,1.24,d))*fade*step(.48,seed.z));
+}
 float luma(vec3 v){return dot(v,vec3(.2126,.7152,.0722));}
 vec3 film(vec3 c){
  c=max(vec3(0.),c);
@@ -189,6 +208,28 @@ void main(){
  vec3 ghost=texture2D(aux1,.5-q*.88).rgb;
  color+=glow*.105+param*(vec3(.24,.47,.81)*flare+vec3(.12,.18,.24)*core);
  color+=ghost*vec3(.018,.044,.038)*param*smoothstep(.005,.15,r2);
+ // A second internal reflection has a different focal plane. Split only
+ // its highlights so fine world detail and the HUD stay in registration.
+ vec2 reflection=.5-q*.58;
+ vec2 split=q*.026;
+ vec3 fringe=vec3(texture2D(aux1,reflection-split).r,
+                  texture2D(aux1,reflection).g,
+                  texture2D(aux1,reflection+split).b);
+ color+=max(fringe-.16,vec3(0.))*param*vec3(.105,.042,.011)*smoothstep(.006,.16,r2);
+ if(rain.y>.002&&r2>.069){
+   vec3 drop=bead(uv0,10.,rain.x);
+   vec3 fine=bead(uv0+vec2(2.3,1.7),23.,rain.x*.72);
+   if(fine.z>drop.z)drop=fine;
+   float wet=rain.y*drop.z*smoothstep(.069,.21,r2);
+   if(wet>.001){
+     vec2 bent=uv0-vec2(texel.x/texel.y,1.)*drop.xy*.024;
+     vec3 through=texture2D(src,bent).rgb;
+     float rim=smoothstep(.34,1.,length(drop.xy));
+     float spot=max(0.,dot(drop.xy,vec2(-.57,.82)));
+     vec3 flash=texture2D(aux1,bent).rgb+vec3(.088,.139,.18);
+     color=mix(color,through*(1.-.39*rim)+flash*(.079+spot*spot*1.23),.71*wet);
+   }
+ }
  color*=gain*(1.02-.45*r2);
  vec3 mapped=film(color);
  float y=luma(mapped);
@@ -206,7 +247,7 @@ void main(){
 API(shader) const char* shader(int i){return i>=0 && i<4 ? stages[i] : nullptr;}
 enum Buffer{Display,World,Bright,Temp,Glow,Line,Wing};
 API(frame) void frame(int width,int height,int mode,int district,int foreground,float intensity){
-  if(!mode){geometry(Display,foreground);return;}
+  if(!mode||district<0||district>=5||width<=0||height<=0){geometry(Display,foreground);return;}
   int q=mode==1?5:4;
   int w=(width+q-1)/q,h=(height+q-1)/q;
   target(World,width,height,1,mode>=3?2:0);

@@ -1,3 +1,4 @@
+import { receive } from './sun.js'
 import * as T from 'three'
 // A tileable noise atlas. Every octave is periodic and computed just once.
 let atlas
@@ -242,8 +243,20 @@ export function finish(material, style) {
  outgoingLight+=diffuseColor.rgb*vec3(.82,.52,.23)*pockets*sunny;
  outgoingLight+=vec3(.026,.016,.008)*smoothstep(5.,32.,length(pp-cameraPosition))*sunny;
  `
-       : style === 'hall'
+       : style === 'port'
          ? `
+ // Sheltered arcade, soot under sills and repaired plaster near the water.
+ vec3 weathering=texture2D(patina,panelUV*.22).rgb;
+ float grout=abs(fract(panelUV.y*2.6+.036*weathering.r)-.5);
+ float plaster=1.-smoothstep(.013,.021+fwidth(grout),grout);
+ float outer=smoothstep(34.,52.,abs(pp.z));
+ outgoingLight*=1.-.073*plaster*vertical;
+ outgoingLight*=1.-.38*outer;
+ outgoingLight*=1.-.25*(1.-smoothstep(.7,2.51,pp.y))*(.52+grime.r)*vertical;
+ outgoingLight+=vec3(.064,.043,.024)*vertical*stain*lower;
+ `
+         : style === 'hall'
+           ? `
  // Diffuse secondary light under the lanterns and bands through the clerestory.
  vec3 pos=rawPoint;
  vec2 cell=vec2(abs(pos.x)-12.,mod(pos.z+6.,12.)-6.);
@@ -280,7 +293,7 @@ export function finish(material, style) {
  outgoingLight+=vec3(.011,.0099,.0075)*scatter;
 
  `
-         : ''
+           : ''
  }
  ${
    held
@@ -340,6 +353,7 @@ export function finish(material, style) {
  #include <opaque_fragment>
  `,
         )
+    if (world) receive(s)
   }
   return material
 }

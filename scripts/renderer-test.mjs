@@ -50,6 +50,15 @@ for (let map = 0; map < 5; map++)
     assert.equal(calls.length, mode ? 7 : 1)
     assert.equal(calls.at(-1)[1], 0)
   }
+for (const invalid of [
+  [640, 360, 2, 99],
+  [640, 360, 2, -1],
+  [0, 360, 2, 2],
+]) {
+  calls.length = 0
+  mod.frame(...invalid, 1, 1)
+  assert.deepEqual(calls, [['geometry', 0, 1]])
+}
 assert(readFileSync('dist/index.html', 'utf8').includes(bytes.toString('base64')))
 console.log(
   'PASS • C++ ambient volume, HDR frame graph and direct fallback. Example bake took ' +
@@ -107,3 +116,25 @@ for (const map of ['night-line', 'alder-mill', 'foundry', 'spillway', 'sunport']
   assert(page.includes(readFileSync('screens/previews/level-' + map + '.jpg').toString('base64')))
 }
 console.log('PASS • indexed batches, all ten first-person models, five embedded previews')
+
+const { world } = await import('../world.js')
+for (let map = 0; map < 5; map++) {
+  const { root, animate } = world(new T.Scene(), map, true)
+  animate?.(1.7)
+  root.updateMatrixWorld(true)
+  let meshes = 0
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    meshes++
+    assert(o.matrixWorld.elements.every(Number.isFinite), 'invalid transform on map ' + map)
+    const g = o.geometry
+    assert(g.attributes.position.array.every(Number.isFinite), 'invalid vertex on map ' + map)
+    if (g.index)
+      assert(
+        g.index.array.every((i) => i < g.attributes.position.count),
+        'invalid index on map ' + map,
+      )
+  })
+  assert(meshes > 0)
+}
+console.log('PASS • animated scene transforms, vertex positions and indices in five arenas')

@@ -1,3 +1,4 @@
+import { coast } from './coast.js'
 import { foliage } from './flora.js'
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
@@ -263,7 +264,8 @@ export function district({
       ]) {
         block(x * s, 0, z * s, w, h, d, concrete)
         trim(x * s, h - 0.21, z * s, w + 0.05, 0.17, d + 0.05, ochre)
-        for (let j of [-1, 1]) trim(x * s + j * w * 0.36, h * 0.5, z * s, 0.071, h + 0.05, d + 0.07, ink)
+        for (let j of [-1, 1])
+          trim(x * s + j * w * 0.36, h * 0.5, z * s, 0.071, h + 0.05, d + 0.07, ink)
       }
       crate(-10 * s, 11 * s, 1.6, 2)
       crate(s * 3, 20 * s, 1.04, 1.85)
@@ -275,6 +277,7 @@ export function district({
     lightBatches(root, lit, glow)
     weather(root, cheap, updates)
   } else {
+    coast(root, updates, cheap, trim, pipe)
     seascape(root, updates, cheap)
     updates.push(fabric.build())
   }
@@ -409,12 +412,6 @@ export function district({
       trim(x + Math.sin(i * 0.628) * 1.49, 15, z + Math.cos(i * 0.628) * 1.49, 0.11, 2.24, 0.11, ink)
     pipe([x, 16.22, z], [x, 17.87, z], 2.17, red, 0.1)
     pipe([x, 17, z], [x, 19.36, z], 0.08, ink)
-    for (let j = 0; j < 16; j++) {
-      let x = rand() * 106 - 53,
-        z = s * (68 + rand() * 23),
-        h = rand() * 12 + 1.8
-      pipe([x, -5, z], [x, h, z], 9, 0x798576, 3.25)
-    }
   }
 }
 
@@ -504,17 +501,35 @@ function weather(root, cheap, updates) {
    varying vec2 asphalt;
    uniform sampler2D tDiffuse,grit;
    uniform float clock;
+   vec2 splashes(vec2 pt){
+     vec2 id=floor(pt);
+     vec3 seed=fract(vec3(id.xyx)*vec3(.1031,.11369,.13787));
+     seed+=dot(seed,seed.yzx+19.19);
+     seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+     vec2 v=fract(pt)-(.35+.3*seed.xy);
+     float age=fract(clock*(.73+seed.x*.63)+seed.z);
+     float r=length(v),edge=r-age*.36;
+     float attenuation=1.-smoothstep(.1,.56,age);
+     float wave=sin(edge*118.)*exp(-abs(edge)*38.);
+     return v/max(r,.01)*wave*attenuation;
+   }
    void main(){
      vec4 n=texture2D(grit,asphalt*.118);
      vec4 fine=texture2D(grit,asphalt*.67);
      float wet=smoothstep(.47,.71,n.r+.21*fine.r);
      vec2 ripple=texture2D(grit,asphalt*.31+vec2(.024,-.037)*clock).ba-.5;
      vec2 bend=(.53*ripple+.62*(fine.ba-.5)+.47*(n.ba-.5))*(.035-.022*wet);
+     float local=1.-smoothstep(.028,.21,length(fwidth(asphalt)));
+     vec2 impact=vec2(0.);
+     if(local>.001){
+       impact=splashes(asphalt*1.64)+splashes(asphalt*2.71+vec2(.15,.71));
+       bend+=impact*local*.017*(.43+.57*wet);
+     }
      vec2 uv=vUv.xy/vUv.w+bend;
      vec3 col=texture2D(tDiffuse,uv).rgb;
      col+=texture2D(tDiffuse,uv+bend*.54).rgb;
      col+=texture2D(tDiffuse,uv-bend*.54).rgb;
-     gl_FragColor=vec4(col*.31,.14+.39*wet);
+     gl_FragColor=vec4(col*.31+local*abs(impact.y)*vec3(.095,.158,.22),.14+.39*wet);
      #include <colorspace_fragment>
    }`
   root.add(mirror)
@@ -566,7 +581,10 @@ function seascape(root, updates, cheap) {
   sea.uniforms.foam = { value: noiseTexture() }
   sea.vertexShader =
     'varying vec3 point;\n' +
-    sea.vertexShader.replace('void main() {', 'void main() { point=(modelMatrix*vec4(position,1.)).xyz;')
+    sea.vertexShader.replace(
+      'void main() {',
+      'void main() { point=(modelMatrix*vec4(position,1.)).xyz;',
+    )
   sea.fragmentShader = `
     varying vec4 vUv;varying vec3 point;
     uniform sampler2D foam,tDiffuse;uniform float clock;

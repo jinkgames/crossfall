@@ -12,15 +12,15 @@ We built Crossfall for the kind of match you could squeeze in between classes. B
 
 ## Three new places to play
 
-**Night Line** puts you on the late shift at Central Station. Follow the glow of the ticket booths through the rain or climb to the platform as the last train rolls past. The signs, sky and players reflect in the wet street below.
+**Night Line** puts you on the late shift at Central Station. Follow the glow of the ticket booths through the rain or climb to the platform as the last train rolls past. The signs, sky and players reflect in the wet street below. In Cinema mode, raindrops catch the light at the edges of your view.
 
 **Alder Mill** opens on a footpath through windblown grass. Take the covered bridge over the clearing or follow the sound of footsteps through the trees. Birds call from different sides of the valley.
 
 ![Alder Mill from the woodland approach](screens/alder-mill.jpg)
 
-**Sunport** runs along the waterfront. Look through the striped arches toward the lighthouse or cross the market square beneath strings of pennants. The high walkways give you a clear view across the quay.
+**Sunport** runs along the waterfront. Look through the striped arches toward the lighthouse or cross the market square beneath strings of pennants. Follow the sound of the surf to the sea wall. Four sailboats drift below the village on the cliffs across the channel.
 
-![Sunport from the market arcade](screens/sunport.jpg)
+![Lighthouse, sailboat and cliffside village from Sunport’s sea wall](screens/sunport.jpg)
 
 ## Two returning arenas, remixed
 

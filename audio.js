@@ -19,6 +19,10 @@ let rail,
   screened,
   rain,
   surf,
+  surfPan,
+  nextWave = 0,
+  nextBreath = 0,
+  nextBuoy = 0,
   zone = 0,
   woods,
   songs,
@@ -61,7 +65,8 @@ function atmosphere() {
   motor = gain(bed, 0)
   woods = gain(bed, 0)
   rain = gain(bed, 0)
-  surf = gain(bed, 0)
+  surfPan = panTo(bed, 0)
+  surf = gain(surfPan, 0)
   railPan = panTo(bed, 0)
   rail = gain(railPan, 0)
   railTone = ctx.createOscillator()
@@ -119,11 +124,86 @@ function atmosphere() {
     o.start()
   }
 }
+// Sounds tied to the waterline stay on the ambience bus. The two shores
+// crossfade continuously, without jumping from one ear to the other at midfield.
+function harbor(p, yaw) {
+  const clock = ctx.currentTime
+  const near = Math.min(1, Math.abs(p.z) / 27)
+  const pan = (Math.sin(yaw) * p.z) / -27
+  const swell = 0.89 + 0.11 * Math.sin(clock * 1.04) + 0.065 * Math.sin(clock * 1.51)
+  fade(surf, (0.33 + near * near * 1.09) * swell, 0.18)
+  surfPan.pan?.setTargetAtTime(0.56 * pan, clock, 0.12)
+  if (!ambience || !volumeLevel) return
+  if (nextWave < clock && near > 0.56) {
+    const id = 'shingle'
+    if (!bank.has(id))
+      bank.set(
+        id,
+        synth([
+          [0, 1.6, 111, 360, 0.29, 1, 0.29],
+          [0.12, 1.62, 281, 771, 0.19, 1, 0.35],
+          [0.31, 1.51, 3700, 1080, 0.116, 2, 0.24],
+          [0.39, 0.75, 5110, 4330, 0.043, 2, 0.17],
+          [0.54, 2.19, 940, 350, 0.132, 1, 0.3],
+          [0.87, 1.91, 2110, 4510, 0.034, 2, 0.32],
+        ]),
+      )
+    const v = ctx.createBufferSource()
+    v.buffer = bank.get(id)
+    v.playbackRate.value = 0.83 + 0.27 * random()
+    v.connect(gain(panTo(surf, random() * 1.35 - 0.675), near * 0.84))
+    v.start()
+    nextWave = clock + 1.65 + random() * 2.94
+  }
+  if (nextBuoy < clock && near > 0.62) {
+    const sign = p.z > 0 ? 1 : -1
+    const dx = -10 * sign - p.x,
+      dz = 44 * sign - p.z
+    const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.hypot(dx, dz)
+    if (!bank.has('buoy'))
+      bank.set(
+        'buoy',
+        synth([
+          [0, 0.21, 1200, 430, 0.093, 1, 0.003],
+          [0.002, 3.8, 427, 426, 0.039, 0, 0.007],
+          [0.005, 2.5, 841, 840, 0.019, 0, 0.009],
+          [0.001, 1.57, 1152, 1149, 0.014, 0, 0.006],
+          [0.007, 2.8, 433, 431, 0.016, 0, 0.011],
+        ]),
+      )
+    const v = ctx.createBufferSource()
+    v.buffer = bank.get('buoy')
+    v.connect(panTo(surf, side * 0.59))
+    v.start()
+    nextBuoy = clock + 13 + random() * 11
+  }
+}
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, train) {
-  if (!ctx || !running || !train || zone !== 3 || ctx.currentTime < acousticTick) return
+export function listen(p, yaw, train, stamina = 100) {
+  if (!ctx || !running || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
+  if (stamina < 36 && volumeLevel && ambience && ctx.currentTime > nextBreath) {
+    const effort = (36 - stamina) / 36
+    if (!bank.has('exhale'))
+      bank.set(
+        'exhale',
+        synth([
+          [0, 0.81, 930, 2150, 0.13, 2, 0.115],
+          [0.06, 0.67, 485, 811, 0.113, 1, 0.097],
+          [0.4, 0.97, 1760, 612, 0.185, 1, 0.091],
+          [0.44, 1.07, 562, 303, 0.21, 1, 0.12],
+        ]),
+      )
+    const breath = ctx.createBufferSource()
+    breath.buffer = bank.get('exhale')
+    breath.playbackRate.value = 0.93 + random() * 0.11 + effort * 0.085
+    breath.connect(gain(bed, 0.24 + 0.48 * effort))
+    breath.start()
+    nextBreath = ctx.currentTime + 1.37 - 0.32 * effort
+  }
+  if (zone === 4) return harbor(p, yaw)
+  if (!train || zone !== 3) return
   const dx = train.x + 9.47 - p.x,
     dz = train.z - p.z
   const distance = Math.hypot(dx, dz, 8 - p.y)
@@ -208,6 +288,7 @@ export function init() {
 }
 export function air(on, map = zone) {
   running = on
+  if (zone !== map && ctx) nextBuoy = ctx.currentTime + 2.5
   zone = map
   indoors = map === 1
   if (!bed) return

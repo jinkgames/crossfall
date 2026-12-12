@@ -1,3 +1,4 @@
+import { receive } from './sun.js'
 import { meadow } from './flora.js'
 import * as T from 'three'
 import { landscape } from './terrain.js'
@@ -7,7 +8,7 @@ import { noiseTexture, visibility } from './finish.js'
 // alpha-tested batches regardless of the number of branches in the clearing.
 const seed = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647
 const tau = 2 * Math.PI
-let canopy, soil
+let canopy, soil, turf, bunches
 function canvas(size) {
   const c = document.createElement('canvas')
   c.width = c.height = size
@@ -58,6 +59,78 @@ export function pathDistance(x, z) {
     Math.abs(z - 0.19 * x) * 1.5,
     Math.abs(Math.abs(x) - 13 + Math.sin(z * 0.31)),
   )
+}
+// A repeatable tile of dry leaves, moss, seed husks and fallen needles.
+// The visible blades above it use their own geometry and wind field.
+function mulchTexture() {
+  const c = canvas(512),
+    r = seed(3152)
+  c.fillStyle = '#787262'
+  c.fillRect(0, 0, 512, 512)
+  for (let j = 0; j < 15500; j++) {
+    const x = 512 * r(),
+      y = 512 * r(),
+      a = r() * tau
+    const w = 0.28 + 1.34 * r(),
+      l = 1.4 + r() ** 3 * 14
+    const dx = Math.cos(a) * l,
+      dy = Math.sin(a) * l
+    const color = ['#827b5b', '#ab9e76', '#514530', '#b1a471', '#746d49', '#958457', '#cbbb8f'][j % 7]
+    const draw = (u, v) => {
+      c.lineWidth = w + 0.65
+      c.strokeStyle = '#33261788'
+      c.beginPath()
+      c.moveTo(u + 0.5, v + 1)
+      c.lineTo(u + dx + 0.5, v + dy + 1)
+      c.stroke()
+      c.lineWidth = w
+      c.strokeStyle = color
+      c.beginPath()
+      c.moveTo(u, v)
+      c.lineTo(u + dx, v + dy)
+      c.stroke()
+    }
+    draw(x, y)
+    if (x < 18 || x > 494) draw(x + (x < 18 ? 512 : -512), y)
+    if (y < 18 || y > 494) draw(x, y + (y < 18 ? 512 : -512))
+  }
+  const tex = texture(c)
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.anisotropy = 4
+  return tex
+}
+function tuftTexture() {
+  const c = canvas(256),
+    r = seed(976)
+  for (let i = 0; i < 300; i++) {
+    const u = 39 + r() * 178,
+      x = u + (r() - 0.5) * Math.min(117, 2 * Math.min(u, 256 - u)),
+      y = 241 - 225 * Math.pow(r(), 1.7) * (0.38 + 0.6 * Math.sin((u / 256) * Math.PI)),
+      w = 1 + 3.6 * r(),
+      k = 0.26 + 0.72 * r()
+    const bend = (u + x) * 0.5 + (r() - 0.5) * 23
+    const grad = c.createLinearGradient(0, 256, 0, y)
+    grad.addColorStop(0, '#241f0f')
+    grad.addColorStop(0.37, 'rgb(' + k * 121 + ',' + k * 129 + ',' + k * 47 + ')')
+    grad.addColorStop(1, 'rgb(' + k * 216 + ',' + k * 209 + ',' + k * 93 + ')')
+    c.fillStyle = grad
+    c.beginPath()
+    c.moveTo(u, 256)
+    c.quadraticCurveTo(bend, (y + 246) * 0.5, x, y)
+    c.quadraticCurveTo(bend + w, (y + 254) * 0.5, u + w, 256)
+    c.fill()
+    if (i % 21 === 0) {
+      c.strokeStyle = '#b29753'
+      c.lineWidth = 2
+      c.beginPath()
+      c.moveTo(x, y)
+      c.lineTo(x + (x - u) * 0.16, y - 14)
+      c.stroke()
+    }
+  }
+  const tex = texture(c)
+  tex.anisotropy = 2
+  return tex
 }
 function terrainTexture() {
   const a = canvas(1024),
@@ -169,24 +242,44 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   earth.material.onBeforeCompile = (s) => {
     s.uniforms.grit = { value: noiseTexture() }
     s.uniforms.field = visibility
+    s.uniforms.mulch = { value: (turf ??= mulchTexture()) }
     s.fragmentShader =
-      'uniform highp sampler3D field;uniform sampler2D grit;\n' +
-      s.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
+      'uniform highp sampler3D field;uniform sampler2D mulch;uniform sampler2D grit;\n' +
+      s.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
      #include <color_fragment>
+     vec2 soilUV=vMapUv*vec2(23.,30.);
+     vec3 bark=texture2D(mulch,soilUV).rgb;
+     vec3 litter=texture2D(mulch,mat2(.57,.82,-.82,.57)*soilUV*.59).rgb;
+     vec3 fibres=mix(bark,litter,.32);
+     float grass=1.-smoothstep(.99,1.59,diffuseColor.r/max(.005,diffuseColor.g));
      vec4 fleck=texture2D(grit,vMapUv*vec2(39.,52.));
      vec4 earth=texture2D(grit,vMapUv*vec2(7.8,10.4));
      vec3 pos=vec3(.5+(vMapUv.x-.5)*44./48.,.5+(.5-vMapUv.y)*58./64.,.016);
      vec2 ao=texture(field,pos).rg;
      diffuseColor.rgb*=1.-min(.76,ao.r*1.52+ao.g*.36);
+     float tone=dot(fibres,vec3(.6,.4,.1));
+     diffuseColor.rgb*=mix(.69+tone*1.68,.28+tone*3.56,grass);
+     diffuseColor.rgb*=mix(vec3(1.),vec3(.73,.90,.78),grass);
      float dapple=earth.r+.46*texture2D(grit,vMapUv*vec2(23.,31.)).r;
      diffuseColor.rgb*=.46+.51*fleck.g+.33*earth.r+.31*fleck.r;
      diffuseColor.rgb*=mix(vec3(.49,.59,.67),vec3(1.31,1.18,1.),smoothstep(.52,.81,dapple));
      diffuseColor.rgb+=vec3(.081,.079,.056)*smoothstep(.79,.98,texture2D(grit,vMapUv*vec2(24.,31.)).r+fleck.g*.21);
-     diffuseColor.rgb+=vec3(.069,.058,.039)*smoothstep(.84,1.,earth.g+.19*fleck.g);
+     diffuseColor.rgb+=vec3(.034,.031,.019)*smoothstep(.84,1.,earth.g+.19*fleck.g);
    `,
-      )
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+     #include <normal_fragment_maps>
+     vec3 localBump=vec3(fleck.b-.5,0.,fleck.a-.5)+.34*vec3(earth.b-.5,0.,earth.a-.5);
+     normal=normalize(normal+mat3(viewMatrix)*localBump*.63);
+     roughnessFactor=clamp(.93-.43*tone,.56,1.);
+   `,
+        )
+    receive(s)
   }
   landscape(root, 30)
   const faded = wood.clone()
@@ -449,9 +542,25 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
     for (let k = 0; k < 24; k++) pipe(at(k / 24), at((k + 1) / 24), 0.027, tar)
   }
   const clock = batch(root, (canopy ??= leafCluster()), leaves, true)
+  const under = []
+  const gen = seed(1470)
+  for (let i = 0; i < (cheap ? 1140 : 4210); i++) {
+    const x = gen() * 41 - 20.5,
+      z = gen() * 55 - 27.5,
+      d = pathDistance(x, z)
+    if (d < 0.81 + gen() * 0.98) continue
+    const h = (0.18 + 0.31 * gen()) * Math.min(1, 0.6 * d),
+      w = 0.56 + 0.63 * gen()
+    const a = tau * gen(),
+      c = tint(gen() > 0.5 ? 0x9cb76d : 0xc6c588, 0.57 + gen() * 0.85)
+    under.push([x, h * 0.41, z, w, h, a, 0.13, c])
+    if (i % 3 === 0) under.push([x + 0.1, h * 0.38, z, w * 0.86, h * 0.89, a + 1.55, -0.15, c])
+  }
+  const floorClock = batch(root, (bunches ??= tuftTexture()), under, false)
   const field = meadow(root, r, cheap, pathDistance)
   return (t) => {
     clock.value = t
+    floorClock.value = t
     field(t)
   }
 }

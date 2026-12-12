@@ -91,6 +91,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
             aux2: { value: null },
             aux3: { value: null },
             texel: { value: new T.Vector2() },
+            rain: { value: new T.Vector2() },
             param: { value: 1 },
             gain: { value: 1 },
           },
@@ -178,7 +179,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
       visibility.value.dispose()
       visibility.value = texture
     },
-    draw(foreground, zone, quality, lens, mobile, low) {
+    draw(foreground, zone, quality, lens, mobile, low, time, water) {
       const w = gl.drawingBufferWidth,
         h = gl.drawingBufferHeight
       mode =
@@ -195,6 +196,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
         return
       }
       try {
+        shaders[3].uniforms.rain.value.set(time, zone === 3 && lens === 2 ? water : 0)
         engine.frame(w, h, mode, zone, +foreground, lens === 2 ? 1 : 0.35)
       } catch (e) {
         console.warn('GPU fallback', e.message)

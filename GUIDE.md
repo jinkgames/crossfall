@@ -15,7 +15,7 @@ Keep the match in the foreground. Rooms expire after an hour. If disconnected, c
 
 ## Listen in stereo
 
-In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. On Night Line, follow the train in stereo as it crosses the station. The rain softens under the bridge. A wall between you and another player mutes the high frequencies of their footsteps.
+In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. On Night Line, follow the train in stereo as it crosses the station. The rain softens under the bridge. At Sunport, turn as you approach the sea wall to hear the surf shift between your ears. Listen for the buoy bell. When stamina runs low, you can hear your breathing. A wall between you and another player mutes the high frequencies of their footsteps.
 
 ## Arena guide
 
@@ -98,6 +98,10 @@ Press **B** in a bot match or choose **Free roam** to try everything at no cost.
 The [community equipment list](https://begone.fandom.com/wiki/Weapons) was a reference for category breadth. Crossfall uses its own items, progression and abilities.
 
 ## Graphics and rendering
+
+In **Settings → Crosshair**, choose White, Cyan, Lime or Dot. Moving players cast shadows in Detail and in Adaptive on desktop when the frame rate allows. For touch controls, choose Detail to enable these shadows. Fast omits them.
+
+On Night Line, Cinema adds droplets at the edges of the view. They fade under shelter and when zooming. The system setting for reduced motion turns the droplets off.
 
 **Settings → Lens effects** includes Cinema, Subtle and Off. Cinema follows visible highlights with soft bloom and horizontal streaks. Subtle reduces the streaks. Off returns to a direct view. Fast also uses the direct path. The frame counter displays HDR when the renderer is working in high dynamic range before mapping the image to a standard display. Adaptive can drop the extra passes if the frame rate falls.
 
