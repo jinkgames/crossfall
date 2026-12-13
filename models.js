@@ -487,8 +487,10 @@ function rig(enemy) {
     oval(calf, 0, -0.026, -0.067, 0.076, 0.097, 0.042, gear)
     box(calf, 0, -0.025, -0.104, 0.102, 0.107, 0.03, steel, true)
     rod(calf, vec(0, -0.102, 0), vec(0, -0.074, 0), 0.092, gear)
+    // A separate ankle keeps the sole level while the shin bends.
+    const boot = group()
     loft(
-      calf,
+      boot,
       [
         [-0.48, 0, -0.039, 0.072, 0.142],
         [-0.426, 0, -0.048, 0.075, 0.15],
@@ -497,12 +499,16 @@ function rig(enemy) {
       ],
       gear,
     )
-    box(calf, 0, -0.48, -0.046, 0.15, 0.054, 0.285, sole, true)
+    box(boot, 0, -0.48, -0.046, 0.15, 0.054, 0.285, sole, true)
     for (let i = 0; i < 4; i++)
-      box(calf, 0, -0.409 + i * 0.022, -0.119 + i * 0.013, 0.099, 0.01, 0.02, black)
+      box(boot, 0, -0.409 + i * 0.022, -0.119 + i * 0.013, 0.099, 0.01, 0.02, black)
+    ready(boot)
+    boot.children[0].position.y = 0.39
+    boot.position.y = -0.39
     ready(calf)
     ready(thigh)
     calf.position.y = -0.403
+    calf.add(boot)
     thigh.add(calf)
     return thigh
   })
@@ -543,25 +549,80 @@ export function soldier(p, enemy) {
   })
   return { root, body, legs, blob, proxy }
 }
-export function pose(a, far) {
-  let m = a.anim,
-    speed = Math.min(1, m.velocity / 3.1) * (1 - m.air * 0.74),
-    t = a.walk,
-    weight = (0.5 + 0.5 * Math.cos(2 * t)) * speed
+// The floor under a boot can be one or two treads below the collider.
+function tread(a, x, z, arc, blocks) {
+  if (a.surface === 'air') return 0
+  if (!a.p.y) return a.rise
+  const c = Math.cos(a.anim.yaw),
+    s = Math.sin(a.anim.yaw)
+  const px = a.p.x + c * x + s * z,
+    pz = a.p.z + c * z - s * x
+  let floor = 0
+  for (const { min, max } of blocks) {
+    if (max.y <= floor || max.y > a.p.y + 0.25) continue
+    // Let the moving toe clear the lip before the sole crosses a riser.
+    const outside = Math.max(min.x - px, px - max.x, min.z - pz, pz - max.z)
+    if (outside <= 0) floor = max.y
+    else if (arc && outside < 0.21) floor = Math.max(floor, max.y - (outside * 1.5) / Math.sqrt(arc))
+  }
+  return Math.max(-0.78, floor - a.p.y) + a.rise
+}
+
+// Solve the hip and knee in the plane of the leg. Counter-rotate the boot
+// about the ankle so an idle or planted foot stays flat, even in a crouch.
+function legPose(thigh, x, y, z, yaw, toe) {
+  const calf = thigh.children[1],
+    boot = calf.children[1]
+  const upper = -calf.position.y,
+    lower = -boot.position.y
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  const side = x * c - z * s,
+    ahead = -z * c - x * s
+  const length = Math.min(upper + lower - 0.0001, Math.max(0.13, Math.hypot(side, y, ahead)))
+  const bend = Math.acos((length * length - upper * upper - lower * lower) / (2 * upper * lower))
+  const pitch =
+    Math.atan2(ahead, Math.hypot(side, y)) +
+    Math.atan2(lower * Math.sin(bend), upper + lower * Math.cos(bend))
+  const roll = Math.atan2(side, Math.max(0.07, y))
+  thigh.rotation.set(pitch, yaw, roll, 'YZX')
+  calf.rotation.x = -bend
+  boot.rotation.set(bend - pitch, 0, -roll)
+  if (toe) boot.rotateX(toe)
+}
+
+export function pose(a, far, blocks) {
+  const m = a.anim,
+    t = a.walk
+  const speed = Math.min(1, m.velocity / (2.7 - 1.25 * a.low)) * (1 - m.air)
+  const weight = (0.5 + 0.5 * Math.cos(2 * t - 1.14)) * speed
+  const side = Math.abs(m.lean)
+  const transfer = -Math.cos(t - 0.88) * speed
+  const dip = (-0.029 * speed - 0.041 * weight - 0.176 * m.downhill) * (1 - 0.57 * a.low) + 0.84 * m.heel
   a.proxy.visible = far
   a.body.visible = a.legs[0].visible = a.legs[1].visible = !far
   if (far) {
+    const torso = a.proxy.children[0]
+    torso.rotation.set(m.pitch * 0.35, m.turn * 0.48, -m.lean * 0.052, 'YXZ')
+    torso.position.set(0, -1.18, 0).applyQuaternion(torso.quaternion)
+    torso.position.x += 0.036 * transfer
+    torso.position.y += 1.18 + dip
     for (let i = 0; i < 2; i++) {
-      let l = a.proxy.children[i + 1],
+      const l = a.proxy.children[i + 1],
         s = i ? 1 : -1
-      l.position.set(s * 0.114, 0.89, 0.036)
-      l.rotation.set(s * (Math.sin(t) * speed * 0.45 + 0.127 * (1 - speed)), s * 0.09, s * 0.113)
+      const swing = -s * Math.cos(t + 0.41) * speed
+      l.position.set(s * 0.114, 0.89 + dip + 0.08 * m.air, 0.036)
+      l.rotation.set(
+        swing * m.drive * 0.42 + s * (0.127 * (1 - speed) + 0.36 * m.air),
+        s * 0.09,
+        s * 0.113 + swing * m.lean * 0.32,
+      )
     }
     return
   }
-  let angle = m.pitch * 0.67 - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air,
-    turn = Math.sin(t) * 0.087 * speed + m.turn * 0.47
-  const roll = Math.cos(t) * 0.027 * speed - m.lean * 0.048 - m.turn * 0.09
+  const angle = m.pitch * 0.67 - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air
+  const turn = Math.sin(t) * 0.087 * speed + m.turn * 0.47
+  const roll = transfer * 0.031 - m.lean * 0.048 - m.turn * 0.09
   a.body.rotation.set(angle, turn, roll, 'YXZ')
   const head = a.body.children[1]
   const glance = 0.029 * Math.sin(0.63 * m.breath) * (1 - speed)
@@ -572,34 +633,51 @@ export function pose(a, far) {
     'YXZ',
   )
   a.body.position.set(
-    Math.sin(t) * 0.023 * speed + 1.26 * Math.sin(roll),
+    transfer * 0.026 + 1.26 * Math.sin(roll),
     -0.036 -
-      0.48 * a.low -
-      weight * 0.038 +
+      0.45 * a.low +
+      dip +
       Math.sin(m.breath) * 0.007 -
       0.032 * m.air -
       a.alert * 0.19 +
       1.26 * (1 - Math.cos(angle)),
     -1.26 * Math.sin(angle),
   )
+  // During support the sole travels backwards exactly as far as the player
+  // moves. A smooth return arc continues that velocity at both ends.
+  const support = 0.66 - 0.3 * side - 0.12 * a.low
+  const tuck = a.surface === 'air' ? m.air * Math.max(0, 1 - m.descent * 0.14) : 0
   for (let i = 0; i < 2; i++) {
-    let thigh = a.legs[i],
-      s = i ? 1 : -1,
-      v = t + Math.PI * i
-    const swing = Math.sin(v) * speed * (1 - 0.51 * a.low)
-    let advance = swing * 0.63 * m.drive + m.air * (i ? 0.52 : -0.13),
-      knee =
-        0.35 +
-        1.79 * a.low +
-        m.air * (i ? 0.47 : 0.83) +
-        Math.max(0, Math.cos(v)) * 0.91 * speed * (1 - 0.58 * a.low)
-    thigh.position.set(s * 0.102, 0.886 - 0.48 * a.low - weight * 0.03, 0.04 + s * 0.059 * (1 - speed))
-    thigh.rotation.set(
-      0.17 + 0.94 * a.low + advance + 0.22 * knee * speed * (1 - a.low) - s * 0.13 * (1 - speed),
-      s * 0.08,
-      s * (0.168 - 0.086 * speed) + swing * m.lean * 0.49,
+    const thigh = a.legs[i],
+      s = i ? 1 : -1
+    const distance = ((t / Math.PI + i + 2) % 2) * a.stride
+    const u = Math.max(0, (distance - support) / (2 * a.stride - support))
+    const advance =
+      (support * 0.5 - 0.22 * m.downhill - distance + 2 * a.stride * u * u * (3 - 2 * u)) * speed
+    const arc = Math.sin(Math.PI * u) * speed
+    // The trailing foot gathers under the hips instead of crossing the lead leg.
+    const x = s * Math.max(0.015, 0.17 + side * 0.08 + s * m.lean * advance)
+    const z =
+      0.036 +
+      s * (0.068 * (1 - speed) + 0.158 * side * (1 - 0.3 * a.low)) -
+      m.drive * advance -
+      s * m.air * 0.253
+    const lift =
+      arc * (1 - 0.48 * a.low) * (0.197 + 0.13 * (a.stride - 1) + 0.043 * Math.cos(Math.PI * u)) +
+      tuck * (i ? 0.235 : 0.14)
+    const toe = -0.47 * arc * Math.sin(2 * Math.PI * u) - 0.37 * tuck
+    thigh.position.set(s * 0.102 + 0.026 * transfer, 0.886 - 0.39 * a.low + dip, 0.04)
+    const yaw = -s * (0.11 + 0.27 * a.low) - 0.2 * m.lean
+    const center = 0.046 * Math.cos(toe) + 0.117 * Math.sin(toe)
+    const heel = tread(a, x - center * Math.sin(yaw), z - center * Math.cos(yaw), arc, blocks)
+    legPose(
+      thigh,
+      x - thigh.position.x,
+      thigh.position.y - 0.117 - lift - heel,
+      z - thigh.position.z,
+      yaw,
+      toe,
     )
-    thigh.children[1].rotation.x = -knee
   }
 }
 // Silhouette rig for distant figures. Three draws and no per-pixel fabric pass.

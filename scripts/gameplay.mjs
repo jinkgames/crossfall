@@ -7,15 +7,18 @@ let dummy = new Proxy(() => dummy, {
 })
 global.document = { createElement: () => ({ getContext: dummy }) }
 const { world, vec } = await import('../world.js')
+const { soldier, pose } = await import('../models.js')
 const src = readFileSync('game.js', 'utf8')
 const test = new Function(
   'world',
   'vec',
   'T',
   'assert',
+  'soldier',
+  'pose',
   `
-let scene=new T.Scene(),room=null,atBase=()=>me.p.z>18,roaming=false,decals=[],S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sway,sprint,aim,hit,injury,flashT,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,fall,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
-let fx=new Proxy({},{get:()=>()=>{}}),$=()=>({hidden:true,classList:{remove(){},toggle(){}}}),save=()=>{}
+let scene=new T.Scene(),room=null,atBase=()=>me.p.z>18,roaming=false,decals=[],S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sprint,aim,hit,injury,flashT,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
+let fx=new Proxy({},{get:(obj,k)=>obj[k]??(()=>{})}),$=()=>({hidden:true,classList:{remove(){},toggle(){}}}),save=()=>{}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.sin,cos=Math.cos,PI=Math.PI,rnd=()=>((seed=seed*16807%2147483647)/2147483647);let seed=1248
 ` +
     src.slice(src.indexOf('const weapons'), src.indexOf('let models')) +
@@ -62,6 +65,29 @@ for(let m of [0,1,2,3,4]){
  me.p.set(m===3?5:m===4?10.5:8,0,m===3?10:9);run(m===3?1.45:1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
  me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
  me.energy=100;me.vy=0;me.ground=.1;me.p.set(0,0,23);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
+ if(m===1){
+   // Foundry spawn is level concrete. Check the rendered mesh against that floor,
+   // including the leg that produces each audible contact while strafing.
+   round=0;nextRound()
+   Object.assign(me, soldier(scene, false))
+   const contacts=[]
+   fx.step=(_,pan,surface,foot)=>contacts.push(foot)
+   keys={KeyC:true}
+   for(let i=0;i<135;i++){
+     if(i===45)keys.KeyD=true
+     const before=contacts.length
+     player(1/90)
+     animateActor(me,1/90)
+     pose(me,false,blocks)
+     if(i===44 || contacts.length>before) {
+       const feet=i===44?me.legs:[me.legs[contacts.at(-1)>0?1:0]]
+       for(const leg of feet) assert(Math.abs(new T.Box3().setFromObject(leg,true).min.y)<.01,
+         'contact should put the sole within 1 cm of the floor')
+     }
+   }
+   assert(contacts.length>=2 && contacts.every((foot,i)=>Math.abs(foot)===1 && foot!==contacts[i-1]))
+   delete fx.step
+ }
  keys={};round=0
  while(!side.includes(4)&&round<9){
  nextRound()
@@ -72,4 +98,4 @@ for(let m of [0,1,2,3,4]){
 }
 `,
 )
-test(world, vec, T, assert)
+test(world, vec, T, assert, soldier, pose)

@@ -311,7 +311,6 @@ let models = [],
   recoil,
   reload,
   disp,
-  sway,
   sprint,
   aim,
   hit,
@@ -326,7 +325,6 @@ let models = [],
   over,
   notice,
   noticeT,
-  fall,
   lockTime = 0
 let decals = [],
   keys = {},
@@ -1488,6 +1486,7 @@ function route(p, x, z) {
 function move(a, dt, x, z) {
   const p = a.p,
     startY = p.y,
+    stepping = a.ground > -1 && a.surface !== 'air',
     r = 0.31
   for (let axis of ['x', 'z']) {
     let v = axis == 'x' ? x : z
@@ -1506,9 +1505,15 @@ function move(a, dt, x, z) {
   a.vy -= 18 * dt
   p.y += a.vy * dt
   let floor = 0,
+    center = 0,
+    ahead = 0,
     surface = 'stone'
+  const lead = Math.min(0.06, 0.26 / Math.max(1, Math.hypot(x, z)))
   for (let b of blocks)
     if (overlap(b, p.x, p.z, r - 0.00001)) {
+      if (b.max.y <= old + 0.002 && b.max.y > ahead && overlap(b, p.x + x * lead, p.z + z * lead, 0))
+        ahead = b.max.y
+      if (b.max.y <= old + 0.002 && b.max.y > center && overlap(b, p.x, p.z, 0)) center = b.max.y
       if (b.max.y <= old + 0.002 && b.max.y > floor) {
         floor = b.max.y
         surface = b.surface
@@ -1519,18 +1524,34 @@ function move(a, dt, x, z) {
       }
     }
   if (p.y <= floor + 0.001) {
-    const lift = floor - startY
-    if (lift > 0 && lift < 0.27) a.rise = Math.min(0.23, (a.rise || 0) + lift)
     a.surface = floor === 0 && S.map === 2 ? 'grass' : floor === 0 && S.map === 3 ? 'wet' : surface
-    if (a == me && a.vy < -5) {
-      fx.land(a.surface)
-      fall = 0.07
-      a.step = 0.9
+    if (a.vy < -3.8 && !stepping) {
+      if (a.anim) a.anim.heelRate -= Math.min(3.3, -a.vy * 0.41)
+      // Start a new support phase on contact, even after a standing jump.
+      a.walk = (Math.round(a.walk / PI) % 2) * PI
+      if (a === me) fx.land(a.surface, -a.vy)
     }
     p.y = floor
     a.ground = 0.115
     a.vy = 0
-  } else a.ground -= dt
+  } else {
+    a.ground -= dt
+    // Gravity skips a tread or two on a fast descent. Keep the visible
+    // stride going while there is still a stair below us.
+    if (!stepping || a.vy > 0 || p.y - floor > 0.46) a.surface = 'air'
+  }
+  // Follow the center of a stair instead of the leading edge of the
+  // collider. Keep the simulation eye and jump window at the physical height.
+  let target = 0
+  if (a.surface !== 'air' && stepping) {
+    a.rise += p.y - startY
+    target = p.y - floor
+    if (floor - center < 0.27 && Math.abs(center - ahead) < 0.27) target = p.y - lerp(center, ahead, 0.5)
+  }
+  if (a.rise || a.riseRate || target) {
+    spring(a, 'rise', 'riseRate', target, 29, dt)
+    if (Math.abs(a.rise) < 0.00001 && Math.abs(a.riseRate) < 0.001) a.rise = a.riseRate = 0
+  }
 }
 function eye(a) {
   return vec(a.p.x, a.p.y + 1.62 - a.low * 0.54, a.p.z)
@@ -1649,20 +1670,7 @@ function nextRound() {
   bonus = ''
   hintT = 0
   noticeT = 0
-  hit =
-    injury =
-    flashT =
-    reload =
-    delay =
-    recoil =
-    disp =
-    sway =
-    aim =
-    sprint =
-    jumpT =
-    fall =
-    mouseKick =
-      0
+  hit = injury = flashT = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
   me.kit ??= kit()
   Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
   slot = primary
@@ -1681,13 +1689,15 @@ function nextRound() {
       yaw: a.team ? PI : 0,
       pitch: 0,
       ground: 0.1,
-      walk: 0,
+      surface: S.map === 2 ? 'grass' : S.map === 3 ? 'wet' : 'stone',
+      walk: -0.18 * PI,
+      stride: 1.17,
       draw: 0.21,
       anim: null,
       rise: 0,
+      riseRate: 0,
       lookLift: 0,
       speed: 0,
-      step: 0.22,
       energy: 100,
       tired: false,
       wait: 0.37 + rnd() * 0.54,
@@ -1941,6 +1951,20 @@ function shoot() {
     : 0.025
   disp = Math.min(1, disp + 0.29)
 }
+// One half turn per footfall. Keep the fractional distance across simulation
+// ticks so animation, sound and view motion cannot drift apart.
+function footfall(a, distance, dt) {
+  if (!distance || a.surface === 'air') return 0
+  // Take shorter steps on stairs, easing through the approach and exit.
+  const length = Math.abs(a.rise) > 0.028 || Math.abs(a.riseRate) > 0.6 ? 0.84 : 1.17
+  const stride = (length + 0.18 * clamp(a.speed - 4.02, 0, 2.43)) * (1 - 0.34 * a.low)
+  a.stride = lerp(a.stride, stride, 1 - Math.exp(-dt * 17))
+  const before = Math.floor(a.walk / PI)
+  a.walk += (distance * PI) / a.stride
+  const beat = Math.floor(a.walk / PI)
+  if (beat === before) return 0
+  return beat % 2 ? 1 : -1
+}
 function player(dt) {
   let a = me
   if (!a.hp) return
@@ -1983,7 +2007,7 @@ function player(dt) {
     a.energy = Math.max(0, a.energy - (perk[4] ? 10 : 20))
     a.ground = -1
     jumpT = 0
-    fx.step(0.7, 0, a.surface, true)
+    fx.takeoff(a.surface)
   }
   jumpT -= dt
   // Ladder climbing, with an automatic step onto the roof
@@ -2007,15 +2031,8 @@ function player(dt) {
     oldZ = a.p.z
   move(a, dt, a.vx, a.vz)
   a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
-  if (a.ground > 0) {
-    a.walk += (a.speed * dt * PI) / 1.68
-    sway += a.speed * dt * 1.88
-    a.step -= a.speed * dt
-    if (a.step < 0) {
-      a.step = 1.68
-      fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, a.surface, true)
-    }
-  }
+  const foot = footfall(a, a.speed * dt, dt)
+  if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, a.surface, foot)
   if (mobile && S.assist && (fire || ads)) {
     let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
       max = 0.989,
@@ -2164,10 +2181,7 @@ function bot(a, dt) {
     lastZ = p.z
   move(a, dt, x, z)
   a.speed = Math.hypot(p.x - lastX, p.z - lastZ) / dt
-  a.walk += (dt * a.speed * PI) / 1.82
-  if (a.ground > 0) a.step -= a.speed * dt
-  if (a.step < 0) {
-    a.step = 1.82
+  if (footfall(a, a.speed * dt, dt)) {
     let v = p.clone().sub(focus.p),
       d = v.length()
     if (d < 12)
@@ -2180,10 +2194,17 @@ function bot(a, dt) {
       )
   }
 }
+// Exact critically damped spring, invariant across 30, 60 and 120 Hz.
+function spring(m, name, rate, target, w, dt) {
+  const x = m[name] - target,
+    c = m[rate] + w * x,
+    f = Math.exp(-w * dt)
+  m[name] = target + (x + c * dt) * f
+  m[rate] = (m[rate] - w * c * dt) * f
+}
 function update(dt) {
   for (let a of people) {
     a.draw = Math.max(0, a.draw - dt)
-    a.rise *= Math.exp(-dt * 19)
     a.lookLift *= Math.exp(-dt * 12)
     a.alert = Math.max(0, a.alert - dt)
     a.dying = Math.max(0, a.dying - dt)
@@ -2197,7 +2218,6 @@ function update(dt) {
   recoil *= Math.exp(-dt * 12)
   disp = Math.max(0, disp - dt * 1.82)
   mouseKick *= Math.exp(-dt * 9)
-  fall *= Math.exp(-dt * 12)
   streaks = streaks.filter((s) => (s.t -= dt) > 0)
   feed = feed.filter((f) => (f.t -= dt) > 0)
   if (room) {
@@ -2261,6 +2281,7 @@ function animateActor(a, dt) {
   const m = (a.anim ??= {
     yaw: a.yaw,
     pitch: a.pitch,
+    low: a.low,
     x: a.p.x,
     z: a.p.z,
     lean: 0,
@@ -2276,6 +2297,7 @@ function animateActor(a, dt) {
     heel: 0,
     heelRate: 0,
     descent: 0,
+    downhill: 0,
     turn: 0,
   })
   const gap = Math.atan2(sin(a.yaw - m.yaw), cos(a.yaw - m.yaw))
@@ -2283,28 +2305,21 @@ function animateActor(a, dt) {
   m.turn = lerp(m.turn, clamp(gap, -0.46, 0.46), alpha)
   m.yaw += gap * (1 - Math.exp(-dt * (a === me ? 28 : 15)))
   m.pitch = lerp(m.pitch, a.pitch, alpha)
+  m.low = lerp(m.low, a.low, 1 - Math.exp(-dt * 34))
   const dx = (a.p.x - m.x) / dt,
     dz = (a.p.z - m.z) / dt
-  const speed = Math.max(2.5, Math.hypot(dx, dz))
+  const speed = Math.max(1.1, Math.hypot(dx, dz))
   m.lean = lerp(m.lean, clamp((dx * cos(m.yaw) - dz * sin(m.yaw)) / speed, -1, 1), alpha)
   m.drive = lerp(m.drive, clamp(-(dz * cos(m.yaw) + dx * sin(m.yaw)) / speed, -1, 1), alpha)
   m.velocity = lerp(m.velocity, a.hp ? a.speed : 0, alpha)
-  m.air = lerp(m.air, a.ground <= 0 || a.surface === 'air' ? 1 : 0, alpha)
-  // Exact critically damped spring, invariant across 30, 60 and 120 Hz.
-  const spring = (name, rate, target, w) => {
-    const x = m[name] - target,
-      c = m[rate] + w * x,
-      f = Math.exp(-w * dt)
-    m[name] = target + (x + c * dt) * f
-    m[rate] = (m[rate] - w * c * dt) * f
-  }
-  if (a.ground > 0 && m.descent > 3) m.heelRate -= Math.min(2.45, m.descent * 0.27)
+  m.air = lerp(m.air, a.surface === 'air' ? 1 : 0, alpha)
   m.descent = Math.max(0, -a.vy)
+  m.downhill = lerp(m.downhill, clamp(a.riseRate, 0, 1), 1 - Math.exp(-dt * 28))
   const inertia = clamp((m.velocity - m.priorVelocity) / dt, -15, 15)
   m.priorVelocity = m.velocity
-  spring('lift', 'liftRate', inertia * m.drive * 0.0015, 14)
-  spring('roll', 'rollRate', m.lean * 0.022 + m.turn * 0.099, 13)
-  spring('heel', 'heelRate', 0, 16)
+  spring(m, 'lift', 'liftRate', inertia * m.drive * 0.0015, 14, dt)
+  spring(m, 'roll', 'rollRate', m.lean * 0.022 + m.turn * 0.099, 13, dt)
+  spring(m, 'heel', 'heelRate', 0, 15, dt)
   m.breath += dt * (2.33 + (100 - a.energy) * 0.022)
   m.x = a.p.x
   m.z = a.p.z
@@ -2332,8 +2347,9 @@ function render() {
     run = normal ? sprint : 0
   let amount = reduced.matches ? 0 : S.bob * 0.01,
     motion = speed * amount * (1 - aiming * 0.95),
-    wave = sin(sway),
-    bounce = cos(2 * sway)
+    stride = focus.walk,
+    wave = -cos(stride - 0.88),
+    bounce = -cos(2 * stride - 1.14)
   cam.position.copy(eye(focus))
   const breath = sin(focus.anim.breath) * 0.0042 * (1 - aiming) * (1 - speed * 0.9) * amount
   const lean = focus.anim.lean * speed * amount * (1 - aiming)
@@ -2342,8 +2358,9 @@ function render() {
   cam.position.x += lateral * cos(focus.yaw)
   cam.position.z -= lateral * sin(focus.yaw)
   cam.position.y +=
-    (bounce * 0.017 + sin(sway * 4) * 0.003) * motion +
-    (rig.heel * 0.46 - fall * 0.64) * amount -
+    (bounce * 0.012 + sin(stride * 4) * 0.0016) * motion +
+    clamp((focus.low - rig.low) * 0.54, -0.1, 0.1) * (1 - aiming) +
+    rig.heel * 0.8 * amount -
     focus.rise +
     breath
   cam.rotation.set(
@@ -2403,7 +2420,7 @@ function render() {
     if (!a.root.visible && (!dynamicShadows || (!a.hp && a.dying <= 0))) continue
     if (a.root.visible) {
       a.blob.position.copy(a.p)
-      if (a.ground <= 0) {
+      if (a.surface === 'air') {
         const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
         a.blob.position.y += 0.04 - depth
         a.blob.material.opacity = Math.max(0, 1 - depth * 0.63)
@@ -2424,6 +2441,7 @@ function render() {
       a,
       (!a.root.visible && a !== focus) ||
         distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming),
+      blocks,
     )
   }
   let k = self ? slot : 2
@@ -2451,7 +2469,7 @@ function render() {
     hand.scale.setScalar(lerp(0.89, 1, aiming))
     hand.position.set(
       lerp(0.232 * narrow, 0, aiming) +
-        (wave * 0.014 + sin(2 * sway) * 0.003) * motion +
+        (wave * 0.013 + sin(2 * stride) * 0.002) * motion +
         rig.roll * 0.24 * amount * (1 - aiming) +
         mouseKick * amount -
         0.136 * run +
@@ -2459,14 +2477,13 @@ function render() {
         lean * 0.018 +
         settle,
       lerp(-0.302, weapons[k].side ? -0.114 : -0.179, aiming) +
-        motion * bounce * 0.012 +
-        (rig.heel * 0.5 - rig.lift) * amount * (1 - aiming) +
+        motion * -cos(2 * stride - 1.78) * 0.009 +
+        (rig.heel * 0.94 - rig.lift) * amount * (1 - aiming) +
         breath +
         focus.lookLift * amount -
         0.24 * draw -
         0.024 * focus.anim.air * amount +
         settle -
-        fall * amount -
         0.064 * run -
         0.075 * tilt,
       lerp(-0.505, -0.39, aiming) + recoil * 2 + 0.081 * run + (k ? 0 : Math.max(0, delay) * -0.55),
@@ -3194,7 +3211,7 @@ function publishState() {
     pitch: round2(a.pitch),
     low: round2(a.low),
     speed: round2(a.speed),
-    surface: a.ground > 0 ? a.surface || 'stone' : 'air',
+    surface: a.surface,
     slot,
     shots,
     dealt,
@@ -3322,11 +3339,11 @@ function updateDuel(dt) {
     return
   }
   if (room.host) time -= dt
+  const x = b.p.x,
+    z = b.p.z
   b.p.lerp(opponentGoal, 1 - Math.exp(-dt * (room.direct ? 32 : 16)))
-  b.walk += (dt * b.speed * PI) / 1.68
-  if (b.surface !== 'air') b.step -= dt * b.speed
-  if (b.step < 0) {
-    b.step = 1.68
+  const travel = Math.hypot(b.p.x - x, b.p.z - z)
+  if (footfall(b, Math.min(travel, 8 * dt), dt)) {
     let v = b.p.clone().sub(me.p),
       d = v.length()
     if (d < 16)

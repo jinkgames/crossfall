@@ -28,8 +28,7 @@ let rail,
   songs,
   indoors = false,
   running = false,
-  nextHover = 0,
-  foot = 1
+  nextHover = 0
 const bank = new Map(),
   rooms = [],
   voices = new Set()
@@ -550,54 +549,62 @@ export function shot(k = 2, v = 1, p = 0) {
     rate,
   )
 }
-export function step(v, p = 0, surface = 'stone', local = false, blocked = false) {
-  if (local) {
-    foot = -foot
-    p = foot * 0.095
-  }
-  const layers = [
-    [0, 0.19, 342, 88, 0.58, 1, 0.006],
-    [0.004, 0.162, 119, 55, 0.186, 0, 0.005],
-    [0.014, 0.126, 1950, 580, 0.16, 2],
-    [0.061, 0.17, 1140, 345, 0.26, 2, 0.012],
-    [0.046, 0.162, 420, 138, 0.42, 1, 0.009],
-  ]
-  if (surface === 'wet') {
-    layers.push(
-      [0.009, 0.171, 4700, 1310, 0.21, 2, 0.015],
-      [0.065, 0.155, 2180, 5910, 0.117, 2, 0.023],
-      [0.113, 0.089, 1230, 1920, 0.021, 0, 0.009],
-    )
-  } else if (surface === 'grass') {
-    layers.push([0.025, 0.22, 4800, 2300, 0.116, 2, 0.014], [0.067, 0.21, 2200, 640, 0.21, 2, 0.02])
-    v *= 0.78
-  } else if (surface === 'metal')
-    layers.push(
-      [0, 0.14, 4800, 1250, 0.29, 2],
-      [0.004, 0.235, 474, 467, 0.058],
-      [0.01, 0.263, 728, 724, 0.029],
-    )
-  else if (surface === 'wood')
-    layers.push([0.007, 0.148, 227, 174, 0.13], [0.024, 0.18, 1350, 690, 0.24, 2])
-  else layers.push([0.028, 0.178, 3860, 620, 0.104, 2], [0.071, 0.086, 1700, 910, 0.135, 2])
-  if (local && v > 0.49) {
-    play(
-      'cloth' + foot,
-      [
-        [0, 0.242, 1730, 740, 0.14, 2, 0.042],
-        [0.047, 0.21, 3700, 1280, 0.074, 2, 0.037],
-        [0.131, 0.125, 880, 413, 0.093, 1, 0.015],
-      ],
-      0.66 * v,
-      -p * 1.44,
-      0.84 + random() * 0.32,
-      0.036,
-    )
+// Each contact has a low heel, a softer forefoot and a surface-specific tail.
+// Share the recipes. Only the two noise variations per material are synthesized.
+const sole = [
+  [0, 0.19, 342, 88, 0.58, 1, 0.006],
+  [0.004, 0.162, 119, 55, 0.186, 0, 0.005],
+  [0.014, 0.126, 1950, 580, 0.16, 2],
+  [0.061, 0.17, 1140, 345, 0.26, 2, 0.012],
+  [0.046, 0.162, 420, 138, 0.42, 1, 0.009],
+]
+const steps = {
+  stone: [...sole, [0.028, 0.178, 3860, 620, 0.104, 2], [0.071, 0.086, 1700, 910, 0.135, 2]],
+  metal: [
+    ...sole,
+    [0, 0.14, 4800, 1250, 0.29, 2],
+    [0.004, 0.235, 474, 467, 0.058],
+    [0.01, 0.263, 728, 724, 0.029],
+    [0.022, 0.42, 283, 278, 0.034, 0, 0.007],
+  ],
+  wood: [
+    ...sole,
+    [0.007, 0.148, 227, 174, 0.13],
+    [0.024, 0.18, 1350, 690, 0.24, 2],
+    [0.044, 0.31, 148, 139, 0.062, 0, 0.005],
+    [0.091, 0.14, 711, 505, 0.13, 1, 0.012],
+  ],
+  grass: [
+    ...sole,
+    [0.008, 0.16, 2920, 975, 0.18, 2, 0.01],
+    [0.025, 0.22, 4800, 2300, 0.116, 2, 0.014],
+    [0.067, 0.21, 2200, 640, 0.21, 2, 0.02],
+    [0.108, 0.11, 5530, 2710, 0.098, 2],
+  ],
+  wet: [
+    ...sole,
+    [0.009, 0.171, 4700, 1310, 0.21, 2, 0.015],
+    [0.065, 0.155, 2180, 5910, 0.117, 2, 0.023],
+    [0.113, 0.089, 1230, 1920, 0.021, 0, 0.009],
+    [0.084, 0.102, 890, 1540, 0.039, 0, 0.005],
+    [0.157, 0.082, 1660, 2820, 0.024],
+  ],
+}
+const rustle = [
+  [0, 0.242, 1730, 740, 0.14, 2, 0.042],
+  [0.047, 0.21, 3700, 1280, 0.074, 2, 0.037],
+  [0.131, 0.125, 880, 413, 0.093, 1, 0.015],
+]
+export function step(v, p = 0, surface = 'stone', foot = 0, blocked = false) {
+  if (surface === 'grass') v *= 0.78
+  if (foot) {
+    p = foot * 0.135
+    if (v > 0.49) play('cloth' + foot, rustle, 0.62 * v, -p * 1.44, 0.84 + random() * 0.32, 0.036)
   }
   play(
     'sole' + surface + (random() < 0.5 ? 0 : 1),
-    layers,
-    blocked ? v * 0.57 : v,
+    steps[surface] || steps.stone,
+    v * (blocked ? 0.49 : 0.87),
     p,
     0.91 + random() * 0.17,
     0,
@@ -605,17 +612,26 @@ export function step(v, p = 0, surface = 'stone', local = false, blocked = false
     blocked,
   )
 }
-export function land(surface) {
-  step(1.1, 0, surface, true)
+export function takeoff(surface) {
+  step(0.51, 0, surface)
+  play('lift', rustle, 0.77, -0.13, 1.21)
+}
+export function land(surface, speed) {
+  const weight = Math.min(1.18, speed / 7)
+  step(1.06 * weight, -0.09, surface)
   play(
     'land',
     [
       [0, 0.26, 110, 42, 0.25],
       [0.024, 0.285, 690, 120, 0.58, 1],
+      [0.056, 0.23, 130, 51, 0.12],
       [0.09, 0.19, 1850, 380, 0.23, 2],
     ],
-    0.94,
+    0.91 * weight,
+    0.1,
+    1.17 - 0.17 * weight,
   )
+  play('settle', rustle, 0.82 * weight, 0.19, 0.77, 0.079)
 }
 export function click(stage = 0) {
   play(

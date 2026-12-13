@@ -33,6 +33,8 @@ Alder Mill is the default for new players. Saved arena choices carry over. In a 
 
 Press **V** or tap the camera button to switch between first person and a shoulder view. Zooming or backing against a wall brings you into first person. Moving clear restores the wider view. Turn down **View motion** to reduce head movement. The browser’s reduced-motion preference also quiets the camera and environmental animation.
 
+Try a sideways run, a crouch and a jump in Foundry. Footsteps alternate with the supporting leg, with a shorter stride on stairs. The view and hands settle at slightly different times after a landing. These movements follow the distance you travel, so walking into a wall stops the footfalls.
+
 Select **Pause → Field of view** during play to see the scene as you adjust it. Drag the slider, use the minus and plus buttons, or press **[** and **]** on a keyboard. **Resume** returns to the match. The same control sits at the top of **Settings**. The two angle readings show how much of the world fits across and down your screen at rest.
 
 **Auto** starts at 76° vertically on wide screens and widens to as much as 88° on narrow screens. A manual choice from 53° to 110° holds the vertical angle steady when you resize the window. Each browser saves its own settings where local storage is available. Previous saves at the old 67° default start on Auto. Other custom values carry forward.
