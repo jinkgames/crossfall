@@ -110,6 +110,23 @@ API(model_add) byte* model_add(int count){
   }
   return mask;
 }
+
+// The hand shader starts with a two-cell footprint. Keep the full grid
+// while filling triangles, then average the first usable mip in place.
+// We read eight source cells before writing one byte behind the cursor.
+API(model_finish) byte* model_finish(){
+  constexpr int plane=X*Y;
+  int out=0;
+  for(int z=0;z<Z;z+=2)for(int y=0;y<Y;y+=2){
+    const byte* a=mask+z*plane+y*X;
+    const byte* b=a+plane;
+    for(int x=0;x<X;x+=2){
+      int sum=a[x]+a[x+1]+a[x+X]+a[x+X+1]+b[x]+b[x+1]+b[x+X]+b[x+X+1];
+      mask[out++]=byte((sum+4)/8);
+    }
+  }
+  return mask;
+}
 }
 
 namespace camera {

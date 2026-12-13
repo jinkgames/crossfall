@@ -603,7 +603,7 @@ export function finish(material, style, marks) {
  ${
    held
      ? `
- // Integrate density over three expanding cones in the surface hemisphere.
+ // Positions stay in the original grid. Mip 0 now holds the first 2×2×2 average.
  vec3 vol=pp*200.+vec3(65.,44.,136.);
  vec3 dims=vec3(96.,96.,192.);
  vec3 border=min(vol,dims-vol);
@@ -612,12 +612,12 @@ export function finish(material, style, marks) {
  vec3 side=normalize(cross(localN,abs(localN.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.)));
  vec3 along=cross(localN,side);
  vec3 front=vol+localN*2.4;
- float shade=textureLod(micro,(front+side*2.5)/dims,1.).r+
-             textureLod(micro,(front-side*2.5)/dims,1.).r+
-             textureLod(micro,(front+along*2.5)/dims,1.).r+
-             textureLod(micro,(front-along*2.5)/dims,1.).r;
- shade+=1.8*textureLod(micro,(vol+localN*4.2)/dims,2.).r;
- shade+=2.4*textureLod(micro,(vol+localN*8.)/dims,3.).r;
+ float shade=textureLod(micro,(front+side*2.5)/dims,0.).r+
+             textureLod(micro,(front-side*2.5)/dims,0.).r+
+             textureLod(micro,(front+along*2.5)/dims,0.).r+
+             textureLod(micro,(front-along*2.5)/dims,0.).r;
+ shade+=1.8*textureLod(micro,(vol+localN*4.2)/dims,1.).r;
+ shade+=2.4*textureLod(micro,(vol+localN*8.)/dims,2.).r;
  outgoingLight*=mix(1.,.28+.72*exp(-shade*.91),inside);
  outgoingLight*=mix(vec3(1.),vec3(.92,.857,.75)*(.84+.32*thread+.21*(grain.g-.5)),cloth);
  // Negative tags are luminous enamel. Zero and the two positive

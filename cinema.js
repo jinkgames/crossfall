@@ -2,7 +2,47 @@
 // Fail open to direct rendering on WebViews without Wasm or linear HDR targets.
 import * as T from 'three'
 import { arenas } from './arenas.js'
+import { weapons } from './armory.js'
 import { multisample, visibility, lightProbe, eyeSpace, canopy, cameraToLight } from './finish.js'
+
+// Use the same rasterizer for the build and for early clicks or browsers
+// without a decompression stream. Keep the 2x2x2 average, the finest
+// resolution the hand shader ever samples.
+export const volumeSize = 48 * 48 * 96
+export function handVolume(engine, g) {
+  const src = g.attributes.position.array,
+    indices = g.index.array
+  const scratch = new Float32Array(engine.memory.buffer, engine.model_begin(), 8192 * 9)
+  for (let base = 0; base < indices.length; base += 8192 * 3) {
+    const n = Math.min(8192 * 3, indices.length - base)
+    for (let i = 0; i < n; i++) {
+      const a = indices[base + i] * 3
+      scratch[i * 3] = src[a]
+      scratch[i * 3 + 1] = src[a + 1]
+      scratch[i * 3 + 2] = src[a + 2]
+    }
+    engine.model_add(n / 3)
+  }
+  return new Uint8Array(engine.memory.buffer, engine.model_finish(), volumeSize).slice()
+}
+let volumes
+export async function warmVolumes() {
+  if (!globalThis.WebAssembly || !globalThis.DecompressionStream) return
+  try {
+    const data = Uint8Array.from(atob('@hand_volumes'), (c) => c.charCodeAt(0))
+    const unpack = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'))
+    const fields = new Uint8Array(await new Response(unpack).arrayBuffer())
+    if (fields.length !== weapons.length * volumeSize) return
+    // Keep one contiguous view per item and release the interleaved input.
+    volumes = weapons.map((_, index) => {
+      const data = new Uint8Array(volumeSize)
+      for (let i = 0, src = index; i < data.length; i++, src += weapons.length) data[i] = fields[src]
+      return data
+    })
+  } catch {
+    /* Use the live rasterizer instead. */
+  }
+}
 
 function loadRenderer(gpu) {
   const bytes = Uint8Array.from(atob('@renderer_binary'), (x) => x.charCodeAt(0))
@@ -244,25 +284,11 @@ export function cinema(renderer, world, camera, hands, closeup) {
         for (const m of hidden) m.visible = true
       }
     },
-    model(group) {
+    model(group, index) {
       if (!engine) return group
       const { geometry: g, material: m } = group.children[0]
-      const src = g.attributes.position.array,
-        indices = g.index.array
-      const scratch = new Float32Array(engine.memory.buffer, engine.model_begin(), 8192 * 9)
-      let offset = 0
-      for (let base = 0; base < indices.length; base += 8192 * 3) {
-        const n = Math.min(8192 * 3, indices.length - base)
-        for (let i = 0; i < n; i++) {
-          const a = indices[base + i] * 3
-          scratch[i * 3] = src[a]
-          scratch[i * 3 + 1] = src[a + 1]
-          scratch[i * 3 + 2] = src[a + 2]
-        }
-        offset = engine.model_add(n / 3)
-      }
-      const data = new Uint8Array(engine.memory.buffer, offset, 96 * 96 * 192).slice()
-      const micro = new T.Data3DTexture(data, 96, 96, 192)
+      const data = volumes?.[index] ?? handVolume(engine, g)
+      const micro = new T.Data3DTexture(data, 48, 48, 96)
       micro.format = T.RedFormat
       micro.minFilter = T.LinearMipmapLinearFilter
       micro.magFilter = T.LinearFilter

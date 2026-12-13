@@ -14,7 +14,7 @@ import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, dial, canopy, damp } from './finish.js'
-import { cinema } from './cinema.js'
+import { cinema, warmVolumes } from './cinema.js'
 import { Room, seatWindow } from './link.js'
 import { Party } from './party.js'
 import { reserve, takeSeat, rejoin } from './return.js'
@@ -648,7 +648,7 @@ function init() {
 const postcards = '@level_previews'.split(',').map((image) => 'data:image/jpeg;base64,' + image)
 // One piece per menu frame, without opening a graphics context.
 const modelWarmup = warmModels(models)
-let warming, previewCourse
+let warming, previewCourse, warmingVolumes
 function warmTrip() {
   if (!warming) warming = requestAnimationFrame(warmMenu)
 }
@@ -661,6 +661,7 @@ function warmMenu() {
   // few short slices to prepare its textures before departure.
   const daily = modal === 'circuit'
   const match = daily || modal === 'setup' || (!modal && !welcome.storyFirst)
+  if (match && (daily || S.mode)) warmingVolumes ??= warmVolumes()
   let area = S.map
   if (modal === 'duet') area = skyMap
   else if (modal === 'journal' || (!modal && welcome.storyFirst)) area = book.map
@@ -1755,7 +1756,7 @@ function equip(i) {
 }
 function loadModel(i) {
   if (!models[i]?.parent) {
-    models[i] = composer.model(models[i] ?? gun(i))
+    models[i] = composer.model(models[i] ?? gun(i), i)
     hand.add(models[i])
   }
 }

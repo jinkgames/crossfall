@@ -1,4 +1,8 @@
 import { arenas, slug } from './arenas.js'
+import { weapons } from './armory.js'
+import { handVolume, volumeSize } from './cinema.js'
+import { gun } from './models.js'
+import { deflateSync } from 'node:zlib'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
@@ -31,9 +35,21 @@ const previews = arenas
   .map(slug)
   .map((id) => fs.readFileSync('screens/previews/level-' + id + '.jpg').toString('base64'))
   .join(',')
+// The close-up shadows are fixed in model space. Interleave corresponding
+// cells so deflate can share the identical hands and sleeves across items.
+const renderer = fs.readFileSync('scripts/renderer.wasm')
+const engine = new WebAssembly.Instance(new WebAssembly.Module(renderer), {
+  gpu: { target() {}, geometry() {}, pass() {} },
+}).exports
+const cells = Buffer.alloc(weapons.length * volumeSize)
+for (const i of weapons.keys()) {
+  const field = handVolume(engine, gun(i).children[0].geometry)
+  for (let j = 0; j < field.length; j++) cells[i + j * weapons.length] = field[j]
+}
 const js = result.outputFiles[0].text
   .replace('@level_previews', previews)
-  .replace('@renderer_binary', fs.readFileSync('scripts/renderer.wasm').toString('base64'))
+  .replace('@renderer_binary', renderer.toString('base64'))
+  .replace('@hand_volumes', deflateSync(cells, { level: 9 }).toString('base64'))
   .replace('@sky', fs.readFileSync('sky.jpg').toString('base64'))
   .replaceAll('</script', '<\\/script')
 fs.mkdirSync('dist', { recursive: true })
