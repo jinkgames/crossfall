@@ -1,13 +1,14 @@
 // WebGL 2 bridge for scripts/renderer.cpp. All passes share a single context.
 // Fail open to direct rendering on WebViews without Wasm or linear HDR targets.
 import * as T from 'three'
-import { visibility, lightProbe, eyeSpace } from './finish.js'
+import { visibility, lightProbe, eyeSpace, canopy, cameraToLight } from './finish.js'
 
 function loadRenderer(gpu) {
   const bytes = Uint8Array.from(atob('@renderer_binary'), (x) => x.charCodeAt(0))
   return new WebAssembly.Instance(new WebAssembly.Module(bytes), { gpu }).exports
 }
 export function cinema(renderer, world, camera, hands, closeup) {
+  const sun = world.children.find((x) => x.isDirectionalLight)
   const targets = [null],
     shaders = []
   const postScene = new T.Scene(),
@@ -61,6 +62,9 @@ export function cinema(renderer, world, camera, hands, closeup) {
     renderer.setRenderTarget(targets[id])
     renderer.clear()
     renderer.render(world, camera)
+    const depth = sun.shadow.map?.depthTexture
+    canopy.value = depth?.compareFunction ? depth : null
+    if (canopy.value) cameraToLight.value.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld)
     if (foreground) {
       eyeSpace.value.setFromMatrix4(camera.matrixWorld)
       if (targets[id]?.depthTexture) {
@@ -89,10 +93,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
     u.gain.value = gain
     u.param.value = param
     if (index === 4) {
-      const sun = world.children.find((x) => x.isDirectionalLight)
-      if (!sun?.shadow.map?.depthTexture?.compareFunction) return
-      u.canopy.value = sun.shadow.map.depthTexture
-      u.cameraToLight.value.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld)
+      if (!canopy.value) return
       u.eyeInverse.value.copy(camera.projectionMatrixInverse)
       u.sunInEye.value.copy(sun.position).transformDirection(camera.matrixWorldInverse)
       const zone = world.userData.district.value
@@ -129,12 +130,12 @@ export function cinema(renderer, world, camera, hands, closeup) {
             aux2: { value: null },
             aux3: { value: null },
             texel: { value: new T.Vector2() },
-            cameraToLight: { value: new T.Matrix4() },
+            cameraToLight,
             eyeInverse: { value: new T.Matrix4() },
             sunInEye: { value: new T.Vector3() },
             sunlight: { value: new T.Color() },
             sceneZ: { value: null },
-            canopy: { value: null },
+            canopy,
             mediumTex: { value: null },
             mediumPixel: { value: new T.Vector2() },
             fogLight: { value: 0 },

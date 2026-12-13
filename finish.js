@@ -6,6 +6,9 @@ const empty = new T.Data3DTexture(new Uint8Array(2), 1, 1, 1)
 empty.format = T.RGFormat
 empty.needsUpdate = true
 export const lightProbe = { value: null }
+export const damp = { value: 0 }
+export const canopy = { value: null }
+export const cameraToLight = { value: new T.Matrix4() }
 export const reach = { value: new T.Vector3() }
 export const eyeSpace = { value: new T.Matrix3() }
 export const visibility = { value: empty }
@@ -68,6 +71,9 @@ export function finish(material, style) {
     if (!held) s.uniforms.bounce = visibility
     if (held) {
       s.uniforms.roomLight = lightProbe
+      s.uniforms.damp = damp
+      s.uniforms.canopy = canopy
+      s.uniforms.cameraToLight = cameraToLight
       s.uniforms.micro = { value: material.userData.micro || empty }
       s.uniforms.eyeSpace = eyeSpace
       s.uniforms.reach = reach
@@ -95,8 +101,10 @@ export function finish(material, style) {
  `,
       )
     s.fragmentShader =
-      (held ? 'varying float fabricMask;\n' : '') +
-      (world ? 'varying vec4 faceEdges;\n' : '') +
+      (held
+        ? 'varying float fabricMask;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;\n'
+        : '') +
+      (world ? 'varying vec4 faceEdges;\n' : 'uniform mat3 normalMatrix;\n') +
       'uniform highp sampler3D bounce;uniform highp sampler3D micro;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
       s.fragmentShader
         .replace(
@@ -213,9 +221,40 @@ export function finish(material, style) {
           '#include <normal_fragment_maps>',
           `
  #include <normal_fragment_maps>
- normal=normalize(normal+vec3(grain.ba-.5,0.)*${held ? '.18' : actor ? '.155' : '.29'});
+ // Match the grain to the surface even when the camera pans past it.
+ vec2 slope=grain.ba-.5;
+ ${
+   world
+     ? `vec3 detail=an.y>.65?vec3(slope.x,0.,slope.y):an.x>.65?vec3(0.,slope.yx):vec3(slope,0.);
+ normal=normalize(normal+mat3(viewMatrix)*detail*.29);`
+     : `vec3 detail=vec3(slope,dot(slope,${held ? 'vec2(.71,-.31)' : 'vec2(.62,.31)'}));
+ normal=normalize(normal+normalize(normalMatrix*detail+vec3(.00001))*length(slope)*${held ? '.18' : '.155'});`
+ }
  ${held ? 'metalnessFactor*=1.-cloth;roughnessFactor=mix(roughnessFactor,.89,cloth);' : ''}
  roughnessFactor=clamp(roughnessFactor+(grain.r-.5)*${held ? '.82' : '.32'},.21,.99);
+ ${
+   held
+     ? `
+ // Shallow beads sit in object space. They retain their shape through
+ // motion, and soften into a thin wet film below a pixel.
+ float bead=0.;
+ if(damp>0.){
+   vec2 grid=panelUV*127.;
+   vec4 seed=textureLod(patina,(floor(grid)+.5)/512.,0.);
+   vec2 q=fract(grid)-.5-(seed.ba-.5)*.58;
+   float rad=.08+.23*seed.g;
+   float r=length(q);
+   float footprint=length(fwidth(grid));
+   float pixel=min(.3,footprint*.39);
+   float wet=damp*(1.-.85*cloth)*(.5+.5*smoothstep(-.54,.19,faceN.y));
+   bead=(1.-smoothstep(rad-pixel,rad+pixel+.001,r))*smoothstep(.43,.68,seed.g)*wet*(1.-smoothstep(.44,1.38,footprint));
+   vec3 drop=an.y>.65?vec3(q.x,0.,q.y):an.x>.65?vec3(0.,q.yx):vec3(q,0.);
+   normal=normalize(normal+normalMatrix*drop*bead*3.4);
+   roughnessFactor=mix(roughnessFactor,.125,min(1.,.23*wet+.86*bead));
+   diffuseColor.rgb*=1.-.19*wet-.27*bead;
+ }`
+     : ''
+ }
  `,
         )
         .replace(
@@ -319,7 +358,7 @@ export function finish(material, style) {
  vec3 ambientLight=textureLod(roomLight,eyeSpace*normal,5.).rgb;
  float specWeight=.022+.081*edge*edge;
  outgoingLight=outgoingLight*mix(vec3(.77),vec3(.95),min(ambientLight*1.6,1.))
-              +coated*specWeight*(1.-cloth*.88)*(.67+.72*chips)
+              +coated*(specWeight+bead*.41)*(1.-cloth*.88)*(.67+.72*chips)
               +ambientLight*diffuseColor.rgb*.29;
  `
      : ''
@@ -355,6 +394,26 @@ export function finish(material, style) {
  #include <opaque_fragment>
  `,
         )
+    if (held) {
+      // The close camera has its own projection. Use the actual eye-space
+      // position, so a skylight bar can cross the glove a finger at a time.
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `
+        #include <lights_fragment_end>
+        int size = textureSize(canopy,0).x;
+        if (size>1){
+          vec3 q=(cameraToLight*vec4(-vViewPosition,1.)).xyz;
+          q.z-=.00035;
+          vec3 d=vec3(.84,.39,0.)/float(size);
+          vec3 e=vec3(-d.y,d.x,0.);
+          float sun=.25*(texture(canopy,q+d)+texture(canopy,q-d)+texture(canopy,q+e)+texture(canopy,q-e));
+          reflectedLight.directDiffuse*=mix(vec3(.19,.26,.36),vec3(1.),sun);
+          reflectedLight.directSpecular*=.08+.92*sun;
+        }
+      `,
+      )
+    }
     if (world) receive(s)
   }
   return material

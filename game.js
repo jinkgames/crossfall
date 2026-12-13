@@ -1,6 +1,6 @@
 import { shadows } from './sun.js'
 import { atmosphere } from './terrain.js'
-import { reach } from './finish.js'
+import { reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
 import * as T from 'three'
@@ -153,9 +153,10 @@ atmosphere(scene)
 let weaponScene = new T.Scene(),
   handCam = new T.PerspectiveCamera(58, 1, 0.015, 5),
   hand = group(weaponScene)
-let lamp = new T.DirectionalLight(0xffe0b3, 2.3)
-lamp.position.set(-4, 6, -3)
-weaponScene.add(lamp, new T.HemisphereLight(0xe8f2ff, 0x9d8977, 1.75))
+const toEye = new T.Quaternion()
+const lamp = new T.DirectionalLight(0xffe0b3, 2.3)
+const fill = new T.HemisphereLight(0xe8f2ff, 0x9d8977, 1.55)
+weaponScene.add(lamp, fill)
 const weapons = [
   { name: 'Edge', cap: 0, rate: 0.43, power: 69, cost: 0 },
   { name: 'Pulsar', cap: 14, rate: 0.19, power: 26, cost: 0, side: true, desc: 'Light · 14 shots' },
@@ -463,8 +464,11 @@ function init() {
     }
     sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 5.85 : S.map === 1 ? 4.97 : 3.34
     sun.color.set(night ? 0x94bafc : woodlands ? 0xffd591 : 0xffdfb3)
-    lamp.color.set(night ? 0x8ec4ff : 0xffe0b3)
-    lamp.intensity = night ? 1.34 : 2.1
+    lamp.intensity = night ? 1.65 : 3.45
+    fill.color.set(woodlands ? 0xe1eddd : 0xe1eeff)
+    fill.groundColor.set(woodlands ? 0xb79554 : port ? 0xe2b184 : 0xac9381)
+    fill.intensity = night ? 1.4 : 1.55
+    lensWater = 0
     sun.position.set(woodlands ? -36 : -28, woodlands ? 26 : 37, woodlands ? 21 : -17)
     scene.children.find((n) => n.isHemisphereLight).intensity = night
       ? 0.82
@@ -2517,11 +2521,23 @@ function render() {
     flash.position.set(0, 0.013, weapons[k].side ? -0.32 : -0.8)
     flash.scale.setScalar(0.16 + rnd() * 0.14)
     // Match the foreground key light to the direction of the sun as the view turns.
-    lamp.position.copy(sun.position).applyQuaternion(cam.quaternion.clone().invert())
-    const shade = wall(eye(focus), sun.position.clone().normalize(), 48)
-    const targetLight = (S.map === 3 ? 1.56 : 2.77) * (shade < 38 ? 0.38 : 1)
+    toEye.copy(cam.quaternion).invert()
+    lamp.position.copy(sun.position).applyQuaternion(toEye)
+    fill.position.set(0, 1, 0).applyQuaternion(toEye)
+    if (S.map === 3) {
+      // The same amber platform lights and cyan station sign that reflect
+      // in the road also throw light onto the surfaces closest to the eye.
+      const x = Math.abs(cam.position.x),
+        z = Math.abs(cam.position.z)
+      const stop = Math.exp(-0.26 * (Math.max(0, x - 5.92) ** 2 + Math.max(0, z - 2.19) ** 2))
+      const pool = Math.exp(-0.111 * ((x - 4.68) ** 2 + Math.min((z - 6) ** 2, (z - 21) ** 2)))
+      fill.color.setRGB(0.41 + pool * 1.4, 0.63 + pool * 0.39 + stop * 0.62, 1.04 + stop * 0.72)
+      fill.groundColor.setRGB(0.21 + pool * 1.25, 0.28 + pool * 0.48 + stop * 0.74, 0.43 + stop)
+    }
+    const shade = !canopy.value && wall(eye(focus), sun.position.clone().normalize(), 48) < 38
+    const targetLight = (S.map === 3 ? 1.65 : S.map === 2 ? 4.2 : 3.65) * (shade ? 0.31 : 1)
     lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
-    lamp.color.set(S.map === 3 ? 0x99ceff : 0xffdbab)
+    lamp.color.copy(sun.color)
     if (flash.visible && !reduced.matches) lamp.color.r += flashT * 12
   }
   movingShade(people, sun, dynamicShadows)
@@ -2529,6 +2545,7 @@ function render() {
     const exposed = wall(cam.position, vec(0, 1, 0), 22) > 21
     lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
   } else lensWater = 0
+  damp.value = S.map === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0
   level.root.userData.reflect?.(renderer, scene, cam)
   composer.draw(
     !hide,
