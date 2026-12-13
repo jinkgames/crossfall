@@ -342,6 +342,7 @@ let keys = {},
   queued = false
 let width,
   height,
+  repaint = false,
   ctx = $('overlay').getContext('2d'),
   dust = $('dust').getContext('2d'),
   view = $('view')
@@ -358,8 +359,8 @@ function size() {
     c.aspect = width / height
     c.updateProjectionMatrix()
   }
-  renderer?.setSize(width, height, false)
   if (renderer) quality()
+  if (modal === 'pause') $('viewAngle').querySelector('b').textContent = fieldAngle() + '°'
   if (modal === 'settings' || modal === 'lens') showFov()
 }
 addEventListener('resize', size)
@@ -590,6 +591,7 @@ function resume() {
   if (room && duelMatch && me && phase != 'menu') room.state.waiting = false
   document.activeElement?.blur()
   if (phase != 'menu') {
+    last = renderTime = performance.now()
     lock()
     fx.air(true, mapID)
   }
@@ -638,7 +640,7 @@ function photo() {
   if (!roaming || !scenic) return
   // Redraw the frozen frame immediately before reading the WebGL canvas.
   // Leaving preserveDrawingBuffer off avoids a copy on every gameplay frame.
-  composer.draw(false, mapID, S.quality, S.lens, mobile, skipCinema, weatherTime, lensWater)
+  paint(0)
   const button = $('snapshot')
   button.disabled = true
   view.toBlob(
@@ -906,7 +908,7 @@ function showFov() {
   $('autoFov').setAttribute('aria-pressed', String(S.fov === null))
   $('lessFov').disabled = v <= fovMin
   $('moreFov').disabled = v >= fovMax
-  if (modal === 'lens') render()
+  repaint = true
 }
 function setFov(value) {
   S.fov = value === null ? null : clamp(value, fovMin, fovMax)
@@ -2573,8 +2575,13 @@ function render() {
     level.animate?.(ticks, focus.p)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
+  paint(dt)
+}
+// A paused resize, lens preview or photo can redraw the current instant
+// without advancing the weather, interpolating poses or playing sounds.
+function paint(dt) {
   const { yaw, pitch } = focus === me ? me : focus.anim
-  fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
+  if (dt) fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
@@ -3210,7 +3217,10 @@ function quality() {
   maxRatio = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))
   const ratio =
     S.quality == 1 ? Math.min(maxRatio, 0.84) : S.quality == 0 ? Math.min(maxRatio, 1.1) : maxRatio
-  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
+  const size = renderer.getSize(new T.Vector2())
+  if (size.width !== width || size.height !== height || renderer.getPixelRatio() !== ratio)
+    renderer.setDrawingBufferSize(width, height, ratio)
+  repaint = true
   smoothed = period = frames = slow = 0
 }
 // Friend duels use local input prediction. The host settles damage, round and match boundaries.
@@ -3745,7 +3755,8 @@ function frame(t) {
       dt -= part
     }
     render()
-  }
+  } else if (repaint && focus?.anim && !recovery.open) paint(0)
+  repaint = false
   if (room && duelMatch) publishState()
   requestAnimationFrame(frame)
 }
