@@ -6,6 +6,7 @@ let ctx,
   ui,
   bed,
   wind,
+  noise,
   motor,
   motorPan,
   space,
@@ -85,7 +86,7 @@ function atmosphere() {
   screened.frequency.value = 1280
   screened.Q.value = 0.2
   screened.connect(world)
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
+  noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const a = noise.getChannelData(0)
   for (let i = 0; i < a.length; i++) a[i] = random() * 2 - 1
   // Independent wind gusts and high spray at opposite ends of the spillway.
@@ -132,6 +133,45 @@ function atmosphere() {
     o.start()
   }
 }
+// Schedule long, infrequent sounds on the audio thread. A wave and a
+// thunderclap can each span hundreds of thousands of samples. Their noise
+// layers can all read the same looping buffer at different offsets.
+function playAmbient(bus, pan, layers, rate = 1, volume = 1) {
+  const output = panTo(bus, pan),
+    now = ctx.currentTime
+  for (const [offset, duration, f, to, level, texture, attack] of layers) {
+    const start = now + offset / rate,
+      end = start + duration / rate
+    const envelope = gain(output, 0)
+    const peak = volume * level
+    envelope.gain.setValueAtTime(0, start)
+    envelope.gain.linearRampToValueAtTime(
+      peak * Math.exp((-6 * attack) / duration),
+      start + attack / rate,
+    )
+    envelope.gain.exponentialRampToValueAtTime(peak * 0.00248, end)
+    let voice, frequency
+    if (texture) {
+      const filter = ctx.createBiquadFilter()
+      filter.type = texture === 2 ? 'bandpass' : 'lowpass'
+      filter.Q.value = texture === 2 ? 0.92 : -3
+      voice = ctx.createBufferSource()
+      voice.loop = true
+      voice.buffer = noise
+      voice.connect(filter).connect(envelope)
+      frequency = filter.frequency
+    } else {
+      voice = ctx.createOscillator()
+      voice.connect(envelope)
+      frequency = voice.frequency
+    }
+    frequency.setValueAtTime(f * rate, start)
+    frequency.exponentialRampToValueAtTime(to * rate, end)
+    if (texture) voice.start(start, random() * noise.duration)
+    else voice.start(start)
+    voice.stop(end)
+  }
+}
 // Sounds tied to the waterline stay on the ambience bus. The two shores
 // crossfade continuously, without jumping from one ear to the other at midfield.
 function harbor(p, yaw) {
@@ -143,24 +183,20 @@ function harbor(p, yaw) {
   surfPan.pan?.setTargetAtTime(0.56 * pan, clock, 0.12)
   if (!ambience || !volumeLevel) return
   if (nextWave < clock && near > 0.56) {
-    const id = 'shingle'
-    if (!bank.has(id))
-      bank.set(
-        id,
-        synth([
-          [0, 1.6, 111, 360, 0.29, 1, 0.29],
-          [0.12, 1.62, 281, 771, 0.19, 1, 0.35],
-          [0.31, 1.51, 3700, 1080, 0.116, 2, 0.24],
-          [0.39, 0.75, 5110, 4330, 0.043, 2, 0.17],
-          [0.54, 2.19, 940, 350, 0.132, 1, 0.3],
-          [0.87, 1.91, 2110, 4510, 0.034, 2, 0.32],
-        ]),
-      )
-    const v = ctx.createBufferSource()
-    v.buffer = bank.get(id)
-    v.playbackRate.value = 0.83 + 0.27 * random()
-    v.connect(gain(panTo(surf, random() * 1.35 - 0.675), near * 0.84))
-    v.start()
+    playAmbient(
+      surf,
+      random() * 1.35 - 0.675,
+      [
+        [0, 1.6, 111, 360, 0.29, 1, 0.29],
+        [0.12, 1.62, 281, 771, 0.19, 1, 0.35],
+        [0.31, 1.51, 3700, 1080, 0.116, 2, 0.24],
+        [0.39, 0.75, 5110, 4330, 0.043, 2, 0.17],
+        [0.54, 2.19, 940, 350, 0.132, 1, 0.3],
+        [0.87, 1.91, 2110, 4510, 0.034, 2, 0.32],
+      ],
+      0.83 + 0.27 * random(),
+      near * 0.84,
+    )
     nextWave = clock + 1.65 + random() * 2.94
   }
   if (nextBuoy < clock && near > 0.62) {
@@ -168,21 +204,13 @@ function harbor(p, yaw) {
     const dx = -10 * sign - p.x,
       dz = 44 * sign - p.z
     const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.hypot(dx, dz)
-    if (!bank.has('buoy'))
-      bank.set(
-        'buoy',
-        synth([
-          [0, 0.21, 1200, 430, 0.093, 1, 0.003],
-          [0.002, 3.8, 427, 426, 0.039, 0, 0.007],
-          [0.005, 2.5, 841, 840, 0.019, 0, 0.009],
-          [0.001, 1.57, 1152, 1149, 0.014, 0, 0.006],
-          [0.007, 2.8, 433, 431, 0.016, 0, 0.011],
-        ]),
-      )
-    const v = ctx.createBufferSource()
-    v.buffer = bank.get('buoy')
-    v.connect(panTo(surf, side * 0.59))
-    v.start()
+    playAmbient(surf, side * 0.59, [
+      [0, 0.21, 1200, 430, 0.093, 1, 0.003],
+      [0.002, 3.8, 427, 426, 0.039, 0, 0.007],
+      [0.005, 2.5, 841, 840, 0.019, 0, 0.009],
+      [0.001, 1.57, 1152, 1149, 0.014, 0, 0.006],
+      [0.007, 2.8, 433, 431, 0.016, 0, 0.011],
+    ])
     nextBuoy = clock + 13 + random() * 11
   }
 }
@@ -304,7 +332,15 @@ export function init() {
   limiter.ratio.value = 9
   limiter.attack.value = 0.003
   limiter.release.value = 0.16
-  limiter.connect(ctx.destination)
+  // The compressor has a finite attack. Preserve the quiet part of the
+  // mix exactly while rounding the few simultaneous transients above it.
+  const ceiling = ctx.createWaveShaper()
+  ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+    const x = i / 512 - 1,
+      excess = Math.abs(x) - 0.63
+    return excess <= 0 ? x : Math.sign(x) * (0.63 + 0.16 * Math.tanh(excess / 0.16))
+  })
+  limiter.connect(ceiling).connect(ctx.destination)
   master = gain(limiter, volumeLevel)
   world = gain(master)
   ui = gain(master, cues)
@@ -344,34 +380,26 @@ export function air(on, map = zone) {
       if (!running || zone !== map) return
       const harbor = map === 4
       const bus = harbor ? surf : rain
-      const id = harbor ? 'gulls' : 'rolling'
-      if (volumeLevel && ambience) {
-        if (!bank.has(id))
-          bank.set(
-            id,
-            synth(
-              harbor
-                ? [
-                    [0, 0.37, 1110, 1480, 0.063, 0, 0.11],
-                    [0.11, 0.52, 1425, 679, 0.062, 0, 0.06],
-                    [0.12, 0.43, 2830, 1320, 0.018, 0, 0.11],
-                    [0.49, 0.33, 1360, 1060, 0.031, 0, 0.07],
-                  ]
-                : [
-                    [0, 1.81, 209, 60, 0.32, 1, 0.061],
-                    [0.15, 3.4, 106, 33, 0.43, 1, 0.126],
-                    [0.54, 1.68, 470, 61, 0.19, 2, 0.076],
-                    [0.86, 3.2, 139, 41, 0.38, 1, 0.28],
-                    [1.34, 3.4, 96, 37, 0.39, 1, 0.34],
-                  ],
-            ),
-          )
-        const v = ctx.createBufferSource()
-        v.buffer = bank.get(id)
-        v.playbackRate.value = 0.82 + random() * 0.23
-        v.connect(panTo(bus, random() * 1.44 - 0.72))
-        v.start()
-      }
+      if (volumeLevel && ambience)
+        playAmbient(
+          bus,
+          random() * 1.44 - 0.72,
+          harbor
+            ? [
+                [0, 0.37, 1110, 1480, 0.063, 0, 0.11],
+                [0.11, 0.52, 1425, 679, 0.062, 0, 0.06],
+                [0.12, 0.43, 2830, 1320, 0.018, 0, 0.11],
+                [0.49, 0.33, 1360, 1060, 0.031, 0, 0.07],
+              ]
+            : [
+                [0, 1.81, 209, 60, 0.32, 1, 0.061],
+                [0.15, 3.4, 106, 33, 0.43, 1, 0.126],
+                [0.54, 1.68, 470, 61, 0.19, 2, 0.076],
+                [0.86, 3.2, 139, 41, 0.38, 1, 0.28],
+                [1.34, 3.4, 96, 37, 0.39, 1, 0.34],
+              ],
+          0.82 + random() * 0.23,
+        )
       songs = setTimeout(call, (harbor ? 8500 : 12100) + random() * 9000)
     }
     songs = setTimeout(call, 2300 + random() * 3800)
@@ -407,30 +435,35 @@ export function air(on, map = zone) {
 // Each layer specifies onset, length, start and end frequency, gain and texture.
 // Texture 0 is a swept sine. 1 and 2 are soft and bright filtered noise.
 function synth(layers) {
-  const sr = ctx.sampleRate
+  // The recipes top out below 8 kHz. Higher-rate output devices can
+  // resample these cached cues without doubling first-play work.
+  const sr = Math.min(48000, ctx.sampleRate)
   const b = ctx.createBuffer(1, Math.ceil(sr * Math.max(...layers.map((l) => l[0] + l[1]))), sr)
   const a = b.getChannelData(0)
+  const step = tau / sr
   for (const [offset, duration, f, end, level, texture = 0, attack = 0.0015] of layers) {
     const n = Math.floor(duration * sr),
       start = Math.floor(offset * sr),
-      bend = Math.pow(end / f, 1 / n)
+      bend = Math.pow(end / f, 1 / n),
+      fade = Math.exp(-6 / n),
+      rise = sr * attack
     let phase = 0,
       low = 0,
       slow = 0,
-      hz = f
-    for (let j = 0; j < n; j++, hz *= bend) {
+      hz = f,
+      amplitude = level
+    for (let j = 0; j < n; j++, hz *= bend, amplitude *= fade) {
       let x
       if (texture) {
-        const k = Math.min(0.93, (hz * tau) / sr)
+        const k = Math.min(0.93, hz * step)
         low += k * (random() * 2 - 1 - low)
         slow += k * 0.29 * (low - slow)
         x = texture === 2 ? low - slow : low
       } else {
-        phase += (tau * hz) / sr
+        phase += step * hz
         x = Math.sin(phase)
       }
-      const env = Math.min(1, j / (sr * attack)) * Math.exp((-6 * j) / n)
-      a[start + j] += level * x * env
+      a[start + j] += amplitude * x * (j < rise ? j / rise : 1)
     }
   }
   return b
