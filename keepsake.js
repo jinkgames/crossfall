@@ -25,7 +25,11 @@ export function keepsake(host, S, photo) {
      <strong class="inscription">Write back to your younger self</strong>
      <div class="paperProof"></div>
      <p class="shortLetter" aria-hidden="true">Dear little me,<br>${memory}</p>
-     <div class="signatureLines">${lines.map((line) => `<button>${line}</button>`).join('')}</div>
+     <div class="signatureLines">${lines.map((line) => `<button>${line}</button>`).join('')}<button id="composeLine">Write my own…</button></div>
+     <div class="inkwell" hidden>
+       <label><input id="yourWords" type="text" maxlength="52" autocomplete="off" spellcheck="false" aria-label="Your last line, just for this postcard"><output for="yourWords"></output></label>
+       <button id="suggestions">Suggestions</button>
+     </div>
      <div class="sendOff"><button id="rideAgain">Ride again</button><button id="toPost">Journal</button><a id="getPrint" href="#" download="Crossfall-The-Lost-Hours.png">Save postcard ↓</a></div></div>`
   const stamp = wishPlate(S.wish, 320)
   const canvas = document.createElement('canvas')
@@ -34,7 +38,10 @@ export function keepsake(host, S, photo) {
   canvas.setAttribute('role', 'img')
   const c = canvas.getContext('2d')
   host.querySelector('.paperProof').append(canvas)
-  const choices = [...host.querySelectorAll('.signatureLines button')]
+  const suggestions = host.querySelector('.signatureLines')
+  const choices = [...suggestions.querySelectorAll('button:not(#composeLine)')]
+  const pen = host.querySelector('.inkwell')
+  const words = pen.querySelector('input')
   const save = host.querySelector('#getPrint')
   function text(label, x, y, font, color = ink, max = 1520) {
     c.font = font
@@ -63,7 +70,34 @@ export function keepsake(host, S, photo) {
     text(row, x, y, c.font)
     return y + 58
   }
-  function paint(index) {
+  let index = 0
+  function closing(sentence, y) {
+    const font = '42px Georgia'
+    c.font = font
+    const letters = Array.from(sentence)
+    // Keep the words together when possible. Long strings without a
+    // break still fit the two lines reserved above the signature.
+    if (c.measureText(sentence).width > 600) {
+      const mid = Math.ceil(letters.length / 2)
+      let split = mid
+      for (let d = 0; d < mid * 0.54; d++) {
+        if (letters[mid + d] === ' ') {
+          split = mid + d
+          break
+        }
+        if (letters[mid - d] === ' ') {
+          split = mid - d
+          break
+        }
+      }
+      text(letters.slice(0, split).join(''), 1005, y, font, ink, 590)
+      y += 48
+      sentence = letters.slice(split).join('').trimStart()
+    }
+    text(sentence, 1005, y, font, ink, 590)
+  }
+  function paint() {
+    const ending = (!pen.hidden && words.value.trim()) || lines[index]
     save.setAttribute('href', '#')
     choices.forEach((b, i) => b.setAttribute('aria-pressed', String(index === i)))
     const paper = c.createLinearGradient(0, 0, 1432, 982)
@@ -123,7 +157,7 @@ export function keepsake(host, S, photo) {
     text('To the window seat', 1003, 165, '27px Plex', wine)
     text('Dear little me,', 1001, 336, 'italic 60px Georgia')
     const next = line(memory, 1006, 425)
-    text(lines[index], 1005, next + 29, '43px Georgia', ink, 589)
+    closing(ending, Math.min(612, next + 22))
     text('Love, bigger me', 1005, 727, 'italic 49px Georgia', wine)
     const sealed = fullPostbag(S)
     rule(1006, 782, 1588, 782, '#b18b60')
@@ -140,10 +174,7 @@ export function keepsake(host, S, photo) {
       c.stroke(new Path2D(motifs[i]))
       c.restore()
     }
-    canvas.setAttribute(
-      'aria-label',
-      'Dear little me, ' + memory + ' ' + lines[index] + ' Love, bigger me',
-    )
+    canvas.setAttribute('aria-label', 'Dear little me, ' + memory + ' ' + ending + ' Love, bigger me')
   }
   // Encode only on request, so edits never block on a full-size PNG.
   save.onclick = () => {
@@ -153,8 +184,34 @@ export function keepsake(host, S, photo) {
     (b, i) =>
       (b.onclick = () => {
         fx.page()
-        paint(i)
+        index = i
+        paint()
       }),
   )
-  paint(0)
+  words.oninput = () => {
+    pen.querySelector('output').value = words.value.length + '/' + words.maxLength
+    paint()
+  }
+  host.querySelector('#composeLine').onclick = () => {
+    suggestions.hidden = true
+    pen.hidden = false
+    words.placeholder = lines[index]
+    words.oninput()
+    words.focus()
+  }
+  function preset() {
+    pen.hidden = true
+    suggestions.hidden = false
+    choices[index].focus()
+    paint()
+  }
+  words.onkeydown = (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      preset()
+    } else if (e.key === 'Enter') words.blur()
+  }
+  host.querySelector('#suggestions').onclick = preset
+  paint()
 }

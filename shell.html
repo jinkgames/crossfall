@@ -372,6 +372,14 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #entry img,#entry:before{inset:0;position:absolute;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(4px);transform:scale(1.05)}
 #entry:before{z-index:-1;content:'';background:linear-gradient(25deg,#02080cee,transparent 82%)}
 #entry small{color:#ffb57a;letter-spacing:.17em}
+#entry.onRoute{align-items:center;justify-content:center;text-align:center;gap:clamp(10px,3.8vh,22px);padding:4%}
+#entry.onRoute:before{background:radial-gradient(ellipse at center,#131939ed 10%,#2c294acb 57%,#0c142bdb)}
+#entry.onRoute #entryMark{display:grid;place-items:center;width:min(20vh,108px);aspect-ratio:1;border:1px solid #ffdba8;outline:1px solid #ffdba896;outline-offset:4px;border-radius:50%;margin-bottom:1vh;color:#ffe2b4;transform:rotate(-9deg)}
+#entry.onRoute #entryMark svg{width:62%;height:62%;stroke-width:1.2px}
+#entry.onRoute small{color:#ffdfa2;font:500 clamp(11px,1.45vw,18px)/1.3 Plex;text-transform:uppercase}
+#entry.onRoute strong{color:#fff4d9;font:normal clamp(28px,min(9vw,11vh),91px)/1.1 Georgia,serif;margin:0 0 1.4vh;text-transform:none;letter-spacing:-.046em}
+#entry.onRoute i{height:2px;width:min(63vw,355px)}
+#entry.onRoute i:before{background:#ffdb86}
 #entry strong{font:clamp(44px,9vw,100px)/1.18 Anton;text-transform:uppercase;margin:10px 0 24px}
 #entry i{height:3px;background:#edf4ef57;overflow:hidden;width:min(420px,76vw)}
 #entry i:before{content:'';display:block;width:45%;height:100%;background:#ff8b41;animation:enterArena 1.18s infinite ease-in-out}
@@ -790,7 +798,12 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel:has(.duelOptions) :is(.primary,.opt){height:32px;margin-top:4px}
 }
 #menu #story svg{stroke:none;height:1.01em}
-#storyLabel{font:500 .6em Plex;letter-spacing:.042em;color:#ffe1a1}
+#storyLabel{font:500 .6em Plex;letter-spacing:.042em;color:#ffe1a1;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+ #story svg{transform-origin:center;transition:transform .34s}
+ #story:is(:hover,:focus-visible) svg{transform:translateY(-.11em) rotate(-14deg) scale(1.18)}
+ #story:is(:hover,:focus-visible) #storyLabel{text-shadow:0 0 12px #ffa43eaa}
+}
 #hud.delivering>:not(#overlay,#fps,#touch,#topBtns,#letterHUD),#hud.delivering :is(#scores,#swap,#reload){display:none!important}
 #hud.delivering #letterHUD{display:block}
 #hud.delivering #fire{background:#d9912e48;border-color:#ffe3a3;color:#ffe099}
@@ -1080,6 +1093,11 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #notebook .writing:has(#routes,#shelf){padding-top:5px}
  #notebook .writing:has(#routes,#shelf) .locator{display:none}
 }
+@media (max-height:370px) and (orientation:landscape){
+ #notebook .writing:has(.signature){padding-block:6px;font-size:14px;line-height:1.19}
+ #notebook .writing:has(.signature) p{margin:.4em 0}
+ #notebook .writing:has(.signature) .locator{display:none}
+}
 @media (max-height:410px) and (orientation:landscape) {
  #replyPost{padding:14px 24px 10px}
  #replyPost .foundNote{margin:.5em 0 0;padding:.56em 0}
@@ -1195,12 +1213,20 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .paperProof canvas{position:static;display:block;width:100%;height:auto}
 .shortLetter{display:none}
 #lastLetter .sendOff>*{white-space:nowrap}
-.signatureLines,.sendOff{display:flex;justify-content:center;gap:clamp(7px,1vw,14px)}
-#lastLetter .signatureLines button{font:normal clamp(15px,2.15vh,21px)/1.14 Georgia,serif;padding:8px 13px}
+.signatureLines,.sendOff{display:flex;min-width:0;justify-content:center;gap:clamp(7px,1vw,14px)}
+#lastLetter .signatureLines button{font:normal clamp(15px,min(2.15vh,1.74vw),20px)/1.14 Georgia,serif;padding:8px 13px}
 #lastLetter button[aria-pressed="true"]{border-color:#f4cb86;color:#ffebaf;background:#533b32}
+#lastLetter #composeLine{color:#ffe1a1;border-style:dashed;font-style:italic}
+.inkwell{display:flex;align-items:center;gap:10px;width:min(100%,710px)}
+.inkwell label{position:relative;flex:1;min-width:0}
+#lastLetter #yourWords{width:100%;font:normal 18px Georgia,serif;letter-spacing:0;text-transform:none;min-height:41px;padding:8px 52px 8px 11px;text-align:left;border:1px solid #c18737;color:#192743;background:#fff5da}
+#lastLetter #yourWords::placeholder{color:#695745}
+.inkwell output{position:absolute;right:9px;top:50%;transform:translateY(-50%);font:11px Plex;color:#745432;pointer-events:none}
 #getPrint{background:#ffdb8c;color:#13233c;display:grid;place-items:center;text-decoration:none}
 @media(max-width:690px){
- .signatureLines{flex-direction:column;width:100%}
+ .signatureLines,.inkwell{flex-direction:column;width:100%}
+ .inkwell label{width:100%}
+ #lastLetter #yourWords{font-size:16px}
  .answerPage .inscription{margin-top:8px;padding:0 15px;font-size:clamp(20px,5.8vw,24px);text-wrap:balance}
  .answerPage .locator span{display:none}
  .shortLetter{display:block;font:normal 16px/1.23 Georgia,serif;color:#fff2ce;margin:1px 0 2px;max-width:35ch;text-wrap:balance}
@@ -1228,7 +1254,8 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  .answerPage .inscription{grid-column:1/-1;font-size:18px;margin:0;padding-right:25px}
  .paperProof{grid-row:2;width:min(100%,90dvh);justify-self:center}
  .answerPage .inscription{min-height:33px;display:grid;place-items:center}
- .signatureLines{flex-direction:column;gap:5px}
+ .signatureLines,.inkwell{flex-direction:column;gap:5px}
+ .inkwell label{width:100%}
  #lastLetter .signatureLines button{font-size:14px;min-height:31px;padding:5px}
  .sendOff{gap:4px}
  #lastLetter .sendOff>*{padding:4px;font-size:10px}
@@ -1237,7 +1264,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <body>
 <canvas id="view"></canvas>
 <dialog id="recovery" aria-label="Restoring graphics"><small>Crossfall</small><h2>Restoring graphics…</h2>If this takes too long, reload the page.</dialog>
-<div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
+<div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><span id="entryMark" aria-hidden="true"></span><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
 <div id="hud" class="screen" hidden>
 <div class="mono" hidden id="fps"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas>
 <div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span><div id="track"></div></div>

@@ -17,7 +17,8 @@ import * as T from 'three'
 import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
 import { gun, soldier, pose, tagSweep, footShadow } from './models.js'
 import { courier } from './courier.js'
-import { stops } from './journey.js'
+import { complete, delivered, stops } from './journey.js'
+import { engraving } from './twilight.js'
 import { delivery } from './delivery.js'
 import { journal } from './journal.js'
 import * as fx from './audio.js'
@@ -125,6 +126,11 @@ let wardrobe
 function refresh() {
   wardrobe?.identity()
   $('newMode').hidden = !!S.mode
+  $('storyLabel').textContent = !S.post
+    ? 'The Lost Hours'
+    : complete(S)
+      ? 'Night train'
+      : 'Chapter ' + (1 + delivered(S)) + ' / ' + stops.length
   html('rulesName', S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
   html(
     'format',
@@ -592,8 +598,11 @@ function warmMenu() {
   if (entering || phase !== 'menu') return
   // Combine small jobs, then return control before starting a heavier one.
   const start = performance.now()
+  // Reading the first letter gives the courier's next destination a
+  // few short slices to prepare its textures before departure.
+  const area = modal === 'journal' ? (stops[delivered(S)]?.map ?? S.map) : S.map
   do {
-    if (!warmWorld(S.map)) return
+    if (!warmWorld(area)) return
   } while (performance.now() - start < 4)
   warming = requestAnimationFrame(warmMenu)
 }
@@ -1246,6 +1255,7 @@ const book = journal({
   refresh,
 })
 function openStory() {
+  if (!warming) warming = requestAnimationFrame(warmMenu)
   if (roster.loading) {
     panel('journal', 'The Lost Hours', '<p id="reading">Opening your journal…</p>')
     const waiting = $('reading')
@@ -2033,7 +2043,11 @@ function start(event, explore = false) {
   if (room || party || (mapID === destination && level?.cheap === (mobile || S.quality === 1)))
     return enterMatch(explore)
   entering = true
-  $('entry').querySelector('small').textContent = story ? 'Opening chapter' : 'Loading arena'
+  $('entry').classList.toggle('onRoute', !!story)
+  $('entryMark').innerHTML = story ? engraving(story.chapter) : ''
+  $('entry').querySelector('small').textContent = story
+    ? '0' + (story.chapter + 1) + '  /  ' + stops[story.chapter].place
+    : 'Loading arena'
   $('entryName').textContent = story?.title ?? maps[destination]
   $('entryArt').src = postcards[destination]
   $('entry').hidden = false

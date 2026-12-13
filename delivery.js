@@ -425,6 +425,7 @@ export function delivery({
     map,
     title,
     light,
+    chapter,
     open,
     guide: guidePlayer,
     update,

@@ -93,39 +93,49 @@ export function journal({
     stage = turntable($('stand'), S, releaseMesh, reduced)
   }
   function intro(letter = false) {
+    const again = complete(S) && !letter
+    let chosen = S.wish
     const wish = (n) =>
       `<button data-wish="${n}" aria-pressed="${S.wish === n}">${engraving([0, 6, 1, 4][n])}<span>${wishes[n]}</span><i></i></button>`
     turn(
       letter ? 'letters' : 'route',
-      front('One letter · dated thirteen years ago', 'Dear bigger me,') +
-        `<p>Did we ever take the night train? I made us a conductor. He likes the window.</p>
-     <p>I put our biggest wish in his pocket. Do you remember what it was?</p>
-     ${
-       letter
-         ? '<p class="signature">' + wishes[S.wish] + '</p>'
-         : '<div class="wishes">' + wish(1) + wish(2) + wish(3) + '</div>'
-     }
-     <p class="signature">Love, me &nbsp;·&nbsp; age seven</p>`,
+      (again
+        ? front('Another ride · From Pip', 'Dear dreamer,') +
+          '<p>What if we looked out the other window?</p><p>Pick a wish for the ride. I’ll keep your first letter safe.</p>'
+        : front('One letter · dated thirteen years ago', 'Dear bigger me,') +
+          '<p>Did we ever take the night train? I made us a conductor. He likes the window.</p><p>I put our biggest wish in his pocket. Do you remember what it was?</p>') +
+        `${
+          letter
+            ? '<p class="signature">' + wishes[S.wish] + '</p>'
+            : '<div class="wishes">' + wish(1) + wish(2) + wish(3) + '</div>'
+        }
+     <p class="signature">${again ? 'Your conductor, Pip' : 'Love, me &nbsp;·&nbsp; age seven'}</p>`,
       letter
         ? '<button id="toShelf">All letters</button>'
-        : '<button id="beginLetter" class="redInk">Begin the story <span>→</span></button>',
+        : (again ? '<button id="cancelRide">Back</button>' : '') +
+            '<button id="beginLetter" class="redInk">' +
+            (again ? 'Ride again' : 'Begin the story') +
+            ' <span>→</span></button>',
     )
     if (letter) {
       $('toShelf').onclick = letters
       return
     }
+    if (again) $('cancelRide').onclick = journey
     const choices = spread.querySelectorAll('[data-wish]')
     $('beginLetter').disabled = !S.wish
     if (!S.wish) $('beginLetter').textContent = 'Choose a wish'
     for (const el of choices)
       el.onclick = () => {
-        S.wish = +el.dataset.wish
+        chosen = +el.dataset.wish
         for (const btn of choices) btn.setAttribute('aria-pressed', String(btn === el))
+        if (again) return
+        S.wish = chosen
         save()
         $('beginLetter').disabled = false
         $('beginLetter').textContent = 'Begin the story →'
       }
-    $('beginLetter').onclick = () => beginStory(0)
+    $('beginLetter').onclick = () => (again ? depart({ ...S, wish: chosen }) : beginStory(0))
   }
   function journey() {
     if (!S.post) return intro()
@@ -152,11 +162,13 @@ export function journal({
         '</small><div id="routes">' +
         rows +
         '</div>',
-      '<button class="redInk" id="beginLetter">' +
+      (complete(S) ? '<button id="otherWish">New wish</button>' : '') +
+        '<button class="redInk" id="beginLetter">' +
         (complete(S) ? 'Board the night train' : 'Continue · ' + stops[current].title) +
         ' <span>→</span></button>',
     )
-    $('beginLetter').onclick = complete(S) ? depart : () => beginStory(current)
+    if (complete(S)) $('otherWish').onclick = () => intro()
+    $('beginLetter').onclick = complete(S) ? () => depart() : () => beginStory(current)
     $('routes').onclick = (e) => {
       const btn = e.target.closest('button')
       if (!btn || btn.disabled) return
@@ -312,17 +324,23 @@ export function journal({
     $('visit').onclick = () => beginStory(i, search ? 'find' : 'continue')
     if (read) $('repeatPost').onclick = () => beginStory(i, 'replay')
   }
-  function showPostcard(print) {
+  function showPostcard(print, player) {
     panel('journal', 'Dear little me', '<div id="lastLetter"></div>', () => open())
     page = 'postcard'
-    keepsake($('lastLetter'), S, print)
-    $('rideAgain').onclick = depart
+    keepsake($('lastLetter'), player, print)
+    $('rideAgain').onclick = () => depart(player)
     $('toPost').onclick = () => open()
   }
-  function depart() {
+  function depart(player = S) {
     panel('journal', 'The Night Line', '<div id="nightRide"></div>', () => open())
     page = 'train'
-    stage = ride({ host: $('nightRide'), S, release: releaseMesh, reduced, finish: showPostcard })
+    stage = ride({
+      host: $('nightRide'),
+      S: player,
+      release: releaseMesh,
+      reduced,
+      finish: (print) => showPostcard(print, player),
+    })
   }
   function blueLetter(i) {
     const { note, keepsake } = dispatches[i]
