@@ -73,8 +73,7 @@ export function finish(material, style, marks) {
   material.metalness = held ? 0.36 : 0.04
   if (marks) material.addEventListener('dispose', () => marks.dispose())
   const pose = material.userData.pose
-  material.customProgramCacheKey = () =>
-    pose ? 'distant' + pose.length : marks ? style + '-floor' : style
+  material.customProgramCacheKey = () => (pose ? 'rig' + pose.length : marks ? style + '-floor' : style)
   material.onBeforeCompile = (s) => {
     s.uniforms.patina = { value: noiseTexture() }
     if (!held) s.uniforms.bounce = visibility

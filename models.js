@@ -550,15 +550,20 @@ function rig(enemy) {
   })
   return { torso, legs }
 }
-// A rigid joint per vertex keeps the entire distant figure to a single
+// A rigid joint per vertex keeps each figure at either resolution to one
 // draw. The same transforms drive its feet, cloth, reflection and shadow.
-function silhouette(joints) {
-  const shapes = joints.map((joint) => joint.geometry.userData.distant)
+function skin(shapes) {
   const merged = mergeGeometries(shapes)
   const bones = new Uint8Array(merged.attributes.position.count)
   let base = 0
   for (const [i, shape] of shapes.entries()) {
     const n = shape.attributes.position.count
+    // The wearable pieces and shadow instances still need their own local
+    // indices. Let them share the packed vertex storage with the full rig.
+    for (const [name, attribute] of Object.entries(shape.attributes)) {
+      const stride = attribute.itemSize
+      attribute.array = merged.attributes[name].array.subarray(base * stride, (base + n) * stride)
+    }
     bones.fill(i, base, base + n)
     base += n
   }
@@ -598,11 +603,13 @@ export function soldier(p, enemy) {
   root.traverse((o) => {
     if (o.isMesh) joints.push(o)
   })
-  // Local transforms keep frustum culling in the same space as the near rig.
+  // Both meshes are in actor space. Transform each joint relative to the root.
   const pose = joints.map(() => new T.Matrix4())
   const material = new T.MeshStandardMaterial({ vertexColors: true })
   material.userData.pose = pose
-  const proxy = new T.Mesh((src.skin ??= silhouette(joints)), finish(material, 'agent'))
+  const nearGeometry = (src.near ??= skin(joints.map((o) => o.geometry)))
+  const farGeometry = (src.far ??= skin(joints.map((o) => o.geometry.userData.distant)))
+  const proxy = new T.Mesh(farGeometry, finish(material, 'agent'))
   const inverse = new T.Matrix4()
   proxy.onBeforeRender = () => {
     inverse.copy(root.matrixWorld).invert()
@@ -610,7 +617,18 @@ export function soldier(p, enemy) {
   }
   proxy.receiveShadow = true
   root.add(proxy)
-  return { root, body, legs, blob, proxy, joints, head: body.children[1], arms: body.children[2] }
+  return {
+    root,
+    body,
+    legs,
+    blob,
+    proxy,
+    nearGeometry,
+    farGeometry,
+    joints,
+    head: body.children[1],
+    arms: body.children[2],
+  }
 }
 // The floor under a boot can be one or two treads below the collider.
 function tread(a, x, z, arc, blocks) {
@@ -666,8 +684,11 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out 
   const phase = Math.cos(t - 0.88)
   const transfer = -phase * speed
   const dip = (-0.029 * speed - 0.041 * weight - 0.176 * m.downhill) * (1 - 0.57 * a.low) + 0.84 * m.heel
-  a.proxy.visible = far
-  a.body.visible = a.legs[0].visible = a.legs[1].visible = !far
+  // Only the first-person body needs independent head and hand visibility.
+  const separate = !!leanOver && !far
+  a.proxy.geometry = far ? a.farGeometry : a.nearGeometry
+  a.proxy.visible = !separate
+  a.body.visible = a.legs[0].visible = a.legs[1].visible = separate
   // The pelvis stays between the hip joints even at the limits of look pitch.
   // Let the neck and arms finish the turn while the pack follows the spine.
   const angle = T.MathUtils.lerp(
