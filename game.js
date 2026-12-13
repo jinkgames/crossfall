@@ -1749,7 +1749,9 @@ function move(a, dt, x, z) {
   // Follow the center of a stair instead of the leading edge of the
   // collider. Keep the simulation eye and jump window at the physical height.
   let target = 0
-  if (a.surface !== 'air' && stepping) {
+  // A descending jump can also settle a step above last frame's feet.
+  // Absorb that lift with the same spring, independent of refresh rate.
+  if (a.surface !== 'air' && (stepping || old > startY)) {
     a.rise += p.y - startY
     target = p.y - floor
     if (floor - center < 0.27 && Math.abs(center - ahead) < 0.27) target = p.y - lerp(center, ahead, 0.5)
@@ -2704,7 +2706,34 @@ function update(dt) {
     watch = 0
   }
 }
-// Keep the camera on the visible side of nearby surfaces, with a margin for the near plane.
+// A glancing ray can first hit very near the player, snapping the
+// camera forward in one frame. Anticipate these corners by measuring
+// clearance along the arm. The exact ray still limits motion.
+function shoulderSpace(origin, axis, distance, margin) {
+  // Extra width on a wide monitor needs horizontal clearance. Using the
+  // diagonal vertically can engulf the starting point under a low roof.
+  const padding = vec(margin, Math.min(margin, 0.125), margin)
+  let free = distance * 1.4,
+    safe = distance
+  const span = free + padding.length()
+  ray.set(origin, axis)
+  for (const b of blocks) {
+    if (b.distanceToPoint(origin) > span) continue
+    clearance.copy(b).expandByVector(padding)
+    if (clearance.containsPoint(origin)) return { free: 0, safe: 0 }
+    if (ray.intersectBox(clearance, point)) free = Math.min(free, origin.distanceTo(point))
+    let gap = Infinity
+    for (let t = 0.26; t < safe; t += 0.12) {
+      const next = clearance.distanceToPoint(point.copy(origin).addScaledVector(axis, t))
+      // The distance to a box cannot decrease again after its minimum.
+      if (next >= gap) break
+      gap = next
+      safe = Math.min(safe, t + 2.28 * gap)
+    }
+  }
+  if (axis.y < 0) free = Math.min(free, (padding.y - origin.y) / axis.y)
+  return { free, safe }
+}
 function shoulderView(actor, strength, narrow, dt) {
   const rig = actor.anim
   if (scenic || spy || !actor.hp || (!strength && !rig.arm)) {
@@ -2725,7 +2754,7 @@ function shoulderView(actor, strength, narrow, dt) {
   // Sweep the whole near plane. A center ray alone grazes corners when
   // turning beside a wall, particularly on ultrawide displays.
   const corner = cam.near * Math.hypot(1, Math.hypot(1, cam.aspect) / cam.projectionMatrix.elements[5])
-  const margin = Math.max(0.16, corner + 0.03)
+  const margin = Math.max(0.145, corner + 0.02)
   // Jumping under a roof can take up all the vertical clearance in a
   // single tick. Ease the offset down before the eave, retaining the
   // lateral shoulder view throughout the jump.
@@ -2737,14 +2766,21 @@ function shoulderView(actor, strength, narrow, dt) {
   }
   const distance = hinge.length()
   hinge.normalize()
-  const free = wall(origin, hinge, distance * 1.4, margin)
+  const { free, safe } = shoulderSpace(origin, hinge, distance, margin)
   // Start pulling forward before reaching cover. Interpolate out again
   // more slowly, but never let smoothing carry the camera into a solid.
   const shoulderRoom = T.MathUtils.smoothstep(free, 0.42, distance * 1.4)
-  const sightline = T.MathUtils.smoothstep(reach, 1.08, 1.62)
-  const goal = distance * strength * Math.min(shoulderRoom, sightline)
+  // Looking down at the floor you're standing on leaves space behind
+  // the player, even if the crosshair has a short trip to the ground.
+  const floor = forward.y < -0.4 && Math.abs(origin.y + forward.y * reach - actor.p.y) < 0.13
+  const sightline = floor ? 1 : T.MathUtils.smoothstep(reach, 1.08, 1.62)
+  const available = Math.min(safe, distance * Math.min(shoulderRoom, sightline))
+  const threshold = distance * 0.77
+  const clear = floor || reach > 1.38
+  // Settle into first person if the space cannot fit a complete third-person view.
+  const goal = clear && available > threshold ? strength * available : 0
   const prev = rig.arm ?? goal
-  const move = reduced.matches ? goal : clamp(goal, prev - dt * 14, prev + dt * 6.6)
+  const move = reduced.matches ? goal : clamp(goal, prev - dt * 15.5, prev + dt * 6.6)
   const limit = (rig.arm = Math.min(free, move))
   if (!limit) {
     rig.stow = 0
@@ -2764,8 +2800,6 @@ function shoulderView(actor, strength, narrow, dt) {
   cam.lookAt(origin.addScaledVector(forward, actor === me ? Math.max(1, reach) : 12))
   // Leave room for the helmet at the edge of a narrow screen. Lower
   // the foreground hands through the swap, never while fully zoomed.
-  const threshold = distance * 0.77
-  const clear = reach > 1.38
   rig.stow = reduced.matches
     ? 0
     : clamp((rig.stow || 0) + dt * (goal > threshold && clear ? 8 : -7), 0, 1)
@@ -2989,7 +3023,9 @@ function paint(dt) {
     self && !spy && !scenic && me.hp
       ? lerp(smooth(-pitch, 0.8, 1.34), smooth(lowerEdge, 0.97, 1.14), close)
       : 0
-  const boots = !shoulder && leanOver > 0 && lowerEdge > 1.14
+  // The first-person body has no head or arms. Keep it hidden until
+  // the camera is back at eye level, including while changing views.
+  const boots = !rig.arm && leanOver > 0 && lowerEdge > 1.14
   for (let a of people) {
     const wearer = a === focus && boots
     a.root.visible = (a != focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
