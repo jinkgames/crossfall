@@ -1,7 +1,8 @@
 import { arenas } from './arenas.js'
 import { matchCard } from './match-card.js'
 import { watch } from './circuit.js'
-import { callsign, profile } from './progress.js'
+import { callsign, profile, playerFile, readPlayerFile } from './progress.js'
+import { delivered, stops } from './journey.js'
 import { crest, emblems, tints } from './badges.js'
 
 const $ = (id) => document.getElementById(id)
@@ -175,6 +176,72 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
       button.onclick = () => matchCard(S, result, img.src, button)
     })
   }
+  function downloadPlayer() {
+    const blob = new Blob([playerFile(S)], { type: 'application/json' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = 'Crossfall-' + S.name + '.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  }
+  function previewPlayer(copy) {
+    const target = roster.destination()
+    const slot = target.slot + 1
+    const old = profile(target.before)
+    const back = () => storage()
+    panel(
+      'confirm',
+      target.replace ? 'All slots in use' : 'Load this player?',
+      '<div class="storage"><div class="tagArt"><img alt=""><div id="crest">' +
+        crest(copy) +
+        '</div>' +
+        '<div class="tagName"><small>From file</small><strong>' +
+        copy.name +
+        '</strong></div></div>' +
+        '<div class="tagStats"><div><small>Wins</small><strong>' +
+        copy.wins +
+        '</strong></div>' +
+        '<div><small>Deliveries</small><strong>' +
+        delivered(copy) +
+        ' / ' +
+        stops.length +
+        '</strong></div><div><small>Letters</small><strong>' +
+        stops.filter((_, i) => copy.keepsakes & (1 << i)).length +
+        ' / ' +
+        stops.length +
+        '</strong></div></div>' +
+        (target.replace
+          ? note(
+              'Loading this file permanently replaces ' +
+                old.name +
+                ' in slot ' +
+                slot +
+                '. Save a copy first if you want to keep both.',
+            ) + option('exportPlayer', 'Save current player to file')
+          : note(
+              'Play as ' +
+                copy.name +
+                ' in local slot ' +
+                slot +
+                '. Your display, sound and controller settings stay the same.',
+            )) +
+        option('cancelImport', 'Cancel') +
+        action('confirmImport', target.replace ? 'Replace slot ' + slot : 'Load player') +
+        '</div>',
+      back,
+    )
+    document.querySelector('.tagArt img').src = postcards[copy.map]
+    $('cancelImport').onclick = back
+    if ($('exportPlayer')) $('exportPlayer').onclick = downloadPlayer
+    $('confirmImport').onclick = () => {
+      try {
+        roster.importPlayer(copy, target)
+      } catch (error) {
+        return storage(error.message)
+      }
+      storage('', copy.name + ' loaded in slot ' + slot + '.')
+    }
+  }
   function storage(warning = '', success = '') {
     const signed = !!roster.row
     let body = ''
@@ -215,7 +282,7 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
                   '<span>' +
                   row.name +
                   '</span><small>' +
-                  (i === roster.slot ? 'Playing' : row.wins + ' wins') +
+                  (i === roster.slot ? (roster.stale ? 'Reload' : 'Playing') : row.wins + ' wins') +
                   '</small>'
                 : '<span>+ New profile</span><small>Slot ' + (i + 1) + '</small>') +
               '</button>'
@@ -223,7 +290,11 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
           })
           .join('') +
         '</div>'
-      if (!roster.stored)
+      if (roster.stale)
+        body += note(
+          'Another tab changed this slot. Save this tab to a file before choosing a profile to continue.',
+        )
+      else if (!roster.stored)
         body += note('This browser did not allow local saves. Progress lasts until you close the tab.')
       body += '</section><section><h3>Play on another device</h3>'
       if (roster.enabled) {
@@ -250,12 +321,41 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
       }
       body += '</section>'
     }
+    body +=
+      '<section><h3>Player file</h3>' +
+      note(
+        'Copy your callsign, outfit, letters and records to another device. The file can’t sign you in.',
+      ) +
+      (signed || roster.stale || !roster.stored
+        ? option('exportPlayer', 'Save to file')
+        : '<input type="file" hidden accept=".json,application/json" id="choosePlayer"><div class="pair">' +
+          option('exportPlayer', 'Save to file') +
+          option('importPlayer', 'Load file') +
+          '</div>') +
+      '</section>'
     panel(
       'saves',
       signed ? 'Account & saves' : 'Profiles & saves',
       '<div class="storage"><div id="syncNote" role="status" hidden></div>' + body + '</div>',
       open,
     )
+    $('exportPlayer').onclick = downloadPlayer
+    const input = $('choosePlayer')
+    if (input) {
+      $('importPlayer').onclick = () => input.click()
+      input.onchange = async () => {
+        const file = input.files[0]
+        if (!file) return
+        if (file.size > 32768)
+          return storage('That file is too large. Choose a Crossfall player file (.json).')
+        try {
+          const copy = readPlayerFile(await file.text())
+          if (input.isConnected) previewPlayer(copy)
+        } catch (error) {
+          if (input.isConnected) storage(error.message)
+        }
+      }
+    }
     const message = warning || success || roster.issue || roster.message
     if (message) {
       $('syncNote').textContent = message

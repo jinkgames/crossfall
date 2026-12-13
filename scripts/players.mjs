@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { profile, reconcile } from '../progress.js'
+import { profile, reconcile, playerFile, readPlayerFile } from '../progress.js'
 import { challenge, courseLink, readTime } from '../circuit.js'
 import app from '../worker.js'
 import { adapter as DB } from './db.mjs'
@@ -69,6 +69,22 @@ assert.deepEqual(
 const portable = profile({ ...merged, rate: 240, vol: 35, quality: 1, fov: 91, lens: 2, touch: 1 })
 assert.deepEqual(portable, merged)
 console.log('PASS • two devices save different matches and preferences, display and sound stay local')
+
+// A file can travel from a signed-in browser to the offline app.
+const file = JSON.parse(playerFile({ ...merged, id: 'online', session: 'private', padSpeed: 80 }))
+assert.equal(file.format, 'crossfall-player')
+assert.equal(file.version, 1)
+assert.equal(file.player.post, 5)
+assert.equal(file.player.keepsakes, 3)
+assert.equal(file.player.records[1], 8328)
+assert.equal(file.player.history[0].when, 40)
+assert.doesNotMatch(JSON.stringify(file), /"id"|"session"|"padSpeed"/)
+file.player.token = 'discard'
+assert.equal(readPlayerFile(JSON.stringify(file)).token, undefined)
+assert.throws(() => readPlayerFile(JSON.stringify({ ...file, version: 99 })))
+delete file.player.post
+assert.throws(() => readPlayerFile(JSON.stringify(file)))
+console.log('PASS • player files preserve progress, omit credentials and reject partial saves')
 
 async function request(body) {
   const origin = 'https://crossfall.example'

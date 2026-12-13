@@ -76,6 +76,27 @@ export function profile(raw = {}) {
   }
 }
 
+// A transfer is a snapshot of portable progress, never a sign-in.
+export function playerFile(player) {
+  return JSON.stringify({ format: 'crossfall-player', version: 1, player: profile(player) })
+}
+
+export function readPlayerFile(text) {
+  let file
+  try {
+    file = JSON.parse(text)
+  } catch {}
+  if (file?.format !== 'crossfall-player') throw new Error('Choose a Crossfall player file (.json).')
+  if (file.version !== 1) throw new Error('Open this file in a compatible version of Crossfall.')
+  // Reject incomplete or damaged saves instead of quietly importing a fresh Rookie.
+  // Always return a new allowlisted profile, even if the file has extra fields.
+  const clean = profile(file.player)
+  for (const [key, value] of Object.entries(clean))
+    if (JSON.stringify(file.player?.[key]) !== JSON.stringify(value))
+      throw new Error('That player file is incomplete or damaged. Try a fresh copy.')
+  return clean
+}
+
 // Rebase the changes made here while a second device saved. Keep both
 // results, preserve untouched preferences, add only this tab's counters.
 export function reconcile(base, local, remote) {

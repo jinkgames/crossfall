@@ -143,12 +143,30 @@ export class Roster {
     if (this.loading || this.arriving) return 'Opening save…'
     if (this.revoked) return 'Signed out'
     if (this.expired) return 'Sign in again'
-    if (!this.row) return this.stored ? 'Local profile' : 'This tab only'
+    if (!this.row) return this.stored && !this.stale ? 'Local profile' : 'This tab only'
     if (this.issue) return 'Sync paused'
     return this.pending || this.writing ? 'Saving…' : 'Synced'
   }
+  destination() {
+    const slots = this.slots.map((_, i) => get(local, key(i)))
+    if (!equal(slots[this.slot], this.slots[this.slot]))
+      throw new Error('Your player changed in another tab. Reopen Profiles & saves to continue.')
+    const empty = slots.findIndex((s) => !s)
+    const fresh = equal(profile(slots[this.slot]), profile())
+    const slot = fresh || empty < 0 ? this.slot : empty
+    return { slot, before: slots[slot], replace: !fresh && empty < 0 }
+  }
+  importPlayer(player, { slot, before }) {
+    if (this.row || this.loading || this.arriving || this.stale || !equal(get(local, key(slot)), before))
+      throw new Error('This slot changed in another tab. Check your profiles and try again.')
+    const next = { ...device(this.settings), ...profile(player) }
+    if (!set(local, key(slot), next))
+      throw new Error('Could not save to this device. Check local storage and retry.')
+    this.select(slot)
+  }
   select(slot) {
     if (this.row || slot < 0 || slot >= slotCount || this.loading || this.arriving) return
+    this.stale = false
     this.slot = slot
     this.slots[slot] = get(local, key(slot)) || this.slots[slot]
     Object.assign(this.settings, profile(this.slots[slot]))
@@ -161,7 +179,16 @@ export class Roster {
     if (this.revoked) return
     const prefs = device(this.settings)
     if (!this.row) {
+      // A second tab might have imported a different player into this slot.
+      // Keep this tab playable and exportable without overwriting that save.
+      const current = get(local, key(this.slot))
+      if (this.stale || (this.stored && current && !equal(current, this.slots[this.slot]))) {
+        this.stale = true
+        this.slots[this.slot] = current
+        return
+      }
       const next = { ...prefs, ...profile(this.settings) }
+      if (this.stored && equal(current, next)) return
       this.slots[this.slot] = next
       this.stored = set(local, key(this.slot), next)
       return
@@ -364,6 +391,8 @@ export class Roster {
     this.finished()
     if (clear) set(local, signed, null)
     const before = get(local, key(this.slot)) || this.slots[this.slot]
+    this.stale = false
+    this.slots[this.slot] = before
     Object.assign(this.settings, profile(before))
     this.onUpdate(true)
   }
