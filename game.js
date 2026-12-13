@@ -15,7 +15,11 @@ import * as wire from './party-state.js'
 import { inviteButtons, formation, lounge, connections } from './friends.js'
 import * as T from 'three'
 import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
-import { gun, soldier, pose, tagSweep } from './models.js'
+import { gun, soldier, pose, tagSweep, footShadow } from './models.js'
+import { courier } from './courier.js'
+import { stops } from './journey.js'
+import { delivery } from './delivery.js'
+import { journal } from './journal.js'
 import * as fx from './audio.js'
 const $ = (id) => document.getElementById(id)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -128,7 +132,7 @@ function refresh() {
       (S.health === 100 ? '' : ' · ' + S.health + '% HP'),
   )
   html('mapName', maps[S.map])
-  $('camera').setAttribute('aria-pressed', String(!!S.shoulder))
+  $('camera').setAttribute('aria-pressed', String(!!S[story ? 'courierView' : 'shoulder']))
   html(
     'stats',
     '<span>Wins <strong>' +
@@ -257,6 +261,7 @@ function supply(i) {
   return weapons[i].cap * (perk[2] ? 5 : 3)
 }
 function activate() {
+  if (story) return
   const k = me.kit
   if (!me.hp || room || party || gunGame || phase !== 'active') return
   if (k.utility < 0) return say('CHOOSE A UTILITY IN SUPPLY')
@@ -273,6 +278,10 @@ function activate() {
   fx.utility(k.utility)
 }
 function requestAim(down) {
+  if (story) {
+    if (down && !paused()) story.guide()
+    return
+  }
   if (!me?.hp || !slot || phase !== 'active' || modal) return
   if (!down && S.toggleAim) return
   const next = S.toggleAim ? !ads : down
@@ -329,6 +338,7 @@ let models = [],
   jumpT,
   watch,
   roaming = false,
+  story = null,
   gunGame = false,
   raceStarts,
   scenic = false,
@@ -464,8 +474,10 @@ function init() {
   decals.count = 0
   // Include both teams in the loading pass, even if they spawn behind cover.
   for (let a of people) {
-    a.proxy.material.dispose()
-    scene.remove(a.root)
+    if (a.proxy) {
+      a.proxy.material.dispose()
+      scene.remove(a.root)
+    } else dispose(a.root)
     dispose(a.blob)
   }
   if (party?.players) {
@@ -480,7 +492,7 @@ function init() {
     )
   // The room owns the arena for this match. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
-  const arena = room?.map ?? party?.rules.map ?? S.map
+  const arena = room?.map ?? party?.rules.map ?? story?.map ?? S.map
   if (mapID !== arena || level.cheap !== (mobile || S.quality === 1)) {
     if (level) {
       dispose(level.root)
@@ -561,6 +573,7 @@ function init() {
       fill.groundColor.set(0x9d7163)
     }
     blocks = level.blocks
+    story?.light.apply(level.root)
     composer.prepare(S.quality !== 1 && S.lens)
     composer.bake(blocks)
     level.animate?.(weatherTime)
@@ -569,7 +582,7 @@ function init() {
     renderer.shadowMap.needsUpdate = true
     navigation()
     if (scene.userData.skyReady) composer.capture(arena, people)
-  }
+  } else story?.light.apply(level.root)
 }
 // The menu can compare levels without building geometry or starting WebGL.
 const postcards = '@level_previews'.split(',').map((image) => 'data:image/jpeg;base64,' + image)
@@ -641,6 +654,7 @@ function paused() {
   return modal || phase == 'menu'
 }
 function resume() {
+  if (modal === 'journal') book.close()
   modal = ''
   $('home').inert = $('hud').inert = false
   $('dialog').hidden = true
@@ -656,6 +670,7 @@ function resume() {
   }
 }
 function panel(id, title, body, back = resume) {
+  if (modal === 'journal') book.close()
   if (modal !== id && !reduced.matches)
     $('panel').animate?.(
       [
@@ -742,7 +757,9 @@ function pause() {
     '<p>' +
       maps[mapID] +
       (roaming
-        ? ' · Free roam'
+        ? story
+          ? ' · ' + story.title
+          : ' · Free roam'
         : ' · ' +
           (gunGame
             ? 'Gun Game · ' + (room ? '1v1' : people.length + ' players')
@@ -768,7 +785,7 @@ function pause() {
       option('keys', 'Controls') +
       option('set', 'Settings') +
       (party ? option('connections', party.host ? 'Party members' : 'Connection to host') : '') +
-      option('leave', party?.host ? 'Close party' : 'Leave match') +
+      option('leave', story ? 'Return to story' : party?.host ? 'Close party' : 'Leave match') +
       action('go', 'Resume'),
   )
   if (roaming) {
@@ -783,9 +800,22 @@ function pause() {
   $('set').onclick = options
   $('keys').onclick = controls
   if (party) $('connections').onclick = () => connections(party, { panel, action, option, back: pause })
-  $('leave').onclick = home
+  $('leave').onclick = story
+    ? () => {
+        home()
+        openStory()
+      }
+    : home
 }
 function home() {
+  if (story) {
+    story.close()
+    story = null
+    hand.visible = true
+    $('hud').classList.remove('delivering')
+    $('fire').setAttribute('aria-label', 'Fire')
+    $('scope').setAttribute('aria-label', 'Aim')
+  }
   if (room || party) disconnect()
   phase = 'menu'
   resume()
@@ -974,10 +1004,23 @@ function controls() {
         ['Photo mode in Free roam', 'H'],
         ['Pause', 'Esc / P'],
       ]
+  if (story)
+    list = [
+      ['Move', mobile ? 'Left stick' : 'W A S D'],
+      ['Look', mobile ? 'Drag right side' : 'Mouse / arrows'],
+      ['Shine or interact', mobile ? 'Star' : 'E / left click'],
+      ['Call Pip for a hint', mobile ? 'Diamond' : 'Q / right click'],
+      ['Jump / crouch', mobile ? 'Up / down' : 'Space / C'],
+      ['Change view', mobile ? 'Camera icon' : 'V'],
+      ['Photo mode', mobile ? 'Pause' : 'H'],
+      ['Journal', 'Pause → Return to story'],
+    ]
   panel(
     'controls',
     'Controls',
-    '<p>Win by eliminations or survivors at time. Remaining team health breaks ties. Sprinting and jumping use stamina. Crouch to steady your view.</p>' +
+    (story
+      ? '<p>Follow the gold stars. Shine on a seal when it lights up. Keep an eye out for a blue letter in every chapter. Each new postmark saves your place.</p>'
+      : '<p>Win by eliminations or survivors at time. Remaining team health breaks ties. Sprinting and jumping use stamina. Crouch to steady your view.</p>') +
       list.map((a) => '<div class="row binding">' + a[0] + '<b>' + a[1] + '</b></div>').join('') +
       action('go', 'Done'),
     back,
@@ -1067,7 +1110,7 @@ function options() {
     fovControl() +
       (phase === 'menu' ? '' : option('liveFov', 'Preview in game')) +
       '<h3>Camera</h3>' +
-      opts('shoulder', [
+      opts(story ? 'courierView' : 'shoulder', [
         [0, 'First person'],
         [1, 'Shoulder'],
       ]) +
@@ -1166,6 +1209,7 @@ function options() {
       reticle: 0,
       fov: null,
       shoulder: 0,
+      courierView: 1,
       bob: 80,
       assist: 1,
       quality: 0,
@@ -1186,11 +1230,42 @@ $('controls').onclick = controls
 $('settings').onclick = options
 $('pause').onclick = pause
 $('play').onclick = start
+$('story').onclick = openStory
+const book = journal({
+  S,
+  save,
+  releaseMesh,
+  reduced,
+  panel,
+  resume,
+  home,
+  beginStory,
+  postcards,
+  refresh,
+})
+function openStory() {
+  if (roster.loading) {
+    panel('journal', 'The Lost Hours', '<p id="reading">Opening your journal…</p>')
+    const waiting = $('reading')
+    const ready = () => {
+      if (waiting.isConnected && !$('dialog').hidden) {
+        resume()
+        book.open()
+      }
+    }
+    roster.loading.then(ready, ready)
+  } else book.open()
+}
+function beginStory(chapter, replay = false) {
+  if (entering || phase !== 'menu') return
+  story = delivery({ chapter, replay, S, save, wall, route, walkable, reduced, read: book.reply })
+  start(null, true)
+}
 wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
 $('player').onclick = wardrobe.open
 roster.canSwitch = () => phase === 'menu' && !modal && !room && !party && !entering
 roster.dismiss = () => {
-  if (phase === 'menu' && ['name', 'saves', 'history', 'confirm'].includes(modal)) resume()
+  if (phase === 'menu' && ['name', 'saves', 'history', 'confirm', 'journal'].includes(modal)) resume()
 }
 roster.onUpdate = (changed) => {
   if (changed) {
@@ -1223,6 +1298,7 @@ document.addEventListener(
   true,
 )
 function shop(tab = 0, keepScroll = false) {
+  if (story) return
   if (gunGame) return say('GUN GAME · AUTOMATIC LOADOUTS')
   if (room || party) {
     say((party ? 'PARTY' : 'DUEL') + ' · MATCHED LOADOUTS')
@@ -1356,6 +1432,7 @@ function atBase() {
 }
 $('buyHint').onclick = shop
 function doReload() {
+  if (story) return
   let w = weapons[slot]
   if (reload > 0 || !slot || !stock[slot] || ammo[slot] >= w.cap || !me.hp) return
   me.kit.charge = me.kit.burst = 0
@@ -1385,6 +1462,7 @@ function loadModel(i) {
   }
 }
 function cycle(n = 1) {
+  if (story) return
   if (!me.hp) {
     watch += n
     return
@@ -1393,15 +1471,17 @@ function cycle(n = 1) {
   equip(w[(w.indexOf(slot) + n + 3) % 3])
 }
 function changeView() {
-  S.shoulder = Number(!S.shoulder)
+  const key = story ? 'courierView' : 'shoulder'
+  S[key] = Number(!S[key])
   save()
   refresh()
   fx.menu('tap')
-  say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
+  if (!story) say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
 }
 $('camera').onclick = changeView
 function lookBy(dx, dy) {
-  if (phase != 'active' || modal || !me.hp) return
+  if (phase != 'active' || modal || !me.hp || story?.cut) return
+  story?.releaseLook()
   const k = (mobile ? 0.0047 : 0.00215) * S.sens * 0.01 * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
   me.lookLift = clamp(me.lookLift + dy * 0.00014, -0.029, 0.029)
   me.yaw -= dx * k
@@ -1444,6 +1524,10 @@ addEventListener('keydown', (e) => {
     pause()
     return
   }
+  if (story?.cut) {
+    if (k === 'KeyE' || k === 'Enter') queued = true
+    return
+  }
   if (k === 'KeyH' && roaming && !e.metaKey && !e.ctrlKey && !e.altKey) {
     setScenic(!scenic)
     return
@@ -1455,6 +1539,12 @@ addEventListener('keydown', (e) => {
     return
   }
   if (k == 'KeyV') changeView()
+  if (story) {
+    if (k === 'KeyE' || k === 'Enter') fire = queued = true
+    if (k === 'KeyQ' || k === 'Tab') story.guide()
+    if (k === 'Space') jumpT = 0.16
+    return
+  }
   if (k == 'Tab') score()
   if (k == 'KeyB') shop()
   if (k == 'KeyR') doReload()
@@ -1482,7 +1572,7 @@ addEventListener('keyup', (e) => {
   keys[e.code] = false
   if (e.code == 'Tab') $('score').hidden = true
   if (e.code == 'KeyZ') spy = false
-  if (e.code == 'Enter') fire = false
+  if (e.code == 'Enter' || (story && e.code === 'KeyE')) fire = false
   if (e.code == 'KeyQ') requestAim(false)
 })
 addEventListener('blur', () => {
@@ -1627,6 +1717,23 @@ function connected(a, b) {
     let floor = 0
     for (const q of blocks)
       if (q.min.y < y + 1.78 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
+    if (Math.abs(floor - y) > stepHeight) return false
+    y = floor
+  }
+  return Math.abs(b.y - y) <= stepHeight
+}
+// Shortcuts between route nodes need support underfoot, even when
+// a destination is clearly visible across a gap in a balcony.
+function walkable(a, b) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 5))
+  let y = a.y
+  for (let i = 1; i <= n; i++) {
+    const x = lerp(a.x, b.x, i / n),
+      z = lerp(a.z, b.z, i / n)
+    let floor = 0
+    for (const q of blocks) {
+      if (q.min.y < y + 1.77 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
+    }
     if (Math.abs(floor - y) > stepHeight) return false
     y = floor
   }
@@ -1838,7 +1945,9 @@ function newAgent(i, entry) {
     : gunGame && !room
       ? i
       : +(i >= S.size)
-  const model = soldier(scene, +!!team, entry || (i ? room?.peer : S))
+  const model = story
+    ? { ...courier(scene, S), blob: footShadow(scene) }
+    : soldier(scene, +!!team, entry || (i ? room?.peer : S))
   return {
     ...model,
     team,
@@ -1872,11 +1981,13 @@ let entering = false
 function start(event, explore = false) {
   if (entering) return
   enableAudio()
-  if (room || party || (mapID === S.map && level?.cheap === (mobile || S.quality === 1)))
+  const destination = story?.map ?? S.map
+  if (room || party || (mapID === destination && level?.cheap === (mobile || S.quality === 1)))
     return enterMatch(explore)
   entering = true
-  $('entryName').textContent = maps[S.map]
-  $('entryArt').src = $('thumb').src
+  $('entry').querySelector('small').textContent = story ? 'Opening chapter' : 'Loading arena'
+  $('entryName').textContent = story?.title ?? maps[destination]
+  $('entryArt').src = postcards[destination]
   $('entry').hidden = false
   $('home').inert = $('dialog').inert = true
   // Present the level image before the first synchronous shader compilation.
@@ -1926,6 +2037,8 @@ function enterMatch(explore) {
   $('touch').hidden = !mobile
   $('hud').classList.toggle('mobile', mobile)
   $('hud').classList.toggle('racing', gunGame)
+  $('hud').classList.toggle('delivering', !!story)
+  hand.visible = !story
   resetInput()
   nextRound()
   // Compile the first visible view behind the loading image. Never spend
@@ -1956,7 +2069,11 @@ function nextRound() {
   people.forEach(spawn)
   if (room) prepareDuel()
   if (party) prepareParty()
-  if (!gunGame || round === 1) fx.round()
+  if (story) {
+    $('fire').setAttribute('aria-label', 'Shine lantern')
+    $('scope').setAttribute('aria-label', 'Call your guide')
+    story.open({ scene, weaponScene, level, me, releaseMesh })
+  } else if (!gunGame || round === 1) fx.round()
 }
 function resetLoadout() {
   hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
@@ -2465,6 +2582,13 @@ function player(dt) {
   if (!a.hp) return
   const k = a.kit
   k.active = Math.max(0, k.active - dt)
+  if (story?.cut) {
+    a.speed = a.vx = a.vz = jumpT = 0
+    move(a, dt, 0, 0)
+    story.update(dt, false, queued)
+    queued = false
+    return
+  }
   let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX,
     z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY,
     n = Math.hypot(x, z)
@@ -2536,6 +2660,11 @@ function player(dt) {
   a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
   const foot = footfall(a, a.speed * dt, dt)
   if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, tread(a), foot)
+  if (story) {
+    story.update(dt, !scenic && fire, !scenic && queued)
+    queued = false
+    return
+  }
   if (mobile && S.assist && (fire || ads)) {
     let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
       max = 0.989,
@@ -2803,6 +2932,7 @@ function update(dt) {
   if (gunGame) raceUpdate(dt)
   else if (!roaming) shopTime -= dt
   player(dt)
+  if (story) return
   for (let a of people) if (a != me && (!party || a.bot) && a.hp && phase === 'active') bot(a, dt)
   if (gunGame) return
   let blue = people.filter((a) => a.hp && !a.team),
@@ -2863,9 +2993,9 @@ function shoulderView(actor, strength, narrow, dt) {
   const down = T.MathUtils.smoothstep(-pitch, 0.24, 1.18)
   const up = T.MathUtils.smoothstep(pitch, 0.54, 1.33)
   const hinge = vec(
-    0.51 * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
-    0.18 + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
-    1.38 - 0.56 * down - 0.42 * up,
+    (story ? 0.71 : 0.51) * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
+    (story ? 0.41 : 0.18) + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
+    (story ? 2.51 : 1.38) - 0.56 * down - 0.42 * up,
   ).applyQuaternion(cam.quaternion)
   // Sweep the whole near plane. A center ray alone grazes corners when
   // turning beside a wall, particularly on ultrawide displays.
@@ -2891,7 +3021,7 @@ function shoulderView(actor, strength, narrow, dt) {
   const floor = forward.y < -0.4 && Math.abs(origin.y + forward.y * reach - actor.p.y) < 0.13
   const sightline = floor ? 1 : T.MathUtils.smoothstep(reach, 1.08, 1.62)
   const available = Math.min(safe, distance * Math.min(shoulderRoom, sightline))
-  const threshold = distance * 0.77
+  const threshold = distance * (story ? 0.48 : 0.77)
   const clear = floor || reach > 1.38
   // Settle into first person if the space cannot fit a complete third-person view.
   const goal = clear && available > threshold ? strength * available : 0
@@ -2913,7 +3043,7 @@ function shoulderView(actor, strength, narrow, dt) {
   cam.position.copy(origin).addScaledVector(hinge, limit)
   // The player needs exact crosshair convergence. A spectator has no
   // reticle, so keep the shot steady as passing posts cross the sightline.
-  cam.lookAt(origin.addScaledVector(forward, actor === me ? Math.max(1, reach) : 12))
+  cam.lookAt(origin.addScaledVector(forward, actor === me && !story ? Math.max(1, reach) : 12))
   // Leave room for the helmet at the edge of a narrow screen. Lower
   // the foreground hands through the swap, never while fully zoomed.
   rig.stow = reduced.matches
@@ -3069,7 +3199,7 @@ function render() {
   if (!reduced.matches) {
     weatherTime += dt
     const ticks = weatherTime
-    level.animate?.(ticks, focus.p)
+    level.animate?.(story ? story.clock : ticks, focus.p)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
   paint(dt)
@@ -3077,7 +3207,7 @@ function render() {
 // A paused resize, lens preview or photo can redraw the current instant
 // without advancing the weather, interpolating poses or playing sounds.
 function paint(dt) {
-  cuffs.copy(focus.proxy.material.userData.thread)
+  if (focus.proxy) cuffs.copy(focus.proxy.material.userData.thread)
   const { yaw, pitch } = focus === me ? me : focus.anim
   if (dt) fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
@@ -3119,10 +3249,11 @@ function paint(dt) {
   cam.updateProjectionMatrix()
   const shoulder = shoulderView(
     focus,
-    S.shoulder ? 1 - T.MathUtils.smoothstep(aiming, 0, 0.84) : 0,
+    S[story ? 'courierView' : 'shoulder'] ? 1 - T.MathUtils.smoothstep(aiming, 0, 0.84) : 0,
     narrow,
     dt,
   )
+  if (story?.cut) story.shot(cam)
   const progress = reload && self ? 1 - reload / me.duration : 0
   const smooth = T.MathUtils.smoothstep
   const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
@@ -3137,7 +3268,7 @@ function paint(dt) {
   const lowerEdge = (cam.fov * PI) / 360 - pitch
   const close = 1 - smooth(rig.arm, 0.53, 1.06)
   const leanOver =
-    self && !spy && !scenic && me.hp
+    self && !story && !spy && !scenic && me.hp
       ? lerp(smooth(-pitch, 0.8, 1.34), smooth(lowerEdge, 0.97, 1.14), close)
       : 0
   // The first-person body has no head or arms. Keep it hidden until
@@ -3145,7 +3276,7 @@ function paint(dt) {
   const boots = !rig.arm && leanOver > 0 && lowerEdge > 1.14
   for (let a of people) {
     const wearer = a === focus && boots
-    a.root.visible = (a != focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
+    a.root.visible = !story?.cut && (a != focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
     if (a.root.visible && distance > 4) {
       let axis = cam.getWorldDirection(vec())
@@ -3186,7 +3317,7 @@ function paint(dt) {
     }
     const out = a.hp ? 0 : 1 - a.dying / exitTime
     const opacity = 1 - smooth(out, 0.56, 1)
-    a.proxy.material.opacity = opacity
+    if (a.proxy) a.proxy.material.opacity = opacity
     if (a.surface === 'air') {
       a.root.position.y -= a.rise
       const origin = a.root.position.clone().add(vec(0, 0.04, 0))
@@ -3233,8 +3364,13 @@ function paint(dt) {
   }
   let k = self ? slot : hasEdge(focus) ? 0 : 2
   loadModel(k)
-  let hide = scenic || shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
-  if (!hide) {
+  let hide =
+    scenic ||
+    story?.cut ||
+    shoulder ||
+    (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
+  if (story) story.paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic })
+  else if (!hide) {
     // Independent support arm motion. Keep the elbow anchored while the wrist
     // releases, arcs below the frame, returns and settles into the grip.
     const release = smooth(progress, 0.045, 0.29) * (1 - smooth(progress, 0.63, 0.925))
@@ -3357,7 +3493,10 @@ function paint(dt) {
     lensWater * (1 - 0.93 * aiming),
   )
   if (boots) me.head.visible = me.arms.visible = true
-  if (!scenic) hud(self, aiming)
+  if (!scenic) {
+    if (story) story.hud(cam, ctx, mobile)
+    else hud(self, aiming)
+  }
 }
 function raceMessage() {
   if (room && duelWait()) return duelWait()
@@ -4725,6 +4864,7 @@ function frame(t) {
     dt = Math.min(0.09, delta)
   last = t
   if (phase == 'menu') {
+    if (modal === 'journal') book.draw(t)
     if (!modal && !reduced.matches && t - lastMenu > 32) {
       menuTick(t)
       lastMenu = t

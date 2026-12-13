@@ -1,0 +1,319 @@
+import { delivered, stops, wishes } from './journey.js'
+import { dispatches } from './dispatches.js'
+import { hats, hatCount, styles, coats, fabrics, skins, dyes } from './tailor.js'
+import { engraving, twilight } from './twilight.js'
+import { turntable } from './turntable.js'
+
+const $ = (id) => document.getElementById(id)
+const number = (i) => '0' + (i + 1)
+const prize = (i) => hats[3 + i]
+const next = (i) => (stops[i + 1] && dispatches[i + 1] ? 'Next · ' + stops[i + 1].title : 'Open journal')
+const group = (key, label, items) => {
+  const palette = typeof items[0] !== 'string'
+  return `<div class="thread" data-thread="${key}">
+ <span>${label}<small></small></span>
+ <div role="group" aria-label="${label}">
+ ${
+   palette
+     ? items
+         .map(
+           ([name, color], index) =>
+             `<button data-swatch="${index}" title="${name}" aria-label="${name}" style="--thread:#${color.toString(16).padStart(6, '0')}"></button>`,
+         )
+         .join('')
+     : `<button data-change="-1" aria-label="Previous ${label}">‹</button><span></span><button data-change="1" aria-label="Next ${label}">›</button>`
+ }
+ </div></div>`
+}
+const front = (word, txt = '') =>
+  `<small class="locator">${word}</small><strong class="inscription">${txt}</strong>`
+
+export function journal({
+  S,
+  save,
+  releaseMesh,
+  reduced,
+  panel,
+  resume,
+  home,
+  beginStory,
+  postcards,
+  refresh,
+}) {
+  let stage, page, spread, previous
+  const found = (i) => !!(S.keepsakes & (1 << i))
+  function turn(to, body, foot) {
+    page = to
+    for (const el of $('chapters').children)
+      el.setAttribute('aria-pressed', String(el.dataset.page === to))
+    spread.innerHTML = '<div class="writing">' + body + '</div><div class="pageFoot">' + foot + '</div>'
+    if (!reduced.matches)
+      spread.firstChild.animate?.(
+        [
+          { opacity: 0.3, transform: 'translateX(-7px)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 186 },
+      )
+  }
+  function open(index) {
+    panel(
+      'journal',
+      'The Lost Hours',
+      `<div id="notebook">
+      <div class="binding">${twilight()}
+        <div id="bookTitle"><small>✦ &nbsp; Morrow Air Post &nbsp; ✦</small><strong>The <em>Lost</em> Hours</strong></div>
+        <div id="stand" tabindex="0" role="img" aria-label="Courier preview. Drag or use the arrow keys to turn."></div>
+        <div id="courierName"><button id="turnLeft" aria-label="Turn left">‹</button><span></span><button id="turnRight" aria-label="Turn right">›</button></div>
+      </div>
+      <div class="vellum">
+       <nav id="chapters" aria-label="Story journal">
+        <button data-page="route">Journey</button><button data-page="dress">Dress up</button><button data-page="letters">Letters</button>
+       </nav>
+       <div id="spread"></div>
+      </div>
+    </div>`,
+    )
+    spread = $('spread')
+    $('courierName').children[1].textContent = S.name
+    $('turnLeft').onclick = () => stage?.turn(-0.65)
+    $('turnRight').onclick = () => stage?.turn(0.65)
+    $('chapters').onclick = (e) => {
+      const to = e.target.closest('button')?.dataset.page
+      if (to === 'dress') dress()
+      if (to === 'letters') letters()
+      if (to === 'route') journey()
+    }
+    if (Number.isInteger(index) && S.post >= 4 * (index + 1)) address(index)
+    else journey()
+    stage = turntable($('stand'), S, releaseMesh, reduced)
+  }
+  function intro(letter = false) {
+    const wish = (n) =>
+      `<button data-wish="${n}" aria-pressed="${S.wish === n}">${engraving([0, 6, 1, 4][n])}<span>${wishes[n]}</span><i></i></button>`
+    turn(
+      letter ? 'letters' : 'route',
+      front('One letter · dated thirteen years ago', 'Dear bigger me,') +
+        `<p>Did we ever take the night train? I made us a conductor. He likes the window.</p>
+     <p>I put our biggest wish in his pocket. Do you remember what it was?</p>
+     ${
+       letter
+         ? '<p class="signature">' + wishes[S.wish] + '</p>'
+         : '<div class="wishes">' + wish(1) + wish(2) + wish(3) + '</div>'
+     }
+     <p class="signature">Love, me &nbsp;·&nbsp; age seven</p>`,
+      letter
+        ? '<button id="toShelf">All letters</button>'
+        : '<button id="beginLetter" class="redInk">Begin the story <span>→</span></button>',
+    )
+    if (letter) {
+      $('toShelf').onclick = letters
+      return
+    }
+    const choices = spread.querySelectorAll('[data-wish]')
+    $('beginLetter').disabled = !S.wish
+    if (!S.wish) $('beginLetter').textContent = 'Choose a wish'
+    for (const el of choices)
+      el.onclick = () => {
+        S.wish = +el.dataset.wish
+        for (const btn of choices) btn.setAttribute('aria-pressed', String(btn === el))
+        save()
+        $('beginLetter').disabled = false
+        $('beginLetter').textContent = 'Begin the story →'
+      }
+    $('beginLetter').onclick = () => beginStory(0)
+  }
+  function journey() {
+    if (!S.post) return intro()
+    const count = delivered(S)
+    const current = Math.min(count, dispatches.length - 1)
+    const rows = stops
+      .map(({ title, place }, i) => {
+        const arrived = i < count
+        const here = i === count && dispatches[i]
+        const note = here ? dispatches[i].steps[S.post % 4].goal : place
+        return `<button class="routeRow" data-stop="${i}" ${here ? 'aria-current="step"' : !arrived ? 'disabled' : ''}>
+       <span class="seal">${engraving(i)}</span>
+       <span>${title}<small>${note}</small></span>
+       <small>${arrived ? '✓' : here ? '→' : number(i)}</small>
+      </button>`
+      })
+      .join('')
+    turn(
+      'route',
+      '<small class="locator">Postmarks &nbsp; · &nbsp; ' +
+        count +
+        ' / ' +
+        stops.length +
+        '</small><div id="routes">' +
+        rows +
+        '</div>',
+      '<button class="redInk" id="beginLetter">' +
+        (count === dispatches.length
+          ? 'Visit · ' + stops[current].place
+          : 'Continue · ' + stops[current].title) +
+        ' <span>→</span></button>',
+    )
+    $('beginLetter').onclick = () => beginStory(current)
+    $('routes').onclick = (e) => {
+      const btn = e.target.closest('button')
+      if (!btn || btn.disabled) return
+      const stop = +btn.dataset.stop
+      if (stop === count) beginStory(stop)
+      else address(stop)
+    }
+    if (count > 2)
+      spread.querySelector('[data-stop="' + current + '"]').scrollIntoView({ block: 'nearest' })
+  }
+  function dress() {
+    previous = page === 'letters' ? letters : journey
+    const fields = [
+      ['coat', 'Coat', coats],
+      ['tint', 'Scarf', fabrics],
+      ['hat', 'Hat', hats.slice(0, hatCount(delivered(S)))],
+      ['skin', 'Skin', skins],
+      ['hair', 'Style', styles],
+      ['dye', 'Hair', dyes],
+    ]
+    turn(
+      'dress',
+      front('The fitting room', 'Your courier') +
+        fields.map((f) => group(...f)).join('') +
+        '<small class="fineprint">Your scarf matches your player badge. Each delivery earns a new hat.</small>',
+      '<button id="shuffle">Surprise me</button><button id="stitched" class="redInk">Done</button>',
+    )
+    function apply() {
+      for (const [key, , items] of fields) {
+        const field = spread.querySelector('[data-thread="' + key + '"]')
+        const selected = items[S[key]]
+        if (typeof selected === 'string') field.querySelector('[role=group] span').textContent = selected
+        else {
+          field.querySelector('small').textContent = selected[0]
+          for (const el of field.querySelectorAll('button'))
+            el.setAttribute('aria-pressed', String(+el.dataset.swatch === S[key]))
+        }
+      }
+    }
+    function update() {
+      apply()
+      stage?.dress()
+      save()
+      refresh()
+    }
+    apply()
+    for (const [key, , items] of fields) {
+      const row = spread.querySelector('[data-thread="' + key + '"]')
+      row.onclick = (e) => {
+        const btn = e.target.closest('button')
+        if (!btn) return
+        S[key] =
+          btn.dataset.swatch !== undefined
+            ? +btn.dataset.swatch
+            : (S[key] + items.length + Number(btn.dataset.change)) % items.length
+        update()
+      }
+    }
+    $('shuffle').onclick = () => {
+      for (const [key, , items] of fields) S[key] = Math.floor(Math.random() * items.length)
+      update()
+    }
+    $('stitched').onclick = () => previous()
+  }
+  function letters() {
+    const count = delivered(S)
+    const shelf = stops
+      .map(({ place }, i) => {
+        const job = dispatches[i]
+        const ready = job && (found(i) || count > i)
+        return `<button class="routeRow" data-mail="${i}" ${ready ? '' : 'disabled'}>
+       <span class="seal">${engraving(i)}</span><span>${job && count > i ? 'From ' + job.name : place}
+       <small>${job && found(i) ? job.note : 'Hidden letter'} · ${found(i) ? 'found' : 'missing'}</small></span>
+       <small>${ready ? '→' : number(i)}</small></button>`
+      })
+      .join('')
+    turn(
+      'letters',
+      front('An envelope in every chapter', 'Postbag') + '<div id="shelf">' + shelf + '</div>',
+      S.wish
+        ? '<button id="firstLetter">My first letter</button>'
+        : '<button id="firstLetter">Choose a wish</button>',
+    )
+    $('shelf').onclick = (e) => {
+      const btn = e.target.closest('button')
+      if (btn && !btn.disabled) address(+btn.dataset.mail, true)
+    }
+    $('firstLetter').onclick = () => intro(!!S.wish)
+  }
+  function address(i, mail = false) {
+    const { title, place, map } = stops[i]
+    const job = dispatches[i]
+    const read = i < delivered(S)
+    turn(
+      mail ? 'letters' : 'route',
+      '<img class="cutout" alt="" src="' +
+        postcards[map] +
+        '">' +
+        front(number(i) + ' · ' + place, title) +
+        (read
+          ? '<p>' +
+            job.message +
+            '</p><p class="signature">— ' +
+            job.name +
+            '</p><small class="fineprint">Hat earned · ' +
+            prize(i) +
+            '</small>'
+          : '') +
+        (found(i)
+          ? '<div class="foundNote"><small class="locator">' +
+            job.note +
+            '</small><p>' +
+            job.keepsake +
+            '</p></div>'
+          : '<p class="clue">Look for a blue envelope in ' + place + '.</p>'),
+      (read ? '<button id="repeatPost">Replay</button>' : '') +
+        '<button id="visit" class="redInk">' +
+        (read ? 'Visit' : 'Continue') +
+        ' <span>→</span></button>',
+    )
+    $('visit').onclick = () => beginStory(i)
+    if (read) $('repeatPost').onclick = () => beginStory(i, true)
+  }
+  function reply(i) {
+    const { name, message } = dispatches[i]
+    const hasNext = !!dispatches[i + 1]
+    panel(
+      'reply',
+      name,
+      `<div class="vellum" id="replyPost">
+      <div class="seal">${engraving(i)}</div>
+      ${front('04.17 · ' + stops[i].place, 'From ' + name)}
+      <p>${message}</p>
+      <div class="foundNote"><small class="locator">In the fitting room</small><span>${prize(i)}</span></div>
+      <button id="nextLetter" class="redInk">${next(i)} <span>→</span></button>
+      <div class="replyFoot"><button id="listen">Stay here</button><button id="openJournal">Journal</button></div>
+    </div>`,
+    )
+    $('listen').onclick = resume
+    $('openJournal').onclick = () => {
+      home()
+      open(i)
+    }
+    $('nextLetter').onclick = () => {
+      home()
+      if (hasNext && S.post >= 4 * (i + 1)) beginStory(i + 1)
+      else open()
+    }
+  }
+  return {
+    open,
+    reply,
+    draw(t) {
+      stage?.draw(t)
+    },
+    close() {
+      stage?.close()
+      stage = null
+      spread = null
+    },
+  }
+}

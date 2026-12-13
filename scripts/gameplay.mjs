@@ -21,7 +21,7 @@ const test = new Function(
   'pathDistance',
   'race',
   `
-let scene=new T.Scene(),room=null,party=null,mapID,atBase=()=>me.p.z>18,roaming=false,gunGame=false,raceStarts,S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sprint,aim,hit,injury,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
+let scene=new T.Scene(),room=null,party=null,story=null,mapID,atBase=()=>me.p.z>18,roaming=false,gunGame=false,raceStarts,S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sprint,aim,hit,injury,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
 let fx=new Proxy({},{get:(obj,k)=>obj[k]??(()=>{})}),$=()=>({hidden:true,classList:{remove(){},toggle(){}}}),save=()=>{}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.sin,cos=Math.cos,PI=Math.PI,rnd=()=>((seed=seed*16807%2147483647)/2147483647);let seed=1248
 ` +

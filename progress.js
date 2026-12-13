@@ -55,6 +55,7 @@ export function profile(raw = {}) {
     zoom: between(raw.zoom, 15, 125, 65),
     bob: between(raw.bob, 0, 120, 80),
     shoulder: +!!raw.shoulder,
+    courierView: raw.courierView === 0 ? 0 : 1,
     toggleAim: raw.toggleAim === 0 ? 0 : 1,
     assist: raw.assist === 0 ? 0 : 1,
     reticle: between(raw.reticle, 0, 3, 0),
