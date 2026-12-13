@@ -219,14 +219,26 @@ void main(){
  vec3 l=texture2D(src,uv0-vec2(texel.x,0.)).rgb,r=texture2D(src,uv0+vec2(texel.x,0.)).rgb;
  vec3 u=texture2D(src,uv0+vec2(0.,texel.y)).rgb,d=texture2D(src,uv0-vec2(0.,texel.y)).rgb;
  vec3 mean=(l+r+u+d)*.25;
- vec2 gradient=vec2(luma(l-r),luma(d-u));
+ // Judge contrast against local brightness, so a dark rail still resolves
+ // in shade. Reuse the four existing samples for the range and tangent.
+ vec4 y4=vec4(luma(l),luma(r),luma(d),luma(u));
+ float y0=luma(m);
+ float hi=max(y0,max(max(y4.x,y4.y),max(y4.z,y4.w)));
+ float lo=min(y0,min(min(y4.x,y4.y),min(y4.z,y4.w)));
+ float span=hi-lo;
+ float t=smoothstep(.013+hi*.16,.039+hi*.56,span);
+ vec2 gradient=y4.xz-y4.yw;
  float edge=dot(gradient,gradient);
- float t=smoothstep(.007,.12,edge);
- vec3 color=m+.18*(m-mean)*(1.-t);
+ vec3 color=m+.23*(m-mean);
  if(t>.01){
-   vec2 v=vec2(gradient.y,-gradient.x)*inversesqrt(.0001+edge)*texel*.73;
+   vec2 v=vec2(gradient.y,-gradient.x)*inversesqrt(.00003+edge)*texel*.72;
    vec3 blend=.5*(texture2D(src,uv0-v).rgb+texture2D(src,uv0+v).rgb);
-   color=mix(color,blend,t*.59);
+   // Limit sharpening on isolated subpixel highlights even when opposing
+   // neighbours cancel out the gradient. Keep longer, coherent strokes.
+   float isolated=abs(y0-dot(y4,vec4(.25)))/(span+.001);
+   float weight=smoothstep(.32,.77,isolated);
+   vec3 resolved=mix(m,blend,.6)+(m-mean)*mix(.08,-.19,weight);
+   color=mix(color,resolved,t);
  }
  vec3 glow=texture2D(aux1,uv0).rgb;
  vec3 flare=texture2D(aux2,uv0).rgb;
