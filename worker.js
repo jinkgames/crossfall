@@ -1,11 +1,12 @@
 import { player } from './accounts.js'
+import { partySize, snapshotLimit } from './party-rules.js'
 import { arenas } from './arenas.js'
 // Bounded two-seat rendezvous. Only the latest state of each seat is retained.
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 const valid = (s) => typeof s == 'string' && /^[a-f0-9]{32}$/.test(s)
 const lifetime = 3600000
-export const requestLimit = 21000
+export const requestLimit = 24576
 
 async function read(request, db, handle) {
   if (
@@ -43,12 +44,92 @@ async function read(request, db, handle) {
 }
 
 export const duel = (request, db) => read(request, db, match)
+// Each party has one lobby row and at most five live guest links.
+// The primary key prefix keeps admission and discovery local to this
+// invite. Each link then uses the same direct/relay path as a duel.
+async function party(run, msg, now, expired) {
+  const { action, key, id, seq } = msg
+  const lobby = 'p:' + (msg.party ?? id)
+  const end = lobby + ';'
+  if (action === 'party-create') {
+    await run('DELETE FROM duels WHERE born<?', now - lifetime).run()
+    await run(
+      "INSERT INTO duels(id,hkey,born,arena,htime,host) VALUES(?,?,?,?,?,'open')",
+      lobby,
+      key,
+      now,
+      Number.isInteger(msg.map) && arenas[msg.map] ? msg.map : 0,
+      now,
+    ).run()
+    return reply({ ok: true })
+  }
+  if (action === 'party-close') {
+    await run('DELETE FROM duels WHERE id>=? AND id<? AND hkey=?', lobby, end, key).run()
+    return reply({ ok: true })
+  }
+  if (action === 'party-list') {
+    if (!Number.isSafeInteger(seq) || seq < 0) return reply({}, 400)
+    // Lock before starting. A guest who joined concurrently is included
+    // in this response, so the host can reopen and wait for them.
+    const row = await run(
+      `UPDATE duels SET host=?,htime=?,hseq=? WHERE id=? AND hkey=? AND born>? AND hseq<?
+       RETURNING (SELECT json_group_array(substr(id,-32)) FROM duels
+         WHERE id>? AND id<? AND gtime>?) AS seats`,
+      msg.open === true ? 'open' : 'busy',
+      now,
+      seq,
+      lobby,
+      key,
+      now - lifetime,
+      seq,
+      lobby,
+      end,
+      now - 42000,
+    ).first()
+    return row ? reply({ seats: JSON.parse(row.seats) }) : expired()
+  }
+  // A single insert, even when two friends open the last place together.
+  const slot = await run(
+    `INSERT OR IGNORE INTO duels(id,hkey,gkey,born,arena,htime,gtime)
+      SELECT ?,hkey,?,born,arena,htime,? FROM duels
+      WHERE id=? AND host='open' AND born>? AND htime>?
+      AND (SELECT count(*) FROM duels WHERE id>? AND id<? AND gtime>?) < ?
+      RETURNING arena`,
+    lobby + ':' + id,
+    key,
+    now,
+    lobby,
+    now - lifetime,
+    now - 42000,
+    lobby,
+    end,
+    now - 42000,
+    partySize - 1,
+  ).first()
+  return slot
+    ? reply({ map: slot.arena })
+    : reply({ error: 'Party full, already playing or offline. Ask the host to reopen the lobby.' }, 409)
+}
+
 async function match(request, db, msg) {
   if (!msg || !valid(msg.id) || !valid(msg.key)) return reply({ error: 'Invalid invite' }, 400)
-  const { id, key, action, state, signal, seq } = msg,
+  const { key, action, state, signal, seq } = msg,
     now = Date.now()
+  if (msg.party !== undefined && (!valid(msg.party) || !['join', 'sync', 'leave'].includes(action)))
+    return reply({ error: 'Invalid party' }, 400)
+  const id = msg.party ? 'p:' + msg.party + ':' + msg.id : msg.id
   const run = (sql, ...params) => db.prepare(sql).bind(...params)
-  const expired = () => reply({ error: 'This room is closed or the invitation expired.' }, 410)
+  const expired = () =>
+    reply(
+      {
+        error: msg.party
+          ? 'The host closed the party or released your seat.'
+          : 'This room is closed or the invitation expired.',
+      },
+      410,
+    )
+  if (['party-create', 'party-list', 'party-close'].includes(action) || (msg.party && action === 'join'))
+    return party(run, msg, now, expired)
   if (action == 'create') {
     await run('DELETE FROM duels WHERE born<?', now - lifetime).run()
     await run(
@@ -84,7 +165,7 @@ async function match(request, db, msg) {
     !Number.isSafeInteger(seq) ||
     seq < 0 ||
     typeof state != 'string' ||
-    state.length > 1600 ||
+    state.length > (msg.party && msg.host === true ? snapshotLimit : 1600) ||
     (signal != null && (typeof signal != 'string' || signal.length > 16000))
   )
     return reply({}, 400)

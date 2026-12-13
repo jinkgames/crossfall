@@ -1,4 +1,6 @@
-const hex = () =>
+import { snapshotLimit } from './party-rules.js'
+
+export const roomID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
 const clean = (s) =>
   String(s || '')
@@ -11,13 +13,30 @@ const parse = (t) => {
     return null
   }
 }
+export async function roomRequest(body, keepalive = false) {
+  const res = await fetch('/duel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    keepalive,
+    signal: AbortSignal.timeout(6500),
+  })
+  const out = await res.json()
+  if (!res.ok)
+    throw Object.assign(new Error(out.error || 'Room service unavailable'), {
+      final: res.status == 410 || res.status == 409,
+    })
+  return out
+}
+
 export class Room {
   constructor(id, map, name, receive, fail, hp = 100, gunGame = false, style) {
     this.host = !id
     this.hp = this.host ? hp : null
     this.gunGame = this.host ? !!gunGame : null
-    this.id = id || hex()
-    this.key = hex()
+    this.id = id || roomID()
+    this.key = roomID()
     this.map = map
     this.name = clean(name)
     this.emblem = style?.emblem
@@ -38,25 +57,18 @@ export class Room {
     return this.dc?.readyState === 'open' && Date.now() - (this.directTime || 0) < 1300
   }
   async post(data) {
-    let res = await fetch('/duel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: this.id, key: this.key, host: this.host, ...data }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(6500),
-    })
-    let out = await res.json()
-    if (!res.ok)
-      throw Object.assign(new Error(out.error || 'Room service unavailable'), {
-        final: res.status == 410 || res.status == 409,
-      })
-    return out
+    return roomRequest({ id: this.id, key: this.key, host: this.host, party: this.party, ...data })
   }
   async open() {
-    let info = await this.post({ action: this.host ? 'create' : 'join', map: this.map })
-    if (this.closed) return
-    if (!this.host) this.map = info.map
-    this.seen = this.host ? 0 : Date.now()
+    if (!this.party || !this.host) {
+      const info = await this.post({ action: this.host ? 'create' : 'join', map: this.map })
+      if (this.closed) {
+        this.post({ action: 'leave' }).catch(() => {})
+        return
+      }
+      if (!this.host) this.map = info.map
+    }
+    this.seen = this.host && !this.party ? 0 : Date.now()
     this.connect().catch(() => {})
     this.poll()
     this.startUpdates()
@@ -75,8 +87,15 @@ export class Room {
     }, 33)
   }
   packet() {
+    if (this.source) this.state = this.source()
+    // Echo the sender's own clock, subtracting only the time that the
+    // packet spent waiting here. Peers do not need synchronized clocks.
+    const at = Math.round(performance.now())
     return JSON.stringify({
       ...this.state,
+      at,
+      echo: this.replyAt,
+      dwell: this.readAt === undefined ? undefined : at - this.readAt,
       maxHP: this.hp,
       gunGame: this.gunGame,
       name: this.name,
@@ -86,8 +105,24 @@ export class Room {
     })
   }
   consume(text, direct = false) {
-    if (this.closed || !text || typeof text != 'string' || text.length > 1600) return
+    if (
+      this.closed ||
+      !text ||
+      typeof text != 'string' ||
+      text.length > (this.party && !this.host ? snapshotLimit : 1600)
+    )
+      return
     let s = parse(text)
+    if (this.party && direct && s?.mode === 'left') {
+      this.fail(
+        this.host
+          ? 'A guest left the party.'
+          : s.all
+            ? 'The host closed the party.'
+            : 'The host released your seat.',
+      )
+      return
+    }
     if (
       !s ||
       !Number.isSafeInteger(s.seq) ||
@@ -95,6 +130,17 @@ export class Room {
       !['lobby', 'game', 'end'].includes(s.mode)
     )
       return
+    const now = Math.round(performance.now())
+    if (Number.isFinite(s.at)) {
+      this.readAt = now
+      this.replyAt = s.at
+    }
+    if (Number.isFinite(s.echo) && Number.isFinite(s.dwell) && s.echo !== this.receipt) {
+      this.receipt = s.echo
+      const elapsed = now - s.echo - s.dwell
+      if (elapsed >= 0 && elapsed < 5000)
+        this.rtt = this.rtt === undefined ? elapsed : this.rtt * 0.8 + elapsed * 0.2
+    }
     if (direct) this.directTime = Date.now()
     this.seen = Date.now()
     this.last = s.seq
@@ -189,19 +235,19 @@ export class Room {
     await this.pc.setRemoteDescription(s)
     if (!this.host) await this.describe(await this.pc.createAnswer())
   }
-  close() {
+  close(localOnly = false) {
     if (this.closed) return
     this.closed = true
     clearTimeout(this.timer)
     clearInterval(this.tick)
+    if (this.party && this.dc?.readyState === 'open') {
+      try {
+        this.dc.send(JSON.stringify({ mode: 'left', all: localOnly }))
+      } catch {}
+    }
     this.dc?.close()
     this.pc?.close()
-    if (this.manual) return
-    fetch('/duel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
-      body: JSON.stringify({ id: this.id, key: this.key, action: 'leave' }),
-    }).catch(() => {})
+    if (this.manual || localOnly) return
+    roomRequest({ id: this.id, key: this.key, party: this.party, action: 'leave' }, true).catch(() => {})
   }
 }

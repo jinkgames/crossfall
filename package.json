@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "preview": "node preview.mjs",
-    "test": "npm run build && node scripts/validate-artifact.mjs && node scripts/rooms.mjs && node scripts/players.mjs && node scripts/gameplay.mjs && node scripts/connection.mjs && node scripts/renderer-test.mjs",
+    "test": "npm run build && node scripts/validate-artifact.mjs && node scripts/rooms.mjs && node scripts/party.mjs && node scripts/players.mjs && node scripts/gameplay.mjs && node scripts/connection.mjs && node scripts/renderer-test.mjs",
     "test:rooms": "node scripts/scale.mjs",
     "package:offline": "npm run build && node -e \"const fs=require('node:fs'); fs.mkdirSync('play',{recursive:true}); fs.copyFileSync('dist/index.html','play/Crossfall.html')\""
   },
