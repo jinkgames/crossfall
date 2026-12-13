@@ -1,5 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Crossfall — Elimination &amp; Gun Game</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23ff832e' d='M1 5h46l-5 8H6zM8 17h15l-4 7h-7zm20 0h12L24 44l-6-10z'/%3E%3C/svg%3E">
 <style>
 @font-face{font-family:Anton;src:url(data:font/woff2;base64,@anton)}
 @font-face{font-family:Barlow;src:url(data:font/woff2;base64,@barlow-condensed)}
@@ -522,6 +523,126 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #hud.finished #message{top:max(24%,85px);width:100%;max-width:100vw;font-size:clamp(21px,min(6vw,6vh),56px);letter-spacing:.065em;line-height:1.18;padding:.3em 7% .4em;background:linear-gradient(90deg,transparent,#09151dc9 32%,#09151dc9 68%,transparent)}
 #hud.finished #message small{font:500 clamp(10px,1.7vh,16px) Plex;letter-spacing:.12em;color:#ffbc75}
 #hud.finished #message small:before,#hud.finished #message small:after{content:'';display:inline-block;vertical-align:.22em;width:clamp(12px,3.2vw,56px);height:2px;margin:0 .72em;background:var(--orange)}
+
+/* Player profile */
+.crest{fill:currentColor;stroke:none}
+#player #identity{letter-spacing:.095em}
+#panel:has(.locker){width:min(848px,96vw);padding:clamp(16px,3.4vh,36px)}
+.locker{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,3vw,36px);margin-top:clamp(15px,3vh,28px)}
+.playerSide,.editSide{min-width:0;display:flex;flex-direction:column}
+.tagArt{isolation:isolate;position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;flex:auto;min-height:134px;border:1px solid #fff4;padding:clamp(10px,1.6vw,24px);background:#0e1a20}
+.tagArt img,.tagArt:before,.tagArt:after{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.tagArt img{object-fit:cover;z-index:-2;filter:saturate(.9)}
+.tagArt:before{content:"";background:linear-gradient(80deg,#061217e8,#08171cb8 55%,#071a233b),linear-gradient(0deg,#08171c70,transparent)}
+.tagArt:after{content:"";background:repeating-linear-gradient(120deg,transparent 0 6px,#fff1 6px 7px);mask-image:linear-gradient(105deg,black,transparent 38%)}
+#crest{flex:0 0 auto;width:24%;max-width:105px;filter:drop-shadow(0 3px 9px #03141bcd)}
+#crest svg{display:block;width:100%;height:auto}
+.tagName{min-width:0;text-shadow:0 2px 6px #060d11}
+.tagName small,.tagStats small,.connected small,.historyItem small{display:block;color:#c5d6df;font-size:11px}
+.tagName strong,.connected strong{font:clamp(21px,3.1vw,34px) Anton;text-transform:uppercase;display:block;transform:skew(-5deg);overflow-wrap:anywhere;line-height:1.2;margin-top:5px}
+.tagStats{display:flex;padding-block:12px;background:#091318b3}
+.tagStats div{flex:1;padding-inline:16px}
+.tagStats div+div{border-left:1px solid #fff2}
+.tagStats strong{display:block;font:normal clamp(22px,3.4vh,32px) Anton;margin-top:3px}
+.locker .opt,.storage .opt{font-size:17px}
+.locker h3,.editSide label{font-size:18px;text-transform:uppercase;color:#ff9d5c;letter-spacing:.07em;margin:0 0 7px}
+.locker h3{display:flex;align-items:center;justify-content:space-between;margin-top:17px}
+.locker h3 span{color:#cedeeb;font:500 11px Plex;letter-spacing:.08em}
+.editSide input{font:500 19px Plex;padding:10px 12px;height:49px}
+.marks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.marks button{height:clamp(38px,6.4vh,55px);border:1px solid #fff3;background:#fff1;position:relative}
+.marks button[aria-pressed=true]{border-color:#ff964d;background:#fc8b241a;box-shadow:inset 0 0 0 1px #ff964d}
+.marks button i{position:absolute;inset:6px}
+.marks .crest{width:65%;height:70%;max-width:34px}
+#tint [aria-pressed=true]:after{content:"";width:6px;height:11px;transform:rotate(45deg);border:solid #061117;border-width:0 3px 3px 0;position:absolute;margin-top:-4px}
+.lockerFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px;padding-top:17px;border-top:1px solid #fff2}
+#panel .lockerFoot button,#panel .storage .pair button{justify-content:center;flex:1;margin:0;min-width:0;height:48px;font-size:18px;white-space:nowrap}
+#panel .lockerFoot .primary,#panel .storage .pair .primary{flex:1.5;font-size:21px}
+.storage .pair{margin-top:12px}
+.storage .opt{justify-content:center}
+.localSlots{display:grid;gap:9px}
+.localSlots button.opt{margin:0;gap:12px;text-align:left;justify-content:flex-start}
+.localSlots .opt small{margin-left:auto;letter-spacing:.08em;font-size:11px}
+.localSlots .opt span{min-width:0;overflow-wrap:anywhere}
+.connected{display:flex;align-items:center;gap:18px;margin-top:24px;padding:18px;background:#07141b9c}
+.connected .crest{width:52px;height:52px}
+.connected small{margin-top:5px}
+#syncNote{background:#ff995118;color:#ffe0c8;font:15px/1.4 system-ui;padding:12px 16px;border-left:3px solid var(--orange);margin-top:17px}
+#syncNote.success{color:#d1fff1;border-color:#69ebc7;background:#54c5a822}
+#removeCloud{border:0;background:transparent;color:#f9ac9a}
+.saveNote{font-size:15px;margin:14px 0}
+.history{margin-top:17px}
+#panel:has(.history){width:min(620px,96vw)}
+.historyItem{display:grid;grid-template-columns:18% auto auto minmax(56px,auto);align-items:center;gap:14px;padding:11px 0;border-top:1px solid #fff2;text-transform:uppercase}
+.historyItem img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.historyItem strong{font-size:19px;font-weight:400}
+.historyItem small{font-size:10px;letter-spacing:.06em;margin-top:3px}
+.rank{text-align:right}
+.takedowns{font:13px Plex;color:#c4d1d8}
+@media (hover:hover){.marks button:hover{background:#ffffff2c}}
+@media(max-width:660px) and (orientation:portrait){
+ .locker{grid-template-columns:100%;gap:16px}.tagArt{min-height:clamp(78px,14vh,126px)}.tagStats{padding-block:9px}
+ #crest{width:19%}.tagName strong{font-size:clamp(18px,6.1vw,29px)}
+ .tagStats div{padding-inline:10px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+ .tagStats small{font-size:10px;letter-spacing:.05em}.tagStats strong{margin:0;font-size:18px}
+ .locker h3{margin-top:11px}.lockerFoot{margin-top:14px;padding-top:12px;flex-wrap:wrap;gap:7px}
+ #panel .lockerFoot .primary{flex-basis:100%}
+ #panel .lockerFoot button{font-size:15px;height:42px;padding:7px}
+ .editSide input{height:40px}.marks{gap:4px}
+}
+@media(max-height:514px) and (orientation:landscape){
+ #panel:has(.locker){padding:11px 16px}.locker{gap:16px;margin-top:8px}
+ #panel:has(.locker) h2{font-size:26px}.tagArt{min-height:78px;gap:10px}
+ .tagName strong{font-size:clamp(16px,3.4vw,25px)}.tagName small{font-size:10px}
+ .tagStats{padding-block:5px}.tagStats strong{font:18px Barlow;margin:0}.tagStats small{font-size:9px}
+ .tagStats div{padding-inline:10px}.locker .opt{padding:7px;font-size:15px}
+ .locker h3,.editSide label{font-size:15px;margin-bottom:3px}.locker h3{margin-top:7px}
+ .marks button{height:34px}.marks{gap:4px}.editSide input{font-size:16px;height:35px;padding:5px}
+ .lockerFoot{margin-top:10px;padding-top:9px}
+ #panel .lockerFoot button{height:37px;font-size:15px;padding:4px}
+ #panel .lockerFoot .primary{font-size:17px}
+}
+@media(max-width:510px){
+ .historyItem{grid-template-columns:22% auto minmax(46px,auto);gap:8px}.takedowns{display:none}.historyItem small{font-size:9px}
+ #panel .storage .pair button{font-size:16px;padding:6px}
+}
+
+.tagName{container-type:inline-size;flex:1}
+.tagName strong{font-size:clamp(12px,calc(119cqi / var(--length,6)),clamp(21px,3vw,34px));overflow-wrap:anywhere}
+#player #identity{white-space:nowrap}
+@media (max-width:500px){
+ #panel:has(.locker,.storage) h2{font-size:min(8.9vw,34px)}
+ #dialog #panel:has(.locker,.storage){padding:15px}
+ .tagStats div{display:block}.tagStats{padding:6px 0}
+ .tagStats small{font-size:10px}
+ .lockerFoot{display:grid;grid-template-columns:1.25fr 1fr}
+ #panel .lockerFoot #go,#panel .lockerFoot:not(:has(#login)) #saves{grid-column:1/-1}
+}
+@media (max-height:660px) and (orientation:portrait){
+ #dialog #panel:has(.locker){padding:11px 13px}
+ .locker{gap:10px;margin-top:9px}.tagArt{min-height:65px;padding:7px 12px}
+ .locker #crest{width:17%}.locker h3{margin:8px 0 4px}
+ .tagStats strong{font-size:16px}.tagStats{padding-block:4px}
+ .locker .opt{padding:7px;margin-top:5px}.marks button{height:34px}
+ .lockerFoot{margin-top:10px;padding-top:10px}
+ .lockerFoot button.opt{margin-top:0}
+ .locker h3,.editSide label{font-size:15px}.editSide input{height:37px}
+ #panel .lockerFoot button{height:37px}
+}
+@media(max-height:514px) and (orientation:landscape){
+ .tagArt{padding:7px 10px}.tagStats{padding-block:4px}.tagName small{letter-spacing:.07em}
+ .locker{margin-top:5px}.lockerFoot{margin-top:7px;padding-top:6px}
+ #panel:has(.storage){padding:14px}
+ #panel:has(.localSlots){width:min(760px,96vw)}
+ .storage:has(.localSlots){display:grid;grid-template-columns:1fr 1fr;gap:18px}
+ .storage:has(.localSlots) #syncNote{grid-column:span 2}
+ .storage h3{font-size:16px;margin:13px 0 8px}
+ .storage .opt,.localSlots button.opt{font-size:15px;padding:8px;gap:8px}
+ .storage .saveNote{font-size:14px;margin:9px 0;line-height:1.32;overflow-wrap:anywhere}
+ .storage .pair{gap:6px}
+ #panel .storage .pair .primary,#panel .storage .pair button{height:41px;font-size:15px;padding:5px}
+ .connected{margin-top:12px;padding:9px 12px}.connected .crest{height:43px;width:43px}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -545,7 +666,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 </div>
 <div id="home" class="screen">
 <div class="shade screen"></div><canvas id="dust"></canvas>
-<div class="head"><button id="player" aria-label="Change callsign"><svg viewBox="0 0 48 44"><path d="M1 3h46l-5 8H6zM8 15h15l-4 7h-7zm20 0h12L24 42l-6-10z"/></svg><div><small>Callsign</small><span id="name"></span></div><span id="edit" data-icon="edit"></span></button>
+<div class="head"><button id="player" aria-label="Player profile"><svg viewBox="0 0 48 44"><path d="M1 3h46l-5 8H6zM8 15h15l-4 7h-7zm20 0h12L24 42l-6-10z"/></svg><div><small id="identity">Local profile</small><span id="name"></span></div><span id="edit" data-icon="edit"></span></button>
 <div><button class="icon" id="sound" aria-label="Toggle audio" title="Sound"></button><button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button></div></div>
 <div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b><span id="rulesName">TEAM ELIMINATION</span></div>
 <div id="menu"><button id="play" class="primary" data-icon="play">Play now</button><button class="plain" id="duel" data-icon="duel">Play a friend</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>

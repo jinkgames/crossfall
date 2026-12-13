@@ -1,10 +1,13 @@
+import { Roster } from './roster.js'
+import { callsign, historySize } from './progress.js'
+import { locker } from './locker.js'
 import { arenas } from './arenas.js'
 import * as race from './race.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
 import { atmosphere } from './terrain.js'
-import { reach, canopy, damp } from './finish.js'
+import { cuffs, reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
 import * as T from 'three'
@@ -74,37 +77,10 @@ document
   .querySelectorAll('[data-icon]')
   .forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)))
 $('edit').style.fontSize = '13px'
+const roster = new Roster()
+const settings = roster.settings
 let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0,
-  mobile = touchDevice,
-  settings = {
-    name: 'Rookie',
-    vol: 65,
-    amb: 70,
-    cues: 80,
-    sens: 100,
-    zoom: 65,
-    toggleAim: 1,
-    reticle: 0,
-    fov: null,
-    shoulder: 0,
-    bob: 80,
-    mode: 0,
-    size: 5,
-    diff: 1,
-    health: 100,
-    map: 2,
-    mute: false,
-    wins: 0,
-    kills: 0,
-    assist: 1,
-    quality: 0,
-    lens: 2,
-    fps: 0,
-    rate: 0,
-  }
-try {
-  Object.assign(settings, JSON.parse(localStorage.getItem('crossfall-v1')))
-} catch {}
+  mobile = settings.touch === undefined ? touchDevice : !!settings.touch
 // The old settings stored 67 even when the player had never moved the slider.
 const fovMin = 53,
   fovMax = 110
@@ -113,9 +89,6 @@ else settings.fov = clamp(Math.round(settings.fov), fovMin, fovMax)
 settings.fovVersion = 2
 const S = settings
 if (![0, 60, 120, 240, -1].includes(S.rate)) S.rate = 0
-if (S.mode !== 1) S.mode = 0
-if (![3, 5, 6].includes(S.size)) S.size = 5
-if (![100, 200, 500].includes(S.health)) S.health = 100
 // Preserve saved Casual, Regular and Veteran choices (0, 1 and 2).
 const difficulties = [
   ['Rookie', 'Slow reactions and long pauses.'],
@@ -124,21 +97,26 @@ const difficulties = [
   ['Veteran', 'Quick pursuit and fewer misses.'],
   ['Elite', 'Fast reactions and relentless pressure.'],
 ]
-if (!Number.isInteger(S.diff) || !difficulties[S.diff + 1]) S.diff = 1
-S.name =
-  String(S.name)
-    .replace(/[^a-z0-9 _.-]/gi, '')
-    .slice(0, 14) || 'Rookie'
-mobile = S.touch === undefined ? touchDevice : !!S.touch
 const maps = arenas.map((arena) => arena.name)
-if (!Number.isInteger(S.map) || !maps[S.map]) S.map = 0
-const save = () => {
-  try {
-    localStorage.setItem('crossfall-v1', JSON.stringify(S))
-  } catch {}
+const save = (result = false) => {
+  if (result === true) {
+    S.history.unshift({
+      when: Date.now(),
+      map: mapID,
+      race: gunGame,
+      friends: !!room,
+      score: gunGame ? placement() : side[0],
+      other: gunGame ? people.length : side[1],
+      kills: me.k,
+      deaths: me.d,
+    })
+    if (S.history.length > historySize) S.history.length = historySize
+  }
+  roster.save()
 }
+let wardrobe
 function refresh() {
-  $('name').textContent = S.name
+  wardrobe?.identity()
   $('newMode').hidden = !!S.mode
   html('rulesName', S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
   html(
@@ -631,6 +609,7 @@ function resume() {
   $('dialog').classList.remove('lens')
   if (room && duelMatch && me && phase != 'menu') room.state.waiting = false
   document.activeElement?.blur()
+  if (phase === 'menu') roster.settle()
   if (phase != 'menu') {
     last = renderTime = performance.now()
     lock()
@@ -1157,25 +1136,19 @@ $('controls').onclick = controls
 $('settings').onclick = options
 $('pause').onclick = pause
 $('play').onclick = start
-$('player').onclick = () => {
-  panel(
-    'name',
-    'Callsign',
-    '<p>Choose your name for the scoreboard.</p><input aria-label="Callsign" type="text" maxlength="14" id="call">' +
-      action('go', 'Save'),
-  )
-  $('call').value = S.name
-  $('call').select()
-  $('go').onclick = () => {
-    S.name =
-      $('call')
-        .value.replace(/[^a-z0-9 _.-]/gi, '')
-        .trim() || 'Rookie'
-    save()
-    refresh()
-    resume()
-  }
+wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
+$('player').onclick = wardrobe.open
+roster.canSwitch = () => phase === 'menu' && !modal && !room && !entering
+roster.dismiss = () => {
+  if (phase === 'menu' && ['name', 'saves', 'history', 'confirm'].includes(modal)) resume()
 }
+roster.onUpdate = (changed) => {
+  if (changed) {
+    refresh()
+    preview()
+  } else wardrobe.identity()
+}
+wardrobe.identity()
 document.addEventListener('pointerover', (e) => {
   const el = e.target.closest('button')
   if (e.pointerType === 'mouse' && paused() && el && !el.disabled && !el.contains(e.relatedTarget))
@@ -1805,7 +1778,7 @@ function canSee(a, b) {
 }
 function newAgent(i) {
   const team = gunGame && !room ? i : +(i >= S.size)
-  const model = soldier(scene, +!!team)
+  const model = soldier(scene, +!!team, i ? room?.peer : S)
   return {
     ...model,
     team,
@@ -2004,7 +1977,7 @@ function racePoint(a, b) {
       ' STAGES</small>'
     if (a === me) S.wins++
     fx.round(a === me ? 0 : 1, true)
-    save()
+    save(true)
     return
   }
   if (room) {
@@ -2176,7 +2149,7 @@ function finish(j) {
       '</small>'
   fx.round(j, over)
   if (over && side[0] == 4) S.wins++
-  save()
+  save(over)
 }
 function end() {
   const title = gunGame
@@ -2968,6 +2941,7 @@ function render() {
 // A paused resize, lens preview or photo can redraw the current instant
 // without advancing the weather, interpolating poses or playing sounds.
 function paint(dt) {
+  cuffs.copy(focus.proxy.material.userData.thread)
   const { yaw, pitch } = focus === me ? me : focus.anim
   if (dt) fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
@@ -3777,6 +3751,7 @@ async function manual(host) {
     roomError,
     S.health,
     S.mode,
+    S,
   ))
   r.manual = true
   const box =
@@ -3889,13 +3864,10 @@ function duelMenu(invite) {
   showMode()
   if (!invite) $('codes').onclick = directMenu
   $('make').onclick = () => {
-    S.name =
-      $('alias')
-        .value.replace(/[^a-z0-9 _.-]/gi, '')
-        .trim() || 'Rookie'
+    S.name = callsign($('alias').value)
     save()
     enableAudio()
-    const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode))
+    const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
       .then(() => {
@@ -4267,7 +4239,11 @@ function rematch() {
 $('duel').onclick = () => duelMenu(null)
 addEventListener('pagehide', () => room?.close())
 let invitation = new URLSearchParams(location.search).get('duel')
-if (invitation && /^[a-f0-9]{32}$/.test(invitation)) duelMenu(invitation)
+const restored = roster.restore()
+if (invitation && /^[a-f0-9]{32}$/.test(invitation))
+  restored.then(() => {
+    if (phase === 'menu' && !modal && !entering) duelMenu(invitation)
+  })
 
 let clock
 function frame(t) {

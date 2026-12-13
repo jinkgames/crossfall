@@ -12,7 +12,7 @@ const parse = (t) => {
   }
 }
 export class Room {
-  constructor(id, map, name, receive, fail, hp = 100, gunGame = false) {
+  constructor(id, map, name, receive, fail, hp = 100, gunGame = false, style) {
     this.host = !id
     this.hp = this.host ? hp : null
     this.gunGame = this.host ? !!gunGame : null
@@ -20,6 +20,8 @@ export class Room {
     this.key = hex()
     this.map = map
     this.name = clean(name)
+    this.emblem = style?.emblem
+    this.tint = style?.tint
     this.receive = receive
     this.fail = fail
     this.seq = this.pollSeq = 0
@@ -78,6 +80,8 @@ export class Room {
       maxHP: this.hp,
       gunGame: this.gunGame,
       name: this.name,
+      emblem: this.emblem,
+      tint: this.tint,
       seq: ++this.seq,
     })
   }

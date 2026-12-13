@@ -1,5 +1,46 @@
+import { emblems, tints } from './badges.js'
 import { receive } from './sun.js'
 import * as T from 'three'
+// The same paths used by the profile screen are woven into a single
+// mask. One uniform per rig selects a design and thread color.
+export function insignia(style) {
+  const mark = Number.isInteger(style?.emblem) && emblems[style.emblem] ? style.emblem : 0
+  const tint = Number.isInteger(style?.tint) && tints[style.tint] ? style.tint : 0
+  const color = new T.Color(tints[tint][1])
+  return new T.Vector4(color.r, color.g, color.b, mark)
+}
+
+export const cuffs = insignia()
+let embroidery
+function patches() {
+  if (embroidery) return embroidery
+  const c = document.createElement('canvas')
+  c.width = 128 * emblems.length
+  c.height = 128
+  const g = c.getContext('2d')
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, c.width, c.height)
+  for (const [, d] of emblems) {
+    g.lineWidth = 2
+    g.strokeStyle = '#506000'
+    g.strokeRect(5, 5, 118, 118)
+    g.setLineDash([4, 4])
+    g.strokeStyle = '#b26300'
+    g.strokeRect(9, 9, 110, 110)
+    g.setLineDash([])
+    g.save()
+    g.translate(16, 16)
+    g.scale(2, 2)
+    g.fillStyle = '#ff0000'
+    g.fill(new Path2D(d), 'evenodd')
+    g.restore()
+    g.translate(128, 0)
+  }
+  embroidery = new T.CanvasTexture(c)
+  embroidery.anisotropy = 4
+  return embroidery
+}
+
 // A tileable noise atlas. Every octave is periodic and computed just once.
 let atlas
 const empty = new T.Data3DTexture(new Uint8Array(2), 1, 1, 1)
@@ -102,6 +143,10 @@ export function finish(material, style, marks) {
   material.customProgramCacheKey = () => (pose ? 'rig' + pose.length : marks ? style + '-floor' : style)
   material.onBeforeCompile = (s) => {
     s.uniforms.patina = { value: noiseTexture() }
+    if (!world) {
+      s.uniforms.needlework = { value: patches() }
+      s.uniforms.crestInk = { value: material.userData.thread ?? cuffs }
+    }
     if (!held) s.uniforms.bounce = visibility
     if (marks) s.uniforms.markings = { value: marks }
     if (held) {
@@ -156,6 +201,7 @@ export function finish(material, style, marks) {
       )
     }
     s.fragmentShader =
+      (world ? '' : 'uniform sampler2D needlework;uniform vec4 crestInk;\n') +
       (marks ? 'uniform sampler2D markings;\n' : '') +
       (held
         ? 'varying float fabricMask;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;\n'
@@ -293,6 +339,17 @@ export function finish(material, style, marks) {
  diffuseColor.rgb+=vec3(.26,.249,.226)*(scuff*(.34+.56*edge)+(.037*cut+.53*bevel*chips+.073*chips)*(1.-cloth));
  diffuseColor.rgb+=vec3(.017,.019,.02)*pow(abs(sin(1060.*p.y)),12.)*(1.-cloth)*(1.-smoothstep(.0005,.0021,fwidth(p.y)));
  diffuseColor.rgb*=.7+.34*smoothstep(-.085,.12,pp.y);
+ `) +
+            (world
+              ? ''
+              : `
+ // Only the two cloth appliqués have UVs in the third column.
+ if(localUV.x>1.99&&localUV.x<3.01){
+   vec2 part=localUV-vec2(2.,0.);
+   vec2 stitch=texture2D(needlework,vec2((part.x+crestInk.w)/${emblems.length}.,part.y)).rg;
+   float rows=sin(part.y*345.+part.x*31.)*(1.-smoothstep(.003,.019,length(fwidth(part))));
+   diffuseColor.rgb=(vec3(.018,.024,.032)+crestInk.rgb*stitch.r*1.3+vec3(.137,.117,.102)*stitch.g)*(.92+.14*rows+.19*(grain.g-.5));
+ }
  `),
         )
         .replace(

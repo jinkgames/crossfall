@@ -1,4 +1,4 @@
-import { finish, lightProbe, eyeSpace, noiseTexture } from './finish.js'
+import { insignia, finish, lightProbe, eyeSpace, noiseTexture } from './finish.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { vec, mesh, group, box, rod, bake } from './world.js'
@@ -189,6 +189,7 @@ export function gun(k) {
       )
     }
     limb(g, m, e, 0.079, 0.06, rubber)
+    wristPatch(g, m, e)
     oval(g, ...e, 0.061, 0.062, 0.073, rubber)
   }
   g.userData.rigged = true
@@ -272,6 +273,34 @@ function oval(g, x, y, z, w, h, d, c) {
   let o = mesh(new T.SphereGeometry(1, 12, 8), new T.MeshStandardMaterial({ color: c }), g, x, y, z)
   o.scale.set(w, h, d)
   return o
+}
+// Lay a patch around the cylinder of the glove, tapering with the wrist.
+function wristPatch(parent, start, end) {
+  const axis = vec(...end)
+    .sub(vec(...start))
+    .normalize()
+  const across = vec()
+    .crossVectors(axis, vec(0.12, 0.83, 0.65))
+    .normalize()
+  const outward = vec().crossVectors(across, axis)
+  const center = vec(...start).lerp(vec(...end), 0.38)
+  const geo = new T.PlaneGeometry(1, 1, 10, 2)
+  const { uv, position } = geo.attributes
+  const v = vec()
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i),
+      t = uv.getY(i)
+    const angle = (u - 0.5) * 1.139
+    const r = 0.087 - 0.012 * t
+    v.copy(center)
+      .addScaledVector(axis, (t - 0.5) * 0.082)
+      .addScaledVector(across, r * Math.sin(angle))
+      .addScaledVector(outward, r * Math.cos(angle))
+    position.setXYZ(i, v.x, v.y, v.z)
+    uv.setX(i, 2 + u)
+  }
+  geo.computeVertexNormals()
+  mesh(geo, new T.MeshStandardMaterial(), parent, 0, 0, 0)
 }
 function limb(g, start, end, r, r1, c) {
   let a = vec(...start),
@@ -394,6 +423,12 @@ function rig(enemy) {
     r(0, 1.133 + i * 0.045, 0.307 - i * 0.006, 0.124, 0.029, 0.011, web)
     b(0, 1.144 + i * 0.045, 0.314 - i * 0.006, 0.118, 0.003, 0.003, seam)
   }
+  // Sew across the central webbing, leaving both team tabs clear.
+  r(0, 1.189, 0.323, 0.159, 0.155, 0.014, black).rotation.x = -0.14
+  const clothTag = new T.PlaneGeometry(0.151, 0.147)
+  const uv = clothTag.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2)
+  mesh(clothTag, new T.MeshStandardMaterial(), torso, 0, 1.19, 0.332).rotation.x = -0.14
   r(-0.163, 1.286, 0.18, 0.081, 0.145, 0.066, black)
   r(-0.166, 1.278, 0.217, 0.064, 0.074, 0.029, gear)
   cord([-0.146, 1.432, 0.196], [-0.196, 1.62, 0.039], 0.007, rubber)
@@ -666,7 +701,7 @@ function skin(shapes) {
   return merged
 }
 let shadowMap
-export function soldier(p, enemy) {
+export function soldier(p, enemy, style) {
   let src = (templates[enemy] ??= rig(enemy)),
     root = group(p),
     body = src.torso.clone(),
@@ -706,6 +741,7 @@ export function soldier(p, enemy) {
   const pose = joints.map(() => new T.Matrix4())
   const material = new T.MeshStandardMaterial({ vertexColors: true })
   material.userData.pose = pose
+  material.userData.thread = insignia(style ?? { tint: enemy ? 0 : 1 })
   const nearGeometry = (src.near ??= skin(joints.map((o) => o.geometry)))
   const farGeometry = (src.far ??= skin(joints.map((o) => o.geometry.userData.distant)))
   const proxy = new T.Mesh(farGeometry, finish(material, 'agent'))
