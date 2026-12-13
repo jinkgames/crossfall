@@ -24,6 +24,14 @@ Make **Story** your start screen in Settings. Your courier and Pip will be waiti
 
 [Start your journey](GUIDE.md#the-lost-hours)
 
+## A whale in the post
+
+A wet letter arrived this morning. Pip put it by the fire to dry. It sneezed.
+
+![A sky whale with a red ribbon rises out of a fountain in Saffron](screens/sky-mail.jpg)
+
+Open **Story → Sky Mail**. Take the high road through Mill Court or sing the low notes by the East Canal. [Invite one friend](GUIDE.md#sky-mail) in the hosted game or play both routes with Pip, even offline. Make it back to the fountain with the calf’s song and listen for the answer.
+
 ## Five new places to play
 
 On this branch, [download the standalone game](play/Crossfall.html) for solo play or [host a game](#run-locally) for up to six friends. Pick any of ten arenas in **Match setup**. The public link above still points to the launch build.
@@ -152,7 +160,7 @@ npm run preview
 
 Run `npm run test:rooms` for a local relay isolation check across 250 rooms. This uses in-memory SQLite and measures no production traffic.
 
-Open [localhost](http://localhost:8731) in two tabs to try a duel or a party. Invitations from localhost stay on that machine. The local preview saves online profiles in a private SQLite file. See [how saves work](GUIDE.md#your-profile) before changing addresses. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
+Open [localhost](http://localhost:8731) in two tabs to try a duel, a party or Sky Mail. Invitations from localhost stay on that machine. The local preview saves online profiles in a private SQLite file. See [how saves work](GUIDE.md#your-profile) before changing addresses. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
 
 Crossfall is an independent game built with Three.js and Web Audio. See [the design notes](GUIDE.md#reference-notes) for the movement references, original arena design and asset credits.
 

@@ -32,6 +32,18 @@ The wish in your first letter changes what you see outside the train. After the 
 
 Local and signed-in profiles each keep their own journey, wardrobe and blue letters. For the soundtrack use **Settings → Sound → Story music**. Story progress is separate from match records.
 
+### Sky Mail
+
+Open **Story → Sky Mail** or add `?sky` to the game address. You can open this letter at any point in the six chapters. Pick **High notes** to walk through Mill Court or **Low notes** to take the East Canal. Each route has three shells. Select **Play with Pip** and he’ll take the other part.
+
+For two players, open the hosted browser game and select **Invite a friend → Create invite**. Send the private link to one friend. They choose **Join Sky Mail → Ready up**, then you choose **Open the letter**. Both couriers bring their own outfit. The browser shares your callsign and appearance with the other player. Use an invitation with someone you trust and see [Connections and privacy](#connections-and-privacy). An invite created on localhost works on the same computer. In the desktop and standalone editions, Pip sings the other part.
+
+1. Each courier opens the envelope with the lantern. Gather the three notes on your route. Call Pip if you lose the way.
+2. Meet at the bells by the far fountain. The high voice goes first. Use the lantern at your own bell when **Your note** appears. The turn display and the gold and blue lights work with the sound off.
+3. Shine both lights on the calf. Read the return letter and look for the enamel pin on your satchel.
+
+There’s no countdown. If a friend leaves, Pip takes their part. **Pause → Leave duet & finish with Pip** also lets both players carry on separately. Leaving for the journal before the reunion restarts this short delivery next time. The pin belongs to your profile and travels in a player file. The main journey, hidden letters and ending stay as you left them.
+
 ## Your profile
 
 Select your callsign on the home screen. Pick an insignia and color, then select **Save changes**. The same patch appears on your glove and pack. **Recent matches** shows the last eight completed games, your place or team score, and your eliminations and deaths. Select a result to make a [match card](#match-cards). Circuit personal bests stay on the profile even after those games leave this list.
@@ -102,7 +114,7 @@ Each guest connects to the host separately. **Mixed** on the host’s HUD means 
 
 ## Connections and privacy
 
-Keep the match in the foreground. Both kinds of rooms expire after an hour. If the host disconnects or a duel closes, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
+Keep the match in the foreground. Hosted rooms expire after an hour. If the host disconnects or a duel closes, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
 
 **Direct** in the HUD means the browsers are exchanging updates directly. **Relay** means updates travel through the game service and may have more delay. On the standalone file, choose **Play with friends** and use **Host duel** on one device and **Join with code** on the other. Send the initial code privately, paste the reply back into the host window and select **Connect**. Code mode only works if the browsers can reach each other directly.
 

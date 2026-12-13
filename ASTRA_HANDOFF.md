@@ -34,6 +34,7 @@ Open http://localhost:8731 in two tabs. The preview saves to SQLite on disk. Use
 | Arena list and the five new locations | `arenas.js`, `saffron.js`, `vesper.js`, `caldera.js`, `orchard.js`, `annex.js` |
 | Story title, animated preview and Pip’s greeting | `lantern.js`, `railway.js`, `turntable.js` |
 | Story chapters and checkpoints | `journey.js`, `dispatches.js`, `delivery.js`, `journal.js`, `post-hud.js`, `guide-bird.js` |
+| Sky Mail side story and two-player rooms | `sky-mail.js`, `sky-swim.js`, `sky-whale.js`, `duet.js`, `link.js` |
 | Courier, wardrobe and the restored world | `courier.js`, `tailor.js`, `turntable.js`, `lamplight.js`, `fireflies.js` |
 | Interactive chapters and final train | `carillon.js`, `tide.js`, `clockwork.js`, `airmail.js`, `epilogue.js`, `express.js`, `keepsake.js` |
 | Synthesized stereo sound | `audio.js`, `score.js`, [20-second listening sample](play/Crossfall-stereo.wav) |
@@ -57,6 +58,7 @@ C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes v
 - Check an existing local slot, a new player and an online profile separately. Confirm a finished match survives a preview restart and a fresh sign-in. Sign out and check that the local player still has their own scores. On a test server, verify an existing passkey, add a second one with another provider and sign in on a fresh client. Keep only the newer key and confirm the other session can no longer save.
 - Set the start screen to Story, reload, then enter both the journal and Quick match. Check a second profile and `?story` as a one-off bookmark. Try a short hover, an interrupted load and reduced motion. The title, wardrobe and train share one renderer.
 - Start **Story** with a fresh profile. Finish a delivery and reopen the journal after reload. Try a restored visit, a replay and a normal match on the same map. Check the change in color, outfit, dialogue, hints, pause, photo mode and both cameras. Confirm that the last train ride preserves the first wish and the postcard stays local.
+- Play Sky Mail from a blank save with Pip and with two couriers on the hosted version. Try each route, play the six notes, leave from either seat and check the handoff to Pip. Confirm the pin persists after reload without changing the six main deliveries, letters or hats.
 - Record browser, device, resolution, graphics preset and frame-time percentiles. Listen on headphones for movement, stereo direction, cue timing and clipping. Log any untested devices or paths. A prior short desktop sample showed 60 FPS at 1000 × 590. Physical mobile performance and production concurrency remain unverified. The local 250-room test simulates 500 seats and 10,000 updates. It cannot establish million-user capacity.
 - The prior blind still comparison scored Crossfall 8.4 outdoors and 8.3 indoors against 7.7 and 7.4. Those scores predate the latest lighting, trees and crates. The 9.9 goal is paused and unmet. If the owner resumes it, use independent blind comparisons with consistent framing and criteria. Rate motion and sound separately from stills.
 
