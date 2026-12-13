@@ -5,10 +5,26 @@ import * as T from 'three'
 const depth = { value: null },
   transform = { value: new T.Matrix4() },
   texel = { value: 0 }
-export function shadows(renderer, world) {
+export function shadows(renderer) {
   const light = new T.OrthographicCamera(-36, 36, 36, -36, 1, 109)
-  light.layers.set(2)
   const silhouettes = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide })
+  // Actors share their rig geometry. Send each part once with the world
+  // transforms for its visible poses, including the first-person shadow.
+  const casters = new T.Scene()
+  const batches = new Map()
+  function cast(node) {
+    if (!node.isMesh) return
+    let batch = batches.get(node.geometry)
+    if (!batch) {
+      batch = new T.InstancedMesh(node.geometry, silhouettes, 12) // up to 6v6
+      batch.frustumCulled = false
+      batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      batch.count = 0
+      batches.set(node.geometry, batch)
+      casters.add(batch)
+    }
+    batch.setMatrixAt(batch.count++, node.matrixWorld)
+  }
   let atlas
   return function draw(people, sun, resolution) {
     texel.value = 0
@@ -25,24 +41,23 @@ export function shadows(renderer, world) {
     light.lookAt(0, 0, 0)
     light.updateMatrixWorld()
     transform.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-    const hidden = []
-    for (const a of people) {
-      if (!a.root.visible && (a.hp > 0 || a.dying > 0)) {
-        hidden.push(a.root)
-        a.root.visible = true
-      }
+    for (const batch of batches.values()) batch.count = 0
+    for (const actor of people) {
+      if (!actor.hp && actor.dying <= 0) continue
+      actor.root.updateMatrixWorld(true)
+      for (const part of actor.root.children) part.traverseVisible(cast)
     }
-    const material = world.overrideMaterial
+    for (const batch of batches.values()) {
+      batch.visible = batch.count > 0
+      if (batch.visible) batch.instanceMatrix.needsUpdate = true
+    }
     try {
-      world.overrideMaterial = silhouettes
       renderer.setRenderTarget(atlas)
       renderer.clear()
-      renderer.render(world, light)
+      renderer.render(casters, light)
       texel.value = 1 / resolution
     } finally {
       renderer.setRenderTarget(null)
-      world.overrideMaterial = material
-      for (const root of hidden) root.visible = false
     }
   }
 }

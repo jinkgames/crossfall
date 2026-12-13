@@ -404,7 +404,7 @@ function init() {
       }
     }
     sun = lighting(scene, mobile)
-    movingShade = shadows(renderer, scene)
+    movingShade = shadows(renderer)
     composer = cinema(renderer, scene, cam, weaponScene, handCam)
     size()
     models = weapons.slice(0, 3).map((w, i) => {

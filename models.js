@@ -549,9 +549,6 @@ export function soldier(p, enemy) {
   blob.rotation.x = -Math.PI / 2
   let proxy = (simplified[enemy] ??= distant(enemy)).clone()
   root.add(proxy)
-  root.traverse((node) => {
-    if (node.isMesh) node.layers.enable(2)
-  })
   return { root, body, legs, blob, proxy }
 }
 // The floor under a boot can be one or two treads below the collider.
