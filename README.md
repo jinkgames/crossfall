@@ -104,6 +104,14 @@ In this build, choose **Gun Game** in **Match setup** for a free-for-all with up
 
 [Download the standalone game](play/Crossfall.html) or [run it locally](#run-locally) to try the new mode. The hosted game updates separately.
 
+## Set a time in Vesper
+
+![A Vesper win on a Daily Circuit match card](screens/circuit.jpg)
+
+Can you beat **31.58 seconds**? Open [Daily Circuit](GUIDE.md#daily-circuit), select stop 01 and enter `31.58` as your target. That's a controller playtest time from a simulated pad. The featured arena changes every day. All ten stay open.
+
+Keep a card from any match, add your callsign if you like, and give a friend a time to chase. The game remembers your fastest win at every stop.
+
 ## Pick the pace
 
 Play with the default **100 HP** or give everyone **200 or 500 HP** for longer encounters. The host sets health for online matches. Everyone sees it in the lobby.

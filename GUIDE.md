@@ -28,7 +28,7 @@ Local and signed-in profiles each keep their own journey, wardrobe and blue lett
 
 ## Your profile
 
-Select your callsign on the home screen. Pick an insignia and color, then select **Save changes**. The same patch appears on your glove and pack. **Recent matches** shows the last eight completed games, your place or team score, and your eliminations and deaths.
+Select your callsign on the home screen. Pick an insignia and color, then select **Save changes**. The same patch appears on your glove and pack. **Recent matches** shows the last eight completed games, your place or team score, and your eliminations and deaths. Select a result to make a [match card](#match-cards). Circuit personal bests stay on the profile even after those games leave this list.
 
 - **Play locally.** You can start playing straight away. Open **Profiles & saves** to switch among three slots or to name a new player. Existing players keep their original save in the first slot. Each slot has its own controls, match setup, appearance, results and lifetime totals. A local slot is visible to anyone using the same browser profile.
 - **Keep a copy online.** On a server running this build, open **Profiles & saves → Create passkey**. The first save copies your active local player. Your original local slot stays separate. On another device open the **same site** and select **Sign in** with that passkey. Callsigns can repeat and can change.
@@ -45,12 +45,28 @@ Open **Account & saves → Manage passkeys** while signed in. Crossfall accepts 
 - **Sign out elsewhere** ends your other sessions. Both passkeys still work. If another device has a game open, the next save or account check will ask that player to sign in again. This cannot clear data already stored on another device.
 - **Keep just one passkey** opens a confirmation. Use the passkey you want to **keep**. Crossfall stops accepting the other key and ends all other sessions. Synced copies of the key you kept can still sign in. To remove a passkey from a device, use that device’s password manager.
 
+## Daily Circuit
+
+Select the stopwatch on the home screen. Every day at midnight UTC, the orange marker moves to another arena. All ten stops stay open. Each has its own fixed bot count, difficulty and starting health. Your usual Match setup stays intact.
+
+Win all ten stages of Gun Game before another player finishes. The clock measures active play, including respawns. Pauses stop it. The fastest win on each stop becomes your personal best. A blue underline marks each win. The bots play each match live, so different runs can unfold differently.
+
+- To chase a friend's score, open their challenge link or pick the same stop and enter a **Time to beat**. Both `1:05.30` and `65.3` mean 65.30 seconds. Leave the field empty to race your own best.
+- **Copy link** includes the stop. **Copy time link** adds the target, using your best time if you left the field empty. Anybody with access to the same site can try it. A localhost link works only on that machine. For the standalone file, send a card and enter the target by hand.
+- Use **Retry course** for another run or **All stops** to change arenas. A slower win keeps your faster time. When signed-in devices save different wins, the faster one on each stop survives.
+
+## Match cards
+
+Select **Match card** after a game or open your profile and pick a result in **Recent matches**. **Save PNG** downloads a 1440 × 900 ticket with your current insignia, the arena, your result and the match date in UTC. Select **Add name** to include your current callsign. Each new card starts with it hidden. Room codes and other players’ names stay out of the image.
+
+On a winning Circuit card, **Copy time link** uses that specific finish time. After a loss, **Copy course link** shares the settings alone. These are friendly challenges with player-supplied times.
+
 ## Host a party
 
 1. Set squad size and bot difficulty in **Match setup**. Select **Play with friends → Party · 2–6 friends**. Pick an arena, health, game mode and how to fill the seats. Select **Create party**.
 2. Copy the private link for up to five friends. They can play as guests. Have them open it, select **Join party**, check the rules and choose **Ready up**. A localhost link works only on the host machine. For play over the internet you need a reachable site running this build.
 3. Select **Start match**. The party locks until the match ends. Pausing stops play for everyone. If a guest leaves mid-match a bot takes their place for the rest of the match. Leaving as host closes the room.
-4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. Your own solo setup stays intact.
+4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. If the map changes just as you confirm, check the new arena and select **Ready up** again. Your own solo setup stays intact.
 
 In **Elimination**, **Co-op** puts all friends on the same team against bots and expands the team size if necessary. **Rivals** alternates friends between teams and fills the empty seats with bots. **Friends only** splits friends between two teams, so invite an even number of players including the host for equal sides. Everyone starts with the same equipment.
 
@@ -168,11 +184,11 @@ Playing a friend? Choose **Gun Game** when hosting a room or creating a connecti
 
 ## Build
 
-Install dependencies with `npm ci`. Run `npm test` to check the build, simulate all arenas and exercise the room service. Run `npm run build` to bundle the HTML and game service in `dist/`. With Node 22.13 or newer, run `npm run preview` and open [localhost](http://localhost:8731/) in two browser tabs. The preview listens on loopback. Use `localhost` for passkeys. The file-backed SQLite preview applies pending numbered migrations on start. Set `PORT` to override 8731 and `CROSSFALL_DB` for a private database path. The default is `.crossfall/crossfall-8731.sqlite` or the equivalent under `PANE_SCRATCH_DIR` in Pane. Keep that file out of Git. A Pane’s scratch database goes away when the Pane is archived.
+Install dependencies with `npm ci`. Run `npm test` to check the build, simulate all arenas and exercise the room service. Run `npm run build` to bundle the HTML and game service in `dist/`. With Node 22.13 or newer, run `npm run preview` and open [localhost](http://localhost:8731/) in two browser tabs. The preview listens on loopback. After a rebuild, the next page load picks up the new game and service together. Restart the preview after a database migration or an edit to the preview script. Use `localhost` for passkeys. The file-backed SQLite preview applies pending numbered migrations on start. Set `PORT` to override 8731 and `CROSSFALL_DB` for a private database path. The default is `.crossfall/crossfall-8731.sqlite` or the equivalent under `PANE_SCRATCH_DIR` in Pane. Keep that file out of Git. A Pane’s scratch database goes away when the Pane is archived.
 
 Host the Worker on the same origin as the game, bind D1 as `DB` and apply the numbered migrations from `dist/drizzle` in order. The server routes invites through `/duel` and profile requests through `/player`. Use a stable HTTPS hostname. [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) handles registration and authentication with [discoverable passkeys](https://simplewebauthn.dev/docs/advanced/passkeys). Verification requires the expected origin, site ID and a one-use challenge. [Session cookies](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) use HttpOnly, SameSite=Strict and, on HTTPS, Secure and a `__Host-` prefix. Sessions last up to 30 days.
 
-Online storage includes a credential ID, public key and verification counter per passkey, hashed session identifiers, a random player ID, up to 16 recent save IDs to recognize retries, and the portable profile. No opponent names or invites go into match history. Totals and results come from the game client. Treat these as personal records. Before opening sign-ups to the public, test physical passkeys on the chosen hostname, plan recovery and backups, review privacy and abuse limits, and measure hosted capacity.
+Online storage includes a credential ID, public key and verification counter per passkey, hashed session identifiers, a random player ID, up to 16 recent save IDs to recognize retries, and the portable profile. No opponent names or invites go into match history. The profile stores one personal best per Circuit map because the eight-match history can’t reconstruct older wins. Totals and results come from the game client. Treat these as personal records. Before opening sign-ups to the public, test physical passkeys on the chosen hostname, plan recovery and backups, review privacy and abuse limits, and measure hosted capacity.
 
 The third migration (`0002_passkeys.sql`) moves each existing sign-in key into its own row while preserving the player ID, save history and sessions. Apply it with the new server during a maintenance window. The previous server expects the old columns. Back up the database before updating any hosted instance. Profile creation and revocation use [D1 batches](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch). The two-step backup flow follows the guidance on [managing passkeys](https://web.dev/articles/passkey-management) and [verifying an existing factor before a change](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#changing-mfa-factors).
 
