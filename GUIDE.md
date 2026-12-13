@@ -49,11 +49,21 @@ The **Frame counter** shows how many frames the game renders per second. Your br
 
 ## Play
 
-Choose **Play now** for 5v5 elimination against bots. Each round lasts up to 90 seconds. The first team to four wins takes the match. Your purchases last for the match. At timeout the team with more survivors wins. If the counts match, the team with more health left wins. Equal health draws the round. Choose **Match setup** to change the arena, skill level, and squad size. **Free roam** opens any arena without a clock or opponents.
+**Play now** starts your last setup. New players begin with 5v5 **Elimination** against bots. Each round lasts up to 90 seconds. The first team to four wins takes the match. Your purchases last for the match. At timeout the team with more survivors wins. If the counts match, the team with more health left wins. Equal health draws the round. Choose **Match setup** to change the arena, skill level, and squad size. **Free roam** opens any arena without a clock or opponents.
 
 In **Match setup → Bot difficulty**, choose **Rookie**, **Casual**, **Regular**, **Veteran** or **Elite**. Start with Rookie for a slower pace or Regular for the default match. At higher levels opponents react sooner, change direction more often and follow you more closely. Your teammates adjust too, to a lesser extent. Starting health is a separate choice. Crossfall remembers your selection and shows it on pause. Difficulty has no effect on friend duels or Free roam.
 
-If you’re eliminated in a bot match, you can watch a surviving teammate. Click, scroll or use the left and right arrow keys to switch players. On touchscreens tap the scene or **Next**. The camera button and **V** work while spectating.
+If you’re out in team Elimination, you can watch a surviving teammate. Click, scroll or use the left and right arrow keys to switch players. On touchscreens tap the scene or **Next**. The camera button and **V** work while spectating.
+
+### Gun Game
+
+Choose **Match setup → Gun Game**, pick 6, 10 or 12 players including yourself, then select **Play now**. Everyone plays for themselves. Each elimination advances you one stage. Crossfall switches your equipment automatically and gives you unlimited reserves. Reload between bursts. There’s no Supply, manual switching or time limit in this mode.
+
+The ten stages are Vector 32 → Kestrel → Torrent → Triptych → Helio → Summit → Gemini → Flare → Pulsar → Edge. The first player to finish with a single close-range Edge tag wins, even at 500% health.
+
+After a knockout, you return in under two seconds with your progress intact. Your shield lasts 1.25 seconds or until you attack. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
+
+### Free roam
 
 **Photo mode** is available in Free roam. Press **H** or choose **Pause → Photo mode**. Walk and look around as usual. Press **P** or tap the pause icon and choose **Save photo → Download JPEG** to save a picture at your current rendering resolution. The exported image leaves out the interface, touch controls and first-person gear. Use **H** or **Exit photo mode** to return to normal play.
 
@@ -104,7 +114,7 @@ The title illustration was generated using the built-in image generation tool an
 
 ## The supply counter
 
-Press **B** in a bot match or choose **Free roam** to try everything at no cost. Open the five tabs to browse 30 entries, of which 27 are purchases with in-game earnings. Every player starts with Vector 32, Pulsar and the standard sight, plus Edge in slot 1. In duels both players keep the same starting kit. You can adjust zoom input in all modes.
+Press **B** in team Elimination against bots or choose **Free roam** to try everything at no cost. Open the five tabs to browse 30 entries, of which 27 are purchases with in-game earnings. Every player starts with Vector 32, Pulsar and the standard sight, plus Edge in slot 1. In duels both players keep the same starting kit. You can adjust zoom input in all modes.
 
 - Pick one of six primaries and one of three sidearms. Triptych plays in three beats, Gemini in pairs. Helio charges for a moment before each pulse.
 - Choose one utility. Pulse briefly marks visible opponents. Surge keeps stamina full. Patch restores up to 35 health. Use your choice once per round, or as often as you like in Free roam.

@@ -1,3 +1,4 @@
+import * as race from './race.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
@@ -86,6 +87,7 @@ let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPo
     fov: null,
     shoulder: 0,
     bob: 80,
+    mode: 0,
     size: 5,
     diff: 1,
     health: 100,
@@ -110,6 +112,8 @@ else settings.fov = clamp(Math.round(settings.fov), fovMin, fovMax)
 settings.fovVersion = 2
 const S = settings
 if (![0, 60, 120, 240, -1].includes(S.rate)) S.rate = 0
+if (S.mode !== 1) S.mode = 0
+if (![3, 5, 6].includes(S.size)) S.size = 5
 if (![100, 200, 500].includes(S.health)) S.health = 100
 // Preserve saved Casual, Regular and Veteran choices (0, 1 and 2).
 const difficulties = [
@@ -134,7 +138,13 @@ const save = () => {
 }
 function refresh() {
   $('name').textContent = S.name
-  html('format', S.size + 'V' + S.size + ' BOTS' + (S.health === 100 ? '' : ' · ' + S.health + '% HP'))
+  $('newMode').hidden = !!S.mode
+  html('rulesName', S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
+  html(
+    'format',
+    (S.mode ? S.size * 2 + ' PLAYERS' : S.size + 'V' + S.size + ' BOTS') +
+      (S.health === 100 ? '' : ' · ' + S.health + '% HP'),
+  )
   html('mapName', maps[S.map])
   $('camera').setAttribute('aria-pressed', String(!!S.shoulder))
   html(
@@ -266,7 +276,7 @@ function supply(i) {
 }
 function activate() {
   const k = me.kit
-  if (!me.hp || room || phase !== 'active') return
+  if (!me.hp || room || gunGame || phase !== 'active') return
   if (k.utility < 0) return say('CHOOSE A UTILITY IN SUPPLY')
   if (k.used && !roaming) return say('READY NEXT ROUND')
   if (k.utility === 2 && me.hp >= maxHP()) return say('FULL HEALTH')
@@ -337,6 +347,8 @@ let models = [],
   jumpT,
   watch,
   roaming = false,
+  gunGame = false,
+  raceStarts,
   scenic = false,
   headshot,
   over,
@@ -697,8 +709,10 @@ function pause() {
       (roaming
         ? ' · Free roam'
         : ' · ' +
-          (room ? 'Friend duel' : S.size + 'v' + S.size + ' elimination') +
-          ' · First to 4 · ' +
+          (gunGame
+            ? 'Gun Game · ' + (room ? '1v1' : people.length + ' players')
+            : (room ? 'Friend duel' : S.size + 'v' + S.size + ' elimination') + ' · First to 4') +
+          ' · ' +
           maxHP() +
           '% HP' +
           (room ? '' : ' · ' + difficulties[S.diff + 1][0] + ' bots')) +
@@ -773,6 +787,7 @@ function buttons() {
           })
           save()
           refresh()
+          if (k == 'mode') showMode()
           if (k == 'map') preview()
           if (k == 'diff') $('skillHint').textContent = difficulties[S.diff + 1][1]
           if (k == 'quality' || k == 'lens') {
@@ -822,21 +837,43 @@ function refreshScenery() {
 function scenery() {
   return '<div class="scenery"><img id="area" alt=""><div><small id="areaType"></small><strong id="location"></strong></div></div>'
 }
+function modeOptions() {
+  return (
+    '<h3>Game mode</h3>' +
+    opts('mode', [
+      [0, 'Elimination'],
+      [1, 'Gun Game'],
+    ])
+  )
+}
+function showMode() {
+  const size = $('teamSize')
+  if (size) {
+    size.textContent = S.mode ? 'Free-for-all' : 'Team size'
+    for (const button of $('panel').querySelectorAll('[data-key=size]')) {
+      const n = Number(button.dataset.v)
+      button.textContent = S.mode ? n * 2 + ' players' : n + 'v' + n
+    }
+    $('modeBrief').textContent = S.mode
+      ? 'Each kill advances one stage. Finish all ten with an Edge tag.'
+      : 'One life per round · First to four. Purchases last the match.'
+  }
+}
 function setup() {
   panel(
     'setup',
     'Match setup',
-    scenery() +
+    modeOptions() +
+      scenery() +
       opts(
         'map',
         maps.map((m, i) => [i, m]),
       ) +
-      '<h3>Team size</h3>' +
-      opts('size', [
-        [3, '3v3'],
-        [5, '5v5'],
-        [6, '6v6'],
-      ]) +
+      '<h3 id="teamSize"></h3>' +
+      opts(
+        'size',
+        [3, 5, 6].map((n) => [n, '']),
+      ) +
       '<h3>Bot difficulty</h3><div>' +
       opts(
         'diff',
@@ -846,11 +883,12 @@ function setup() {
       difficulties[S.diff + 1][1] +
       '</p></div>' +
       healthOptions() +
-      '<p>One life per round · First to four. Purchases last the match.</p>' +
+      '<p id="modeBrief"></p>' +
       option('solo', 'Free roam <b>No bots · No clock</b>') +
       action('go', 'Play now'),
   )
   buttons()
+  showMode()
   refreshScenery()
   $('go').onclick = start
   $('solo').onclick = (e) => start(e, true)
@@ -1144,6 +1182,7 @@ document.addEventListener(
   true,
 )
 function shop(tab = 0, keepScroll = false) {
+  if (gunGame) return say('GUN GAME · AUTOMATIC LOADOUTS')
   if (room) {
     say('DUEL · MATCHED LOADOUTS')
     return
@@ -1285,11 +1324,8 @@ function doReload() {
   fx.click(1)
 }
 function equip(i) {
-  if (!me.hp || phase !== 'active' || slot === i) return
-  if (!models[i]) {
-    models[i] = composer.model(gun(i))
-    hand.add(models[i])
-  }
+  if (gunGame || !me.hp || phase !== 'active' || slot === i) return
+  loadModel(i)
   me.kit.previous = slot
   me.kit.charge = me.kit.burst = 0
   me.draw = perk[8] ? 0.095 : 0.19
@@ -1299,6 +1335,12 @@ function equip(i) {
   ads = spy = false
   fx.click()
   $('scope').classList.remove('active')
+}
+function loadModel(i) {
+  if (!models[i]) {
+    models[i] = composer.model(gun(i))
+    hand.add(models[i])
+  }
 }
 function cycle(n = 1) {
   if (!me.hp) {
@@ -1385,7 +1427,7 @@ addEventListener('keydown', (e) => {
           ? me.kit.side
           : primary,
     )
-  if (k == 'KeyE' && atBase() && me.hp) {
+  if (k == 'KeyE' && !gunGame && atBase() && me.hp) {
     stock = weapons.map((w, i) => supply(i))
     say('Resupplied')
     fx.click()
@@ -1741,8 +1783,8 @@ function canSee(a, b) {
   return wall(p, v.normalize(), d) >= d - 0.01
 }
 function newAgent(i) {
-  let team = +(i >= S.size),
-    model = soldier(scene, team)
+  const team = gunGame && !room ? i : +(i >= S.size)
+  const model = soldier(scene, +!!team)
   return {
     ...model,
     team,
@@ -1783,6 +1825,7 @@ function start(event, explore = false) {
 function enterMatch(explore) {
   setScenic(false)
   roaming = explore
+  gunGame = !roaming && !!(room ? room.gunGame : S.mode)
   try {
     init()
   } catch (e) {
@@ -1795,6 +1838,7 @@ function enterMatch(explore) {
     )
     return
   }
+  raceStarts = gunGame ? race.starts(grid) : null
   me = people[0]
   side = [0, 0]
   me.results = []
@@ -1808,6 +1852,7 @@ function enterMatch(explore) {
   $('hud').hidden = false
   $('touch').hidden = !mobile
   $('hud').classList.toggle('mobile', mobile)
+  $('hud').classList.toggle('racing', gunGame)
   resetInput()
   nextRound()
   // Compile the first visible view behind the loading image. Never spend
@@ -1822,8 +1867,8 @@ function enterMatch(explore) {
 function nextRound() {
   phase = 'active'
   round++
-  time = 90
-  shopTime = 10
+  if (!gunGame || round === 1) time = gunGame ? 0 : 90
+  shopTime = gunGame ? 0 : 10
   over = false
   focus = me
   watch = 0
@@ -1834,60 +1879,196 @@ function nextRound() {
   bonus = ''
   hintT = 0
   noticeT = 0
+  resetLoadout()
+  people.forEach(spawn)
+  if (room) prepareDuel()
+  if (!gunGame || round === 1) fx.round()
+}
+function resetLoadout() {
   hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
   me.kit ??= kit()
   Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
-  slot = primary
+  slot = gunGame ? race.current(me) : primary
   ammo = weapons.map((w) => w.cap)
   stock = ammo.map((c, i) => supply(i))
-  let flip = round % 2 ? 1 : -1
-  people.forEach((a, i) => {
-    let j = i % S.size,
-      s = a.team ? -1 : 1
-    Object.assign(a, {
-      hp: maxHP(),
-      low: 0,
-      vy: 0,
-      vx: 0,
-      vz: 0,
-      yaw: a.team ? PI : 0,
-      pitch: 0,
-      ground: 0.1,
-      surface: mapID === 2 ? 'grass' : mapID === 3 ? 'wet' : 'stone',
-      walk: -0.18 * PI,
-      stride: 1.17,
-      draw: 0.21,
-      anim: null,
-      rise: 0,
-      riseRate: 0,
-      impact: null,
-      lookLift: 0,
-      speed: 0,
-      energy: 100,
-      tired: false,
-      wait: 0.37 + rnd() * 0.54,
-      target: null,
-      think: 0,
-      nav: 0,
-      burst: 0,
-      dying: 0,
-      alert: 0,
-      pulse: 0,
-      strafe: rnd() > 0.5 ? 1 : -1,
-      roam: 0,
-      opening: true,
-      route: [],
-      lane: [1, -14, 13, -1, 8, -9][j] * s * flip,
-    })
-    a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 24.04 + rnd() * 0.52) * s)
-    a.root.visible = a.blob.visible = a != me
-  })
   ads = fire = spy = queued = false
   $('scope').classList.remove('active')
-  if (room) prepareDuel()
-  fx.round()
+}
+function spawn(a, i) {
+  const flip = round % 2 ? 1 : -1
+  let j = i % S.size,
+    s = a.team ? -1 : 1
+  Object.assign(a, {
+    hp: maxHP(),
+    shield: 0,
+    returnIn: 0,
+    low: 0,
+    vy: 0,
+    vx: 0,
+    vz: 0,
+    yaw: a.team ? PI : 0,
+    pitch: 0,
+    ground: 0.1,
+    surface: mapID === 2 ? 'grass' : mapID === 3 ? 'wet' : 'stone',
+    walk: -0.18 * PI,
+    stride: 1.17,
+    draw: 0.21,
+    anim: null,
+    rise: 0,
+    riseRate: 0,
+    impact: null,
+    lookLift: 0,
+    speed: 0,
+    energy: 100,
+    tired: false,
+    wait: 0.37 + rnd() * 0.54,
+    target: null,
+    think: 0,
+    nav: 0,
+    burst: 0,
+    dying: 0,
+    alert: 0,
+    pulse: 0,
+    strafe: rnd() > 0.5 ? 1 : -1,
+    roam: 0,
+    opening: true,
+    route: [],
+    lane: [1, -14, 13, -1, 8, -9][j] * s * flip,
+  })
+  if (gunGame && !room) {
+    race.place(a, people, raceStarts, canSee, rnd)
+    // A sightline over a crate need not be a clear path. Prefer an open
+    // first few steps, with a view back towards the centre of the map.
+    if (a === me) {
+      const start = eye(a),
+        knee = vec(a.p.x, 0.65, a.p.z),
+        center = a.yaw
+      let best = -Infinity
+      for (let i = 0; i < 16; i++) {
+        const turn = (i * PI) / 8,
+          yaw = center + turn,
+          direction = vec(-sin(yaw), 0, -cos(yaw))
+        const view = wall(start, direction, 16)
+        const run = wall(knee, direction, 8, 0.31)
+        const score = 2 * run + view * 0.4 + 3 * cos(turn)
+        if (score > best) {
+          a.yaw = yaw
+          best = score
+        }
+      }
+    }
+    a.opening = false
+    a.shield = 1.25
+  } else a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 24.04 + rnd() * 0.52) * s)
+  a.root.visible = a.blob.visible = a != me
+}
+function racePoint(a, b) {
+  b.returnIn = 1.85
+  if (a.k === race.stages.length) {
+    hintT = noticeT = 0
+    phase = 'round'
+    over = true
+    winTimer = 2.5
+    side = [me.k, a === me ? 0 : a.k]
+    info =
+      (a === me ? 'VICTORY' : a.name + ' WINS') +
+      '<small>GUN GAME · ' +
+      race.stages.length +
+      ' STAGES</small>'
+    if (a === me) S.wins++
+    fx.round(a === me ? 0 : 1, true)
+    save()
+    return
+  }
+  if (a === me) {
+    slot = race.current(me)
+    me.kit.charge = me.kit.burst = 0
+    ads = spy = false
+    reload = aim = 0
+    me.draw = delay = 0.25
+    $('scope').classList.remove('active')
+    bonus =
+      'STAGE ' +
+      (me.k + 1) +
+      ' · ' +
+      weapons[slot].name.toUpperCase() +
+      '<small>' +
+      (slot ? (headshot ? 'HEADSHOT · ' : '+1 · ') + b.name : 'FINAL · ONE TAG') +
+      '</small>'
+    fx.promote(me.k)
+  } else {
+    a.target = null
+    a.think = 0
+    a.wait = 0.35
+    a.nav = 0
+    a.burst = 0
+    if (a.k === race.stages.length - 1) {
+      say(a.name.toUpperCase() + ' · FINAL STAGE')
+      fx.tone(247, 0.2, 0.086)
+      fx.tone(196, 0.25, 0.086, 0.13)
+    }
+  }
+}
+function raceUpdate(dt) {
+  for (const [i, a] of people.entries()) {
+    if (a.hp || (a.returnIn -= dt) > 0) continue
+    spawn(a, i)
+    if (a === me) {
+      resetLoadout()
+      hintT = noticeT = 0
+      fx.tone(494, 0.17, 0.1)
+    }
+  }
+}
+function elapsed() {
+  const seconds = Math.floor(-time)
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+}
+function placement() {
+  let place = 1
+  for (const a of people) if (race.compare(a, me) < 0) place++
+  return place
+}
+function standings() {
+  const sorted = [...people].sort(race.compare)
+  let rank = 1
+  const rows = sorted
+    .map((a, i) => {
+      if (i && race.compare(a, sorted[i - 1])) rank = i + 1
+      const stage = a.k === race.stages.length ? 'Winner' : weapons[race.current(a)].name
+      return (
+        '<tr class="' +
+        (a === me ? 'mine' : '') +
+        '"><td>' +
+        rank +
+        '</td><td>' +
+        a.name +
+        '</td><td>' +
+        stage +
+        '</td><td>' +
+        a.k +
+        '</td><td>' +
+        a.d +
+        '</td></tr>'
+      )
+    })
+    .join('')
+  return (
+    '<div class="standings"><div class="row"><strong>GUN GAME</strong><small>' +
+    maps[mapID] +
+    ' · ' +
+    elapsed() +
+    '</small></div><table><thead><tr><th>#</th><th>Player</th><th>Equipment</th><th>K</th><th>D</th></tr></thead><tbody>' +
+    rows +
+    '</tbody></table></div>'
+  )
 }
 function score() {
+  if (gunGame) {
+    html('score', standings())
+    $('score').hidden = false
+    return
+  }
   let out = '<div class="pair">'
   for (let j of [0, 1]) {
     out +=
@@ -1945,41 +2126,50 @@ function finish(j) {
   save()
 }
 function end() {
+  const title = gunGame
+    ? me.k === race.stages.length
+      ? 'Victory'
+      : 'Place ' + placement() + ' / ' + people.length
+    : side[0] > side[1]
+      ? 'Victory'
+      : 'Defeat'
   panel(
     'end',
-    side[0] > side[1] ? 'Victory' : 'Defeat',
-    '<div class="recap"><div class="duelScore"><strong class="blue">' +
-      side[0] +
-      '</strong><div><small>' +
-      maps[mapID] +
-      '</small><br>' +
-      round +
-      ' rounds</div><strong class="red">' +
-      side[1] +
-      '</strong></div><div class="ribbon">' +
-      (me.results || [])
-        .map(
-          ({ team, seconds }, i) =>
-            '<span style="animation-delay:' +
-            Math.min(i * 54, 550) +
-            'ms" class="' +
-            (team === 0 ? 'blue' : team === 1 ? 'red' : 'draw') +
-            '"><small>R' +
-            (i + 1) +
-            '</small>' +
-            (team === 0 ? 'W' : team === 1 ? 'L' : 'D') +
-            '<small>' +
-            seconds +
-            's</small></span>',
-        )
-        .join('') +
-      '</div><div class="row"><span>' +
-      me.k +
-      ' kills</span><span>' +
-      me.d +
-      ' deaths</span><span>' +
-      Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
-      's avg. round</span></div></div>' +
+    title,
+    (gunGame
+      ? standings()
+      : '<div class="recap"><div class="duelScore"><strong class="blue">' +
+        side[0] +
+        '</strong><div><small>' +
+        maps[mapID] +
+        '</small><br>' +
+        round +
+        ' rounds</div><strong class="red">' +
+        side[1] +
+        '</strong></div><div class="ribbon">' +
+        (me.results || [])
+          .map(
+            ({ team, seconds }, i) =>
+              '<span style="animation-delay:' +
+              Math.min(i * 54, 550) +
+              'ms" class="' +
+              (team === 0 ? 'blue' : team === 1 ? 'red' : 'draw') +
+              '"><small>R' +
+              (i + 1) +
+              '</small>' +
+              (team === 0 ? 'W' : team === 1 ? 'L' : 'D') +
+              '<small>' +
+              seconds +
+              's</small></span>',
+          )
+          .join('') +
+        '</div><div class="row"><span>' +
+        me.k +
+        ' kills</span><span>' +
+        me.d +
+        ' deaths</span><span>' +
+        Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
+        's avg. round</span></div></div>') +
       (room ? '' : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
       option('exit', 'Main menu') +
       action('go', 'Rematch'),
@@ -2003,7 +2193,7 @@ function say(t) {
 }
 const exitTime = 0.55
 function damage(a, b, d, head = false) {
-  if (!b.hp || phase != 'active') return
+  if (!b.hp || phase != 'active' || b.shield > 0) return
   if (b === me && perk[9]) d = Math.ceil(d * 0.85)
   b.hp = Math.max(0, b.hp - d)
   b.alert = 0.16
@@ -2025,24 +2215,26 @@ function damage(a, b, d, head = false) {
     feed.length = Math.min(4, feed.length)
     if (a == me) {
       let prize = head ? 650 : 500
-      money += prize
+      if (!gunGame) money += prize
       if (perk[10] && me.hp) me.hp = Math.min(maxHP(), me.hp + 12)
       S.kills++
       save()
       bonus =
         (head ? 'HEADSHOT' : 'ELIMINATION') +
-        (room ? '' : '   +$' + prize) +
+        (room || gunGame ? '' : '   +$' + prize) +
         '<small>' +
         b.name +
         '</small>'
       hintT = 1.65
     }
     if (b == me) {
+      if (gunGame) hintT = noticeT = 0
       me.killer = a.name
       fire = ads = spy = false
       reload = 0
       watch = 0
     }
+    if (gunGame && !room) racePoint(a, b)
   }
 }
 function trace(p, v, d, c) {
@@ -2056,6 +2248,7 @@ function shoot() {
     return
   }
   if (slot) ammo[slot]--
+  me.shield = 0
   const k = me.kit
   if (w.burst && !k.burst) k.burst = Math.min(w.burst, ammo[slot] + 1)
   delay += k.burst && !--k.burst ? w.pause : w.rate
@@ -2088,7 +2281,7 @@ function shoot() {
     }
   if (room) shots++
   if (target) {
-    let points = Math.round(w.power * [0.71, 1, 1.8][where])
+    let points = gunGame && !slot ? maxHP() : Math.round(w.power * [0.71, 1, 1.8][where])
     if (room) {
       dealt += points
       critical = where == 2
@@ -2105,7 +2298,8 @@ function shoot() {
     nextMark = (nextMark + 1) % capacity
     decals.count = Math.min(decals.count + 1, capacity)
   }
-  trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
+  if (!gunGame || w.cap) trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
+  if (gunGame && weapons[slot] !== w) return
   recoil += slot
     ? (perk[11] ? 0.75 : 1) * (0.018 + (slot == 3 ? 0.033 : 0)) * (1 - 0.53 * aim) * (1 - 0.28 * me.low)
     : 0.025
@@ -2180,7 +2374,7 @@ function player(dt) {
   }
   jumpT -= dt
   // Ladder climbing, with an automatic step onto the roof
-  if (roaming) stock[slot] = supply(slot)
+  if (roaming || gunGame) stock[slot] = supply(slot)
   let s = Math.sign(a.p.z),
     roof = a.p.x * s > 0 ? 7.5 : 5.7
   if (
@@ -2207,7 +2401,7 @@ function player(dt) {
       max = 0.989,
       t
     for (let b of people)
-      if (b.team && b.hp) {
+      if (b.team && b.hp && !b.shield) {
         let q = eye(b).sub(eye(a))
         q.y -= 0.36
         q.normalize()
@@ -2283,14 +2477,16 @@ function bot(a, dt) {
   let p = a.p,
     dir = a.team ? 1 : -1,
     skill = a.team ? S.diff : 1 + (S.diff - 1) * 0.68,
-    pace = 1 + (skill - 1) * 0.14
+    pace = 1 + (skill - 1) * 0.14,
+    item = gunGame ? race.current(a) : 2,
+    close = item === 0
   if (a.think <= 0 || (!a.target?.hp && a.target)) {
     a.think = (0.095 + rnd() * 0.1) / pace
     let old = a.target,
-      best = 55
+      best = close ? 5 : 55
     a.target = null
     for (let b of people)
-      if (b.team != a.team && b.hp) {
+      if (b.team != a.team && b.hp && !b.shield) {
         let d = b.p.distanceTo(p)
         // Experienced bots stay with a visible opponent unless someone gets closer.
         if (b === old && skill > 1) d *= 1 - (skill - 1) * 0.14
@@ -2305,7 +2501,7 @@ function bot(a, dt) {
       const turn = Math.atan2(p.x - to.x, p.z - to.z) - a.yaw
       const surprise = Math.max(0, -cos(turn)) * (0.3 / pace)
       a.wait = Math.max(a.wait, 0.66 + rnd() * 0.45 - skill * 0.14 + surprise)
-      a.burst = 0
+      if (!gunGame) a.burst = 0
     }
   }
   let x = 0,
@@ -2321,31 +2517,40 @@ function bot(a, dt) {
       a.roam = (0.56 + rnd() * 1.1) / pace
       a.strafe *= -1
     }
-    let push = d > 18 ? 1.65 : d < 3 ? -1 : 0.14
-    const step = a.strafe * 1.42 * pace
+    const push = close ? 5.7 : d > 18 ? 1.65 : d < 3 ? -1 : 0.14
+    const step = close ? 0 : a.strafe * 1.42 * pace
     x = v.x * push + v.z * step
     z = v.z * push - v.x * step
-    if (a.wait <= 0 && canSee(a, b)) {
+    if (a.wait <= 0 && (!close || d <= 2.2) && canSee(a, b)) {
+      const w = weapons[item]
+      a.shield = 0
       a.pulse = 1
       a.burst++
-      a.wait += a.burst % 4 ? 0.123 : (0.69 + rnd() * 0.49) / pace
+      if (!gunGame) a.wait += a.burst % 4 ? 0.123 : (0.69 + rnd() * 0.49) / pace
+      else if (w.cap && a.burst === w.cap) {
+        a.burst = 0
+        a.wait += w.duration || (w.side ? 1.22 : 1.67)
+      } else if (w.burst && a.burst % w.burst === 0) a.wait += w.pause
+      else if (!w.burst && w.rate < 0.13 && a.burst % 5 === 0) a.wait += (0.57 + rnd() * 0.41) / pace
+      else a.wait += w.rate + (w.wind || 0)
       let source = eye(a)
       source.y -= 0.22
       let target = eye(b)
       target.y -= 0.38
       let chance = (0.31 + skill * 0.099) * clamp(1.24 - d * 0.027, 0.35, 1) * (b == me ? 0.78 : 1)
-      let good = rnd() < chance
+      let good = close || rnd() < chance
       if (!good) target.add(vec((rnd() - 0.5) * 3, (rnd() - 0.45) * 2.4, (rnd() - 0.5) * 3))
       let delta = target.sub(source),
         length = delta.length()
       delta.normalize()
       let dist = wall(source, delta, length + 2)
-      trace(source, delta, Math.min(length, dist), '#ffd78a')
-      if (good && dist >= length - 0.02) damage(a, b, b == me ? 14 + skill * 2 : 19)
+      if (!close) trace(source, delta, Math.min(length, dist), '#ffd78a')
+      if (good && dist >= length - 0.02)
+        damage(a, b, gunGame ? (close ? maxHP() : w.power) : b == me ? 14 + skill * 2 : 19)
       let offset = source.clone().sub(focus.p),
         r = offset.length(),
         pan = soundPan(offset, r)
-      fx.shot(2, (canSee(focus, a) ? 0.51 : 0.29) / (1 + r * 0.12), pan)
+      fx.shot(item, (canSee(focus, a) ? 0.51 : 0.29) / (1 + r * 0.12), pan)
     }
   } else {
     if (a.opening && (p.z * dir > -2 || time < 80)) a.opening = false
@@ -2364,7 +2569,7 @@ function bot(a, dt) {
     if (a.route.length) {
       let n = a.route.at(-1),
         d = Math.hypot(n.x - p.x, n.z - p.z),
-        speed = 3.22 + (a.lane + 14) * 0.032 + (skill - 1) * 0.14
+        speed = close ? 5.65 : 3.22 + (a.lane + 14) * 0.032 + (skill - 1) * 0.14
       x = ((n.x - p.x) * speed) / d
       z = ((n.z - p.z) * speed) / d
       a.yaw = Math.atan2(-x, -z)
@@ -2401,6 +2606,7 @@ function spring(m, name, rate, target, w, dt) {
 }
 function update(dt) {
   for (let a of people) {
+    if (a.shield > 0) a.shield = Math.max(0, a.shield - dt)
     a.draw = Math.max(0, a.draw - dt)
     a.lookLift *= Math.exp(-dt * 12)
     a.alert = Math.max(0, a.alert - dt)
@@ -2431,9 +2637,11 @@ function update(dt) {
     return
   }
   time -= dt
-  if (!roaming) shopTime -= dt
+  if (gunGame) raceUpdate(dt)
+  else if (!roaming) shopTime -= dt
   player(dt)
-  for (let a of people) if (a != me && a.hp) bot(a, dt)
+  for (let a of people) if (a != me && a.hp && phase === 'active') bot(a, dt)
+  if (gunGame) return
   let blue = people.filter((a) => a.hp && !a.team),
     red = people.filter((a) => a.hp && a.team)
   if (!roaming && (!blue.length || !red.length || time <= 0)) {
@@ -2822,6 +3030,7 @@ function paint(dt) {
     )
   }
   let k = self ? slot : 2
+  loadModel(k)
   let hide = scenic || shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
   if (!hide) {
     // Independent support arm motion. Keep the elbow anchored while the wrist
@@ -2940,6 +3149,15 @@ function paint(dt) {
   if (boots) me.head.visible = me.arms.visible = true
   if (!scenic) hud(self, aiming)
 }
+function raceMessage() {
+  if (room && duelWait()) return duelWait()
+  if (phase === 'round') return info
+  if (room && countdown > 0)
+    return 'GUN GAME · ' + Math.ceil(countdown) + '<small>' + weapons[slot].name + '</small>'
+  if (!me.hp) return 'OUT · ' + me.killer + '<small>RESPAWN IN ' + Math.ceil(me.returnIn) + '</small>'
+  if (!room && !me.k && time > -1.75) return 'GUN GAME<small>10 STAGES · FINISH WITH EDGE</small>'
+  return ''
+}
 function hud(self, a) {
   let w = width,
     h = height,
@@ -2960,7 +3178,7 @@ function hud(self, a) {
   ctx.shadowColor = '#000c'
   ctx.shadowBlur = 1
   for (let b of people)
-    if (b.hp && !b.team && b != focus) {
+    if (b.hp && b != focus && (!b.team || b.shield || (gunGame && !race.current(b)))) {
       let f = eye(b)
       f.y += 0.55
       f.project(cam)
@@ -2968,8 +3186,10 @@ function hud(self, a) {
       let x = m * (1 + f.x),
         y = n * (1 - f.y)
       if (x < 4 || x > w - 4 || y < 12 || y > h - 10) continue
-      const half = Math.ceil(ctx.measureText(b.name).width / 2) + 4
       const visible = canSee(focus, b)
+      if (gunGame && !visible) continue
+      const label = gunGame ? (b.shield ? 'SHIELD' : 'EDGE') : b.name
+      const half = Math.ceil(ctx.measureText(label).width / 2) + 4
       // Keep team markers in place when their names would cover one another or the reticle.
       const obscured = labels.some(
         (tag) => Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23,
@@ -2979,11 +3199,11 @@ function hud(self, a) {
       if (visible && !obscured && !center && x > half && x < w - half && y > 54) {
         ctx.fillStyle = '#0917219c'
         ctx.fillRect(x - half, y - 14, half * 2, 17)
-        ctx.fillStyle = '#a6eaff'
-        ctx.fillText(b.name, x, y)
+        ctx.fillStyle = gunGame ? (b.shield ? '#e2f6ff' : '#ffad56') : '#a6eaff'
+        ctx.fillText(label, x, y)
         labels.push({ x, y, half })
       }
-      if (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11) continue
+      if (gunGame || (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11)) continue
       ctx.beginPath()
       if (!visible) ctx.fillStyle = '#95e7ff91'
       ctx.moveTo(x - 4, y + 4)
@@ -3141,25 +3361,45 @@ function hud(self, a) {
   ctx.shadowBlur = 0
   $('hurt').style.opacity = self ? injury * 0.7 + (me.hp && me.hp <= maxHP() * 0.25 ? 0.21 : 0) : 0
   let s = Math.ceil(Math.max(0, time))
-  html('timer', roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'))
-  for (let j of [0, 1]) {
-    html(j ? 'red' : 'blue', String(side[j]))
+  html(
+    'timer',
+    gunGame ? elapsed() : roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'),
+  )
+  if (gunGame) {
+    let rival = people[1]
+    for (let b of people) if (b !== me && race.compare(b, rival) < 0) rival = b
+    html('us', 'YOU')
+    html('them', rival.name)
+    html('blue', String(me.k))
+    html('red', String(rival.k))
+    $('track').style.setProperty('--done', (100 * me.k) / race.stages.length + '%')
+    const next = race.stages[me.k + 1]
     html(
-      j ? 'them' : 'us',
-      people
-        .filter((b) => b.team == j)
-        .map((b) => (b.hp ? '<i></i>' : '<i style="opacity:0.18"></i>'))
-        .join(''),
+      'nextItem',
+      next === undefined ? 'FINAL · ONE TAG' : 'NEXT &nbsp; ' + weapons[next].name.toUpperCase(),
     )
-  }
+  } else
+    for (let j of [0, 1]) {
+      html(j ? 'red' : 'blue', String(side[j]))
+      html(
+        j ? 'them' : 'us',
+        people
+          .filter((b) => b.team == j)
+          .map((b) => (b.hp ? '<i></i>' : '<i style="opacity:0.18"></i>'))
+          .join(''),
+      )
+    }
   $('hpBox').classList.toggle('urgent', focus.hp <= maxHP() * 0.25)
-  $('timer').classList.toggle('urgent', !roaming && s <= 10)
+  $('timer').classList.toggle('urgent', !gunGame && !roaming && s <= 10)
   $('ammo').classList.toggle('urgent', !!(self && slot && ammo[slot] <= weapons[slot].cap * 0.2))
   html('health', '+ ' + focus.hp)
   $('hp').style.width = (100 * focus.hp) / maxHP() + '%'
   $('energy').style.width = focus.energy + '%'
   $('hud').classList.toggle('watching', !self)
-  html('funds', room ? 'DUEL' : roaming ? 'FREE' : '$' + money)
+  html(
+    'funds',
+    gunGame ? '#' + placement() + ' / ' + people.length : room ? 'DUEL' : roaming ? 'FREE' : '$' + money,
+  )
   $('utility').hidden = !!room || k.utility < 0 || !me.hp
   if (!$('utility').hidden) {
     const status = k.active ? ' ' + Math.ceil(k.active) + 's' : k.used && !roaming ? ' · USED' : ''
@@ -3171,22 +3411,27 @@ function hud(self, a) {
     'ammo',
     self
       ? slot
-        ? ammo[slot] + ' <span style="font:0.61em Barlow;color:#ccdbde">/ ' + stock[slot] + '</span>'
+        ? ammo[slot] +
+          ' <span style="font:0.61em Barlow;color:#ccdbde">/ ' +
+          (gunGame ? '∞' : stock[slot]) +
+          '</span>'
         : '—'
       : focus.name,
   )
   const canCycle = !self && phase === 'active' && people.some((p) => !p.team && p.hp && p !== focus)
   if (mobile) {
     $('stick').classList.toggle('running', self && sprint > 0.52)
-    $('swap').hidden = !self && !canCycle
+    $('swap').hidden = gunGame || (!self && !canCycle)
     html('swap', (self ? weapons[slot].name : 'Next') + ' ' + icon('swap'))
   }
   $('net').hidden = !room
   if (room) html('net', room.direct ? 'DIRECT' : 'RELAY')
   html(
     'message',
-    room
-      ? duelWait() ||
+    gunGame
+      ? raceMessage()
+      : room
+        ? duelWait() ||
           (phase == 'round'
             ? info
             : countdown > 0
@@ -3224,14 +3469,17 @@ function hud(self, a) {
       ? 'RELOADING  ' + Math.ceil(reload * 10) / 10
       : noticeT > 0
         ? notice
-        : self && me.hp && slot && !ammo[slot]
-          ? stock[slot]
-            ? 'RELOAD'
-            : 'OUT OF AMMO · SWITCH'
-          : '',
+        : gunGame && phase === 'active' && me.shield > 0
+          ? 'SHIELD · ' + me.shield.toFixed(1) + 's'
+          : self && me.hp && slot && !ammo[slot]
+            ? stock[slot]
+              ? 'RELOAD'
+              : 'OUT OF AMMO · SWITCH'
+            : '',
   )
   html('award', hintT > 0 ? bonus : '')
   $('buyHint').hidden =
+    gunGame ||
     !!room ||
     a > 0.15 ||
     spy ||

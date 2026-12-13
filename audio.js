@@ -619,6 +619,14 @@ export function menu(kind) {
     )
   }
 }
+// One rising phrase across the whole match. The last interval resolves
+// when the player reaches Edge, before the separate victory cadence.
+export function promote(points) {
+  const pitch = [294, 330, 370, 440, 494, 587, 659, 740, 880][points - 1]
+  note(pitch / 2, 0.21, 0.115, 0.084)
+  note(pitch, 0.31, 0.104, 0.162)
+  if (pitch === 880) note(1320, 0.52, 0.074, 0.29)
+}
 export function round(result, final = false) {
   const notes =
     result === undefined

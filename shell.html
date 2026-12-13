@@ -25,6 +25,7 @@ b{font-weight:400;color:var(--orange)}.mono,small{font:500 12px Plex,monospace;t
 #mode{display:flex;align-items:center;gap:13px;text-shadow:0 1px 5px #000a;font-size:clamp(14px,1.36vw,23px);letter-spacing:.13em;color:#f1f1ea}
 #mode i,.accent{width:32px;height:15px;transform:skew(-24deg);background:repeating-linear-gradient(90deg,var(--orange) 0 7px,transparent 7px 11px);display:inline-block}
 #mode b{color:var(--orange)}
+#newMode{color:#ffb579;background:#271910ad;font:500 .59em Plex;letter-spacing:.055em;padding:.15em .48em;border:1px solid #ff933566;white-space:nowrap}
 #menu{display:grid;gap:clamp(10px,1.75vh,23px);justify-items:start;margin-top:clamp(22px,6.1vh,76px)}
 .primary{height:clamp(54px,8.6vh,88px);background:linear-gradient(110deg,#ff8a2c,#ff6717);color:#141819;clip-path:polygon(0 0,100% 0,100% 72%,94% 100%,0 100%);padding:0 1em;font-size:26px;letter-spacing:.04em;position:relative}
 #play{font:normal clamp(26px,4vh,44px) Anton;width:clamp(255px,24vw,420px);justify-content:flex-start;gap:19px;padding-left:26px;margin-bottom:1vh}
@@ -249,9 +250,12 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #panel:has(#solo) .choice[data-key=diff]{padding-inline:1px;min-width:0;font-size:clamp(14px,3.7vw,17px)}
 #panel:has(#solo) #skillHint{font-size:13px;margin:6px 0 0}
 @media(max-width:367px){#panel .pair:has([data-key=diff]){grid-template-columns:repeat(6,1fr)}#panel [data-key=diff]{grid-column:span 2}#panel [data-key=diff]:nth-child(n+4){grid-column:span 3}}
-@media(max-width:420px) and (orientation:portrait){
- #panel:has(#solo) h3{margin-top:14px}
- #panel:has(#solo) .scenery{height:clamp(90px,16vh,152px);margin-top:12px}
+@media(max-width:520px) and (orientation:portrait){
+ #panel:has(#solo) h3{font-size:17px;margin:11px 0 6px}
+ #panel:has(#solo) .choice{padding-block:10px}
+ #panel:has(#solo) #go{margin-top:8px}
+ #panel:has(#solo) .pair:has([data-key=map]) .choice{padding-block:8px}
+ #panel:has(#solo) .scenery{height:clamp(74px,13vh,136px);margin-top:12px}
 }
 @media(max-width:290px){#panel .pair:has([data-key=map]){gap:4px}#panel .pair [data-key=map]{padding-inline:0;font-size:13px}}
 @media(max-height:465px){.scenery{height:82px;margin-top:10px}.scenery strong{font-size:24px}.scenery div{padding:10px}}
@@ -314,11 +318,11 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 @media(min-width:740px) and (min-height:460px){
  #panel:has(#solo){width:min(836px,95vw);display:grid;grid-template-columns:1.04fr 1fr;column-gap:22px;align-items:center;padding:20px}
  #panel:has(#solo)>.row{grid-column:span 2;margin-bottom:10px}
- #panel:has(#solo) .scenery{grid-column:1;grid-row:2/6;height:100%;min-height:146px;margin:0}
- #panel:has(#solo) .pair:has([data-key=map]){grid-column:1;grid-row:6/8;margin-top:10px}
- #panel:has(#solo)>p{grid-column:span 2;grid-row:8;margin:14px 0 0}
+ #panel:has(#solo) .scenery{grid-column:1;grid-row:2/8;height:100%;min-height:146px;margin:0}
+ #panel:has(#solo) .pair:has([data-key=map]){grid-column:1;grid-row:8/10;margin-top:10px}
+ #panel:has(#solo)>p{grid-column:span 2;grid-row:10;margin:14px 0 0}
  #panel:has(#solo) #solo,#panel:has(#solo) #go{height:46px;margin-top:12px}
- #panel:has(#solo) h3{margin:10px 0 6px}
+ #panel:has(#solo) h3{margin:8px 0 5px}
  #panel:has(#solo) .choice{padding:9px 3px}
 }
 #hud:not(.mobile) #vitals{position:absolute;bottom:max(5%,env(safe-area-inset-bottom));left:max(3%,env(safe-area-inset-left))}
@@ -362,6 +366,85 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #panel:has(#scenic) .opt{padding-block:9px}
 #print{width:100%;object-fit:contain;max-height:46vh;display:block;margin-top:12px;pointer-events:auto;user-select:auto;-webkit-touch-callout:default}
 #downloadPhoto{display:flex;justify-content:center;align-items:center;text-decoration:none;font:700 22px Barlow;text-transform:uppercase;margin-top:12px}
+
+/* Gun Game keeps the same control positions as Elimination. */
+#nextItem,#track{display:none}
+#hud.racing #message{max-width:96vw;white-space:normal;overflow-wrap:anywhere;width:max-content}
+@media(max-width:540px) and (max-height:410px){
+ #hud.racing #message{top:max(32%,116px);font-size:clamp(15px,4.5vh,20px);padding-block:1px}
+}
+@media(max-width:290px){
+ #dialog #panel:has(.standings){padding-inline:8px}
+ #hud.racing #message small{font-size:10px}
+}
+#hud.racing #tally{font-size:clamp(14px,2.3vh,24px);gap:.53em;padding:0 .85em .12em;background:#071116df}
+#hud.racing #us,#hud.racing #them{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.84em;letter-spacing:.04em;text-transform:uppercase;width:4.1em;text-align:center}
+#hud.racing #blue,#hud.racing #red{min-width:1.35em;text-align:center}
+#hud.racing #blue:after,#hud.racing #red:after{content:"/10";opacity:.6;font:500 .46em Plex;margin-left:.12em}
+#hud.racing #track{display:block;position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(to right,var(--orange) var(--done),#ebf4f547 var(--done));mask:repeating-linear-gradient(to right,#000 0 calc(10% - 2px),transparent calc(10% - 2px) 10%)}
+#hud.racing #award:not(:empty){letter-spacing:.06em;background:linear-gradient(100deg,#061018e6,#101a20c9);padding:.46em 1.4em;font-size:1.08em}
+#hud.racing #award small{color:#ffcb9b}
+#hud.racing #nextItem{display:block;color:#ffe5bb;font-size:.76em;letter-spacing:.07em;white-space:nowrap}
+#hud.mobile.racing #gunBox{bottom:var(--base)}
+#hud.mobile.racing #held{display:block}
+#hud.mobile.racing #funds{white-space:nowrap}
+#score:has(.standings){width:min(520px,93vw)}
+.standings .row{background:linear-gradient(90deg,#ec70242e,transparent);border-left:3px solid var(--orange);padding:7px 12px;margin-bottom:5px}
+.standings .row strong{letter-spacing:.1em}
+.standings .row small{font-size:14px;color:#e6d9cd;letter-spacing:.03em}
+.standings th{text-transform:uppercase;color:#bed2dc;font-size:.8em;letter-spacing:.04em}
+.standings table{table-layout:fixed;width:100%}
+.standings table :is(td,th){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 6px}
+:is(#score,#panel) .standings th:is(:first-child,:nth-child(n+4)){width:2em}
+:is(#score,#panel) .standings th:nth-child(2){width:auto}
+:is(#score,#panel) .standings th:nth-child(3){width:30%}
+.standings tbody tr:first-child{color:#ffae62}
+.standings .mine{color:var(--cyan);background:#61d4f915}
+#panel:has(.standings){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:clamp(14px,2.5vh,28px);column-gap:8px}
+#panel:has(.standings)>:is(.row,.standings,.primary),#panel:has(.standings):not(:has(#nextArena)) .opt{grid-column:span 2}
+#panel:has(.standings)>.row{margin-bottom:7px}
+#panel:has(.standings) .primary{margin-top:8px;height:46px}
+#panel:has(.standings) .opt{font-size:17px;padding:10px;justify-content:center}
+@media(max-width:520px){
+ #panel:has(.standings) .opt{display:flex;flex-direction:column;gap:1px;padding:6px 4px}
+ #panel:has(.standings) .opt b{font-size:14px}
+}
+@media(max-width:550px),(max-height:620px){
+ .standings table :is(td,th){padding:3px 4px;font-size:15px}
+ .standings .row{padding:6px 8px}
+ #score:has(.standings){padding:10px}
+}
+@media(max-height:480px){
+ #score:has(.standings){padding:6px 12px}
+ #score .standings table :is(td,th){padding-block:1px;font-size:clamp(12px,3.9vh,15px)}
+ #score .standings .row{padding-block:3px;margin-bottom:2px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #panel:has(.standings){width:min(840px,98vw);grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);column-gap:18px;align-items:center;align-content:center;grid-template-rows:auto auto auto auto;padding:12px 16px}
+ #panel:has(.standings)>.standings{grid-column:1;grid-row:1/5;align-self:center}
+ #panel:has(.standings)>:is(.row,.primary),#panel:has(.standings):not(:has(#nextArena)) .opt{grid-column:2}
+ #panel:has(.standings) h2{font-size:clamp(23px,4vw,35px)}
+ #panel:has(.standings) .opt{font-size:15px;padding:9px 4px}
+ #panel:has(.standings) .primary{height:42px}
+ #panel .standings table :is(td,th){padding:1px 4px;font-size:clamp(12px,3.67vh,16px)}
+ #panel .standings .row{padding:3px 5px;margin-bottom:2px}
+}
+@media(max-height:580px){
+ #panel:has(.standings){padding-block:10px}
+ #panel:has(.standings) .primary{height:40px}
+ #panel .standings table :is(td,th){padding-block:1px;font-size:clamp(12px,3.67vh,15px)}
+}
+@media(max-width:320px),(max-width:525px) and (orientation:landscape){
+ :is(#score,#panel) .standings table :is(td,th){padding-inline:2px;font-size:13px}
+ :is(#score,#panel) .standings .row small{font-size:11px}
+ #hud.racing #message{font-size:1.55em}
+}
+@media(max-height:300px){
+ #score .standings table :is(td,th),#panel .standings table :is(td,th){padding-block:0;font-size:12px}
+ :is(#score,#panel) .standings .row{font-size:15px;line-height:1}
+}
+@media(max-width:540px){#hud.mobile.racing #tip{top:59%}}
+@media(max-width:410px){#hud.racing #tally{gap:.36em;padding-inline:.5em}#hud.racing #them{max-width:4em}#hud.racing #us{width:2.35em}}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -369,10 +452,10 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
 <div id="hud" class="screen" hidden>
 <div class="mono" hidden id="fps"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas>
-<div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span></div>
+<div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span><div id="track"></div></div>
 <div id="feed"></div>
 <div id="vitals"><button id="utility" hidden></button><div id="hpBox"><div id="health"></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="energy"></i></div><div id="funds"></div></div></div>
-<div id="gunBox"><div id="held"></div><div id="ammo"></div></div>
+<div id="gunBox"><div id="held"></div><div id="ammo"></div><div id="nextItem"></div></div>
 <div id="center"><div id="aim" hidden></div></div><div id="message"></div><div id="tip"></div><div id="award"></div><button id="buyHint" hidden></button>
 <div id="topBtns"><button id="camera" class="icon" data-icon="camera" aria-label="Change view" title="Change view (V)"></button><button class="icon" id="scores" aria-label="Scoreboard" data-icon="score"></button><button class="icon" id="pause" aria-label="Pause" data-icon="pause"></button></div>
 <div id="score" hidden></div>
@@ -387,8 +470,8 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div class="shade screen"></div><canvas id="dust"></canvas>
 <div class="head"><button id="player" aria-label="Change callsign"><svg viewBox="0 0 48 44"><path d="M1 3h46l-5 8H6zM8 15h15l-4 7h-7zm20 0h12L24 42l-6-10z"/></svg><div><small>Callsign</small><span id="name"></span></div><span id="edit" data-icon="edit"></span></button>
 <div><button class="icon" id="sound" aria-label="Toggle audio" title="Sound"></button><button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button></div></div>
-<div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b> TEAM ELIMINATION</div>
-<div id="menu"><button id="play" class="primary" data-icon="play">Play now</button><button class="plain" id="duel" data-icon="duel">Play a friend</button><button class="plain" id="setup" data-icon="layers">Match setup</button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
+<div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b><span id="rulesName">TEAM ELIMINATION</span></div>
+<div id="menu"><button id="play" class="primary" data-icon="play">Play now</button><button class="plain" id="duel" data-icon="duel">Play a friend</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
 <footer><div id="stats" class="mono"></div><button id="mapCard"><img id="thumb" alt=""><div><small>Current map</small><strong id="mapName"></strong></div><span data-icon="swap"></span></button></footer></div>
 <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="screen" hidden><section class="panel" id="panel"></section></div>
 <script>/*SCRIPT*/</script>

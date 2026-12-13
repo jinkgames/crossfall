@@ -1,0 +1,45 @@
+// Gun Game uses one stage per existing item. Kills are the completed stages.
+export const stages = [2, 4, 6, 5, 7, 3, 8, 9, 1, 0]
+export const current = (a) => stages[Math.min(a.k, stages.length - 1)]
+export const compare = (a, b) => b.k - a.k || a.d - b.d
+
+// Reuse the reachable part of the navigation mesh. A few dozen candidates
+// keep line-of-sight checks off the frame loop, even on a busy respawn.
+export function starts(grid) {
+  return grid.flat().filter((n) => !n.y && Math.abs(n.x) % 6 === 3 && n.z % 6 === 0)
+}
+
+export function place(a, people, starts, see, random) {
+  let best = -Infinity,
+    range = -1,
+    farthest,
+    spot
+  const { x, z } = a.p
+  for (const p of starts) {
+    let distance = 18
+    for (const b of people)
+      if (b !== a && b.hp) distance = Math.min(distance, Math.hypot(p.x - b.p.x, p.z - b.p.z))
+    if (distance > range) {
+      range = distance
+      farthest = p
+    }
+    if (distance < 7) continue
+    // Prefer cover over a longer walk. Avoid sending a player right
+    // back to their last position, even if the attackers have moved.
+    let score = distance + random() * 2
+    if (a.d && Math.hypot(p.x - x, p.z - z) < 5) score -= 5
+    if (score <= best) continue
+    a.p.set(p.x, 0, p.z)
+    for (const b of people) {
+      if (b !== a && b.hp && see(b, a)) score -= 2.5
+      if (score <= best) break
+    }
+    if (score > best) {
+      best = score
+      spot = p
+    }
+  }
+  spot ??= farthest
+  a.p.set(spot.x, 0, spot.z)
+  a.yaw = Math.atan2(spot.x, spot.z)
+}

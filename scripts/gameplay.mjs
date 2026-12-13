@@ -1,5 +1,6 @@
 // Use the same simulation routines as the game, with rendering and audio stubbed out.
 import * as T from 'three'
+import * as race from '../race.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 let dummy = new Proxy(() => dummy, {
@@ -18,8 +19,9 @@ const test = new Function(
   'soldier',
   'pose',
   'pathDistance',
+  'race',
   `
-let scene=new T.Scene(),room=null,mapID,atBase=()=>me.p.z>18,roaming=false,S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sprint,aim,hit,injury,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
+let scene=new T.Scene(),room=null,mapID,atBase=()=>me.p.z>18,roaming=false,gunGame=false,raceStarts,S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sprint,aim,hit,injury,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
 let fx=new Proxy({},{get:(obj,k)=>obj[k]??(()=>{})}),$=()=>({hidden:true,classList:{remove(){},toggle(){}}}),save=()=>{}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.sin,cos=Math.cos,PI=Math.PI,rnd=()=>((seed=seed*16807%2147483647)/2147483647);let seed=1248
 ` +
@@ -139,8 +141,51 @@ for(let m of [0,1,2,3,4]){
    assert(!canSee(rival,me))
    for(let i=0;i<90*15&&me.hp===100;i++)update(1/90)
    assert(me.hp<100,'opponent above the quay could not find the player')
+
+   // Gun Game keeps progress through a respawn and ends on one Edge tag.
+   gunGame=true
+   raceStarts=race.starts(grid)
+   round=0;side=[0,0];S.kills=S.wins=0
+   for(const a of people)a.k=a.d=0
+   nextRound()
+   const play=ticks=>{for(let i=0;i<ticks;i++)update(1/90)}
+   const ladder=['Vector 32','Kestrel','Torrent','Triptych','Helio','Summit','Gemini','Flare','Pulsar','Edge']
+   for(const name of ladder){
+     assert.equal(weapons[slot].name,name)
+     if(name==='Helio'){
+       damage(rival,me,100)
+       assert.equal(me.hp,0)
+       play(180)
+       assert.equal(me.hp,100)
+       assert.equal(weapons[slot].name,'Helio')
+       damage(rival,me,100)
+       assert.equal(me.hp,100,'newly respawned player should be protected')
+     }
+     // Give the rival time to respawn and let their shield expire.
+     if(!rival.hp) play(180)
+     play(120)
+     assert.equal(rival.hp,100)
+     me.p.set(0,0,24.5)
+     rival.p.set(0,0,22.7)
+     me.yaw=0;me.pitch=-.11
+     fire=true
+     const limit=name==='Edge'?1:180
+     for(let i=0;i<limit&&rival.hp;i++){
+       // Keep the practice target in the open at the same range.
+       rival.p.set(0,0,22.7)
+       update(1/90)
+     }
+     fire=false
+     assert.equal(rival.hp,0,'did not clear '+name)
+     if(name!=='Edge')assert.equal(phase,'active')
+   }
+   assert(over)
+   assert.equal(S.kills,10)
+   assert.equal(S.wins,1)
+   assert.equal(me.d,1)
+   gunGame=false
  }
 }
 `,
 )
-test(world, vec, T, assert, soldier, pose, pathDistance)
+test(world, vec, T, assert, soldier, pose, pathDistance, race)
