@@ -336,7 +336,6 @@ let keys = {},
   ads = false,
   joyX = 0,
   joyY = 0,
-  look = null,
   mouseDrag = false,
   spy = false,
   mouseKick = 0,
@@ -523,10 +522,10 @@ function resetInput() {
   if (me?.kit) me.kit.burst = me.kit.charge = 0
   fire = ads = queued = mouseDrag = spy = false
   joyX = joyY = 0
-  look = null
   keys = {}
   jumpT = 0
   $('nub').style.transform = 'none'
+  $('stick').classList.remove('running')
   $('score').hidden = true
   document.querySelectorAll('#touch button').forEach((el) => el.classList.remove('active'))
 }
@@ -730,6 +729,7 @@ function buttons() {
           if (k == 'touch') {
             const scroll = $('panel').scrollTop
             mobile = !!S.touch
+            quality()
             $('hud').classList.toggle('mobile', mobile)
             $('touch').hidden = !mobile
             options()
@@ -1017,6 +1017,8 @@ function options() {
       fps: 0,
       mute: false,
     })
+    quality()
+    $('fps').hidden = true
     refresh()
     save()
     options()
@@ -2805,7 +2807,10 @@ function hud(self, a) {
         : '—'
       : focus.name,
   )
-  if (mobile) html('swap', weapons[slot].name + ' ' + icon('swap'))
+  if (mobile) {
+    $('stick').classList.toggle('running', self && sprint > 0.52)
+    html('swap', weapons[slot].name + ' ' + icon('swap'))
+  }
   $('net').hidden = !room
   if (room) html('net', room.direct ? 'DIRECT' : 'RELAY')
   html(
