@@ -24,11 +24,11 @@ export function cinema(renderer, world, camera, hands, closeup) {
   const header = `uniform sampler2D src,aux1,aux2,aux3;
     uniform vec2 texel;uniform float gain,param;varying vec2 uv0;\n`
   const env = new T.WebGLCubeRenderTarget(64, {
-    generateMipmaps: true,
+    // No mip chain until the cube camera has rendered all six faces.
+    generateMipmaps: false,
     minFilter: T.LinearMipmapLinearFilter,
   })
   const capture = new T.CubeCamera(0.12, 140, env)
-  lightProbe.value = env.texture
   const gl = renderer.getContext()
   const canvasMSAA = !!gl.getContextAttributes()?.antialias
   let hdr = renderer.extensions.has('EXT_color_buffer_float')
@@ -147,6 +147,8 @@ export function cinema(renderer, world, camera, hands, closeup) {
   renderer.domElement.addEventListener('webglcontextlost', () => {
     release()
     env.dispose()
+    env.texture.generateMipmaps = false
+    lightProbe.value = null
     plane.dispose()
     visibility.value.dispose()
     for (const shader of shaders) shader.dispose()
@@ -232,7 +234,11 @@ export function cinema(renderer, world, camera, hands, closeup) {
       const auto = renderer.autoClear
       renderer.autoClear = true
       try {
+        // The direct fallback can reach capture before prepare allocates the cube.
+        renderer.initRenderTarget(env)
+        env.texture.generateMipmaps = true
         capture.update(renderer, world)
+        lightProbe.value = env.texture
       } finally {
         renderer.autoClear = auto
         for (const m of hidden) m.visible = true
