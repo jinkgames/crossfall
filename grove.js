@@ -102,34 +102,48 @@ function timber() {
 }
 function leafCluster() {
   const a = canvas(512),
-    r = seed(1704)
-  const leaf = (x, y, w, h, color) => {
-    a.fillStyle = color
-    a.beginPath()
-    a.ellipse(x, y, w, h, r() * Math.PI, 0, tau)
-    a.fill()
+    rand = seed(1704)
+  // Each tapered blade has two faces. A bright edge catches the light
+  // on the upper side, including within a dark group of leaves.
+  const tones = Array.from({ length: 54 }, (_, i) => {
+    const l = 0.12 + i * 0.024
+    return 'rgb(' + Math.round(148 * l) + ',' + Math.round(171 * l) + ',' + Math.round(84 * l) + ')'
+  })
+  function leaf(x, y, u, v, light) {
+    const hi = Math.min(53, Math.max(7, Math.round((light - 0.08) * 37)))
+    const w = 0.29 + rand() * 0.37,
+      dx = u * w,
+      dy = v * w
+    for (const side of [-1, 1]) {
+      a.beginPath()
+      a.moveTo(x - u, y - v)
+      a.quadraticCurveTo(
+        x - u * 0.21 - side * dy * 1.75,
+        y - v * 0.21 + side * dx * 1.75,
+        x + u * 1.15,
+        y + v * 1.15,
+      )
+      a.closePath()
+      a.fillStyle = tones[side * u > 0 ? hi : hi - 7]
+      a.fill()
+    }
   }
-  // A clump has internal gaps, lit tips and a shadowed lower face.
   for (let i = 0; i < 84; i++) {
-    const angle = r() * tau,
-      rad = Math.sqrt(r()) * (148 + 42 * Math.sin(angle * 6.2) + 14 * Math.sin(angle * 15))
-    let x = 256 + Math.cos(angle) * rad,
+    const angle = rand() * tau,
+      rad = Math.sqrt(rand()) * (141 + 41 * Math.sin(angle * 6) + 16 * Math.sin(angle * 15)),
+      x = 256 + Math.cos(angle) * rad,
       y = 256 + Math.sin(angle) * rad
-    const light = 0.52 + r() * 0.48 - y / 990
-    for (let j = 0; j < 62; j++) {
-      const v = r() * tau,
-        d = Math.pow(r(), 0.68) * 62,
+    const light = 0.66 + rand() * 0.48 - y / 878
+    const reach = 41 + rand() * 28
+    for (let j = 0; j < 47; j++) {
+      const v = rand() * tau,
+        d = Math.pow(rand(), 0.73) * reach,
         u = Math.cos(v) * d,
         w = Math.sin(v) * d
-      let l = Math.max(0.12, light + 0.22 * r() - 0.006 * w + (0.5 - r()) * 0.21)
-      const k = 2.2 + r() * 6.3
-      leaf(
-        x + u,
-        y + w,
-        k * 0.53,
-        k,
-        'rgb(' + Math.floor(149 * l) + ',' + Math.floor(170 * l) + ',' + Math.floor(70 * l) + ')',
-      )
+      const l = light + rand() * 0.27 - 0.005 * w + (0.5 - rand()) * 0.18
+      const k = 3.4 + rand() * 5.5
+      const r = v + 0.4 * Math.sin(angle - v) + 0.56 * (rand() - 0.5)
+      leaf(x + u, y + w, k * Math.cos(r), k * Math.sin(r), l)
     }
   }
   return texture(a)
@@ -397,11 +411,35 @@ function batch(root, map, list, shadows) {
   const clock = { value: 0 }
   mat.alphaToCoverage = true
   // Keep leaves lit like a canopy instead of lighting them like flat panels.
-  mat.customProgramCacheKey = () => (shadows ? 'crown' : 'grass')
+  mat.customProgramCacheKey = () => (conifer ? 'fir' : shadows ? 'crown' : 'grass')
   mat.onBeforeCompile = (s) => {
     s.uniforms.breeze = clock
     leafEdges(s)
     if (shadows) {
+      // Fade the curved edge-on faces at the vertices to avoid thin
+      // ribbons. A half mip softens distant tips during small turns.
+      if (!conifer) {
+        s.vertexShader =
+          'varying float vClump;\n' +
+          s.vertexShader.replace(
+            '#include <uv_vertex>',
+            `
+          #include <uv_vertex>
+          vec3 localNormal=normalize(mat3(instanceMatrix)*vec3(position.xy,.95));
+          float facing=dot(localNormal,normalize(cameraPosition-instanceMatrix[3].xyz));
+          vClump=smoothstep(.115,.415,abs(facing));
+        `,
+          )
+        s.fragmentShader =
+          'varying float vClump;\n' +
+          s.fragmentShader.replace(
+            '#include <map_fragment>',
+            `
+          diffuseColor *= texture2D(map,vMapUv,.56);
+          diffuseColor.a*=vClump;
+        `,
+          )
+      }
       // Shape the clumps as volumes, with brighter, translucent edges
       // around the sun. Keep the alpha-tested shadow caster static.
       s.vertexShader = s.vertexShader.replace(
