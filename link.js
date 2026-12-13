@@ -7,6 +7,8 @@ export const arenaMismatch =
 
 export const roomID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
+const noRoute =
+  'No direct connection. Check that both codes were exchanged. If a local duel can’t connect, check local network access or use a hosted room in the browser. It can relay the match.'
 const clean = (s) =>
   String(s || '')
     .replace(/[^a-z0-9 _.-]/gi, '')
@@ -114,11 +116,15 @@ export class Room {
         this.sleeping = false
         this.poll()
       }
-      if (
-        this.seen &&
-        Date.now() - this.seen > (this.party && this.host && this.peer?.returning ? seatWindow : 35000)
-      )
-        this.fail('Your friend disconnected.')
+      // Allow the guest time to copy the reply and the host to paste it.
+      const limit =
+        this.party && this.host && this.peer?.returning
+          ? seatWindow
+          : this.manual && !this.host && !this.peer
+            ? 120000
+            : 35000
+      if (this.seen && Date.now() - this.seen > limit)
+        this.fail(this.manual && !this.peer ? noRoute : 'Your friend disconnected.')
     }, 33)
   }
   packet() {
@@ -249,10 +255,17 @@ export class Room {
     let pc = (this.pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
     }))
+    if (this.manual)
+      pc.onconnectionstatechange = () => {
+        if (!this.closed && pc.connectionState === 'failed')
+          this.fail(
+            this.peer ? 'Lost the direct connection. Create a fresh duel to reconnect.' : noRoute,
+          )
+      }
     const attach = (dc) => {
       this.dc = dc
       dc.onclose = () => {
-        if (this.manual && !this.closed) this.fail('Your friend left the duel.')
+        if (this.manual && !this.closed) this.fail(this.peer ? 'Your friend left the duel.' : noRoute)
       }
       dc.onmessage = (e) => this.consume(e.data, true)
     }

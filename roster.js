@@ -108,11 +108,9 @@ export class Roster {
       fov: earlier.fov,
       fovVersion: earlier.fovVersion,
     }
+    this.hosted = ['https:', 'http:'].includes(location.protocol)
     this.enabled =
-      ['https:', 'http:'].includes(location.protocol) &&
-      isSecureContext &&
-      location.hostname !== '127.0.0.1' &&
-      browserSupportsWebAuthn()
+      this.hosted && isSecureContext && location.hostname !== '127.0.0.1' && browserSupportsWebAuthn()
     this.onUpdate = () => {}
     this.canSwitch = () => true
     this.message = ''

@@ -80,6 +80,7 @@ const icons = {
   pad: 'M7 5h10q4 0 5 12 0 5-6-1H8q-6 6-6 1Q3 5 7 5ZM6 11h4m-2-2v4m7-1h.2m2-2h.2',
   sound: 'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q6 7 0 14',
   mute: 'M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m0-5-5 5',
+  power: 'M12 2v9m-5-6a9 9 0 1 0 10 0',
   full: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
   edit: 'M3 21l1-5L17 3l4 4L8 20ZM14 6l4 4',
   swap: 'M3 6h17l-3-3m3 3-3 3M21 18H4l3 3m-3-3 3-3',
@@ -99,8 +100,11 @@ document
 $('edit').style.fontSize = '13px'
 const roster = new Roster()
 const settings = roster.settings
-let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0,
-  mobile = settings.touch === undefined ? touchDevice : !!settings.touch
+// Hybrid PCs can advertise many touch points with a mouse as the primary pointer.
+const touchDevice =
+  matchMedia('(pointer:coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && !matchMedia('(pointer:fine)').matches)
+let mobile = settings.touch === undefined ? touchDevice : !!settings.touch
 // The old settings stored 67 even when the player had never moved the slider.
 const fovMin = 53,
   fovMax = 110
@@ -698,6 +702,25 @@ function fullscreen() {
 if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen)
   $('full').hidden = true
 $('full').onclick = fullscreen
+if (location.protocol === 'crossfall:') {
+  $('quit').hidden = false
+  $('quit').onclick = () => {
+    panel(
+      'quit',
+      'Quit Crossfall?',
+      '<p>' +
+        (roster.stored
+          ? 'Your profile and completed checkpoints are saved on this device.'
+          : 'This profile will disappear when you quit.') +
+        '</p>' +
+        action('stay', 'Keep playing') +
+        option('quitGame', 'Quit to desktop'),
+    )
+    $('stay').onclick = resume
+    $('quitGame').onclick = () => window.close()
+    $('stay').focus()
+  }
+}
 $('sound').onclick = () => {
   S.mute = S.vol > 0 && !S.mute
   if (!S.vol) S.vol = 60
@@ -1728,6 +1751,7 @@ function lookBy(dx, dy, stick = false) {
 addEventListener('keydown', (e) => {
   if (recovery.open) return
   let k = e.code
+  if (k === 'KeyH' && (e.metaKey || e.ctrlKey || e.altKey)) return
   if (
     (!paused() || modal === 'lens' || modal === 'settings') &&
     (k === 'BracketLeft' || k === 'BracketRight') &&
@@ -1767,6 +1791,15 @@ addEventListener('keydown', (e) => {
     return
   }
   if (k == 'KeyF' && !e.repeat) fullscreen()
+  if (
+    k === 'Escape' &&
+    !e.repeat &&
+    phase === 'menu' &&
+    !entering &&
+    !$('quit').hidden &&
+    !document.fullscreenElement
+  )
+    $('quit').click()
   if (paused()) return
   if (['Enter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault()
   if (!me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) e.preventDefault()
@@ -1782,7 +1815,7 @@ function pressKey(k) {
     if (k === 'KeyE' || k === 'Enter') queued = true
     return
   }
-  if (k === 'KeyH' && roaming && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if (k === 'KeyH' && roaming) {
     setScenic(!scenic)
     return
   }
@@ -4451,7 +4484,13 @@ async function manual(host) {
       if (!host) r.map = data.map
       await r.signal(data.sdp)
       if (r.closed) return
-      if (host) panel('code', 'Connecting', '<p>Waiting for your friend…</p>', exitRoom)
+      if (host)
+        panel(
+          'code',
+          'Connecting',
+          '<p>Testing the direct connection. If you’re on the same network, Crossfall may ask for local network access.</p>',
+          exitRoom,
+        )
       else {
         panel(
           'code',
@@ -4470,7 +4509,7 @@ async function manual(host) {
 }
 
 function duelMenu(invite, many = false) {
-  if (location.protocol === 'file:') {
+  if (!roster.hosted) {
     directMenu()
     return
   }

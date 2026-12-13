@@ -243,7 +243,7 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
           option('localhost', 'Open localhost')
       } else {
         body += note(
-          location.protocol === 'file:'
+          !roster.hosted
             ? 'Local profiles work offline. Open the hosted game to sign in with a passkey.'
             : 'To use a passkey, open the hosted game in a browser that supports passkeys.',
         )

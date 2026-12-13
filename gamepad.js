@@ -78,6 +78,7 @@ function navigate() {
     }
     if (pressed & ((1 << 1) | (1 << 9))) {
       if (screen !== 'home') root.querySelector('#back')?.click()
+      else if (pressed & (1 << 1)) root.querySelector('#quit:not([hidden])')?.click()
       return
     }
     if (screen === 'puzzle' && pressed & 60) {
