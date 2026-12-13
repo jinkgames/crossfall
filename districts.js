@@ -26,7 +26,7 @@ export function district({
   gravel,
   rand,
   night,
-  blocks,
+  collider,
 }) {
   // Half widths and deck height of the station at the center of Night Line.
   const bridge = new T.Vector3(5.9, 3.6, 1.92)
@@ -53,11 +53,6 @@ export function district({
   function lamp(x, y, z, w, h, d, c, r) {
     lit.push([x, y, z, w, h, d, c])
     if (r) glow.push([x, y, z, c, r])
-  }
-  function boundary(x, z, w, d, h) {
-    const b = new T.Box3(new T.Vector3(x - w / 2, 0, z - d / 2), new T.Vector3(x + w / 2, h, z + d / 2))
-    b.surface = 'stone'
-    blocks.push(b)
   }
   function stairs(x, z, dx, dz, n, h, mat) {
     const width = 2.62,
@@ -162,8 +157,6 @@ export function district({
   }
   block(0, -0.28, 0, 44, 0.28, 58, night ? tint(gravel, 0x3b4253) : tile, false)
   for (const s of [-1, 1]) {
-    boundary(0, 28 * s, 44, 1, 16)
-    boundary(21 * s, 0, 1, 56, 16)
     for (let t of [-1, 1]) {
       const x = 18 * t,
         z = 12 * s,
@@ -387,7 +380,7 @@ export function district({
       let h = 5.1 + rand() * 2.55
       block(x, 0, z, 1.31, 0.77, 1.31, brickwork)
       trim(x, 0.78, z, 1.41, 0.17, 1.41, cream)
-      boundary(x, z, 0.35, 0.35, h)
+      collider(x, 0, z, 0.35, h, 0.35)
       pipe([x, 0.7, z], [x + 0.26, h, z], 0.21, 0x63412e, 0.121)
       fabric.palm(x + 0.26, h, z, rand)
       for (let j = 0; j < 13; j++) {

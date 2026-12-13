@@ -300,6 +300,18 @@ export function world(scene, arena, cheap = false) {
     yellow = indoor ? 0xce8526 : 0xffab2f,
     ink = 0x273842,
     blue = 0x417383
+  function collider(x, y, z, w, h, d, surface = 'stone') {
+    const bounds = new T.Box3(vec(x - w / 2, y, z - d / 2), vec(x + w / 2, y + h, z + d / 2))
+    bounds.surface = surface
+    blocks.push(bounds)
+  }
+  // All layouts use the same playable footprint. Continue the perimeter
+  // above roofs and bridges even where the scenery ends in a low parapet.
+  for (const s of [-1, 1]) {
+    const material = arena === 2 ? 'wood' : 'stone'
+    collider(0, 0, s * 28, 44, 16, 1, material)
+    collider(s * 21, 0, 0, 1, 16, 56, material)
+  }
   function block(x, y, z, w, h, d, c = concrete, collision = true) {
     let o = box(solid, x, y + h / 2, z, w, h, d, c)
     if (c.isMaterial) {
@@ -314,14 +326,13 @@ export function world(scene, arena, cheap = false) {
         )
     }
     if (collision) {
-      const bounds = new T.Box3(vec(x - w / 2, y, z - d / 2), vec(x + w / 2, y + h, z + d / 2))
-      bounds.surface =
+      const surface =
         c === wood || c.map === cargo.map || c.map === wood.map
           ? 'wood'
           : typeof c === 'number' || (steelTex && c.map === steelTex.map)
             ? 'metal'
             : 'stone'
-      blocks.push(bounds)
+      collider(x, y, z, w, h, d, surface)
     }
     return o
   }
@@ -522,7 +533,7 @@ export function world(scene, arena, cheap = false) {
       wood,
       steel,
       sign,
-      blocks,
+      collider,
       cheap,
       concrete,
       brick,
@@ -531,7 +542,21 @@ export function world(scene, arena, cheap = false) {
       night: arena === 3,
     })
   else if (arena === 2)
-    animate = grove({ root, block, trim, overhead, wire, pipe, crate, wood, steel, sign, blocks, cheap })
+    animate = grove({
+      root,
+      block,
+      trim,
+      overhead,
+      wire,
+      pipe,
+      crate,
+      wood,
+      steel,
+      sign,
+      blocks,
+      collider,
+      cheap,
+    })
   else {
     block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
     if (!indoor)
@@ -539,8 +564,8 @@ export function world(scene, arena, cheap = false) {
         for (let z = -24; z <= 24; z += 3) trim(x, 0.004, z, 0.11, 0.008, 1.8, 0xe8bf64)
       }
     for (let s of [-1, 1]) {
-      block(0, 0, 28 * s, 44, indoor ? 11 : 4, 1, indoor ? brick : concrete)
-      block(21 * s, 0, 0, 1, indoor ? 11 : 3.6, 56, indoor ? brick : concrete)
+      block(0, 0, 28 * s, 44, indoor ? 11 : 4, 1, indoor ? brick : concrete, false)
+      block(21 * s, 0, 0, 1, indoor ? 11 : 3.6, 56, indoor ? brick : concrete, false)
       trim(0, 1.22, 27.48 * s, 41, 0.32, 0.05, s > 0 ? blue : orange)
       trim(20.48 * s, 1.24, 0, 0.05, 0.32, 55, s > 0 ? orange : blue)
       for (let i = -18; i <= 18; i += 6) {

@@ -68,6 +68,8 @@ for(let m of [0,1,2,3,4]){
  assert(Math.abs(me.energy-83)<.01)
  me.p.set(m===3?5:m===4?10.5:8,0,m===3?10:9);run(m===3?1.45:1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
  me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
+ keys={KeyD:true,ShiftLeft:true};run(1.6)
+ assert(me.p.x>19 && me.p.x<20.5 && me.p.y>7,'left arena from service roof on map '+m)
  me.energy=100;me.vy=0;me.ground=.1;me.p.set(0,0,23);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
  if(m===1){
    // The original 60 Hz walk covered 3.884 m in its first second at

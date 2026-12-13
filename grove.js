@@ -455,6 +455,7 @@ export function grove({
   steel,
   sign,
   blocks,
+  collider,
   cheap,
 }) {
   let r = seed(24168)
@@ -567,12 +568,7 @@ export function grove({
     const topX = x + (r() - 0.5) * 1.23
     log([x, -0.14, z], [topX, h * 0.86, z], h * 0.027, 0.085)
     if (near) {
-      let b = new T.Box3(
-        new T.Vector3(x - 0.23, 0, z - 0.23),
-        new T.Vector3(x + 0.23, h * 0.81, z + 0.23),
-      )
-      b.surface = 'wood'
-      blocks.push(b)
+      collider(x, 0, z, 0.46, h * 0.81, 0.46, 'wood')
       for (let j = 0; j < 11; j++) {
         const a = (j * tau) / 11,
           dx = Math.cos(a),
@@ -642,18 +638,6 @@ export function grove({
       block(side * 21, 0, i, 0.34, 2.45, 2, wood, false)
       trim(side * 20.72, 1.32, i, 0.18, 2.65, 0.15, tar)
     }
-    // Closed boundaries match the playable footprint of the other arenas.
-    for (const [x, z, w, d] of [
-      [0, side * 28, 44, 1],
-      [side * 21, 0, 1, 56],
-    ]) {
-      const b = new T.Box3(
-        new T.Vector3(x - w / 2, 0, z - d / 2),
-        new T.Vector3(x + w / 2, 10, z + d / 2),
-      )
-      b.surface = 'wood'
-      blocks.push(b)
-    }
     for (let j = 0; j < 13; j++) trunk(side * (23 + r() * 9), -33 + j * 5.5, 7 + r() * 10, false)
     for (let j = 0; j < 13; j++) trunk(-32 + j * 5.25, side * (30 + r() * 8), 9 + r() * 11, false)
     for (const [x, z, h] of [
@@ -721,12 +705,7 @@ export function grove({
           }
         }
       }
-      const b = new T.Box3(
-        new T.Vector3(x - 2.26, 0, z - 0.2),
-        new T.Vector3(x + 2.26, n * 0.38, z + 0.54),
-      )
-      b.surface = 'wood'
-      blocks.push(b)
+      collider(x, 0, z + 0.17, 4.52, n * 0.38, 0.74, 'wood')
     }
     // Footbridge and covered mill deck. The route below stays open.
     const x = side * 8
