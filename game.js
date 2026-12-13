@@ -4860,7 +4860,15 @@ function movePeer(b, dt, fast) {
   const { x, y, z } = b.p
   const blend = 1 - Math.exp(-dt * (fast ? 32 : 16))
   const height = y - b.rise
-  b.p.lerp(b.goal, blend)
+  // Use the reported pace between updates. Never run past the last
+  // position, and ease in any larger correction or remaining stop.
+  const distance = Math.hypot(b.goal.x - x, b.goal.z - z)
+  const correction = distance * blend * clamp(2 - b.speed, 0.25, 1)
+  const travel = Math.min(distance, Math.max(b.speed * dt, correction))
+  const step = distance ? travel / distance : 0
+  b.p.x = lerp(x, b.goal.x, step)
+  b.p.z = lerp(z, b.goal.z, step)
+  b.p.y = lerp(y, b.goal.y, blend)
   // Keep the network position unchanged. Let the visible soles finish
   // the descent at the reported speed, then follow the next stride.
   const impact = b.impact
@@ -4881,7 +4889,6 @@ function movePeer(b, dt, fast) {
     b.surface = b.materialUnderfoot
     b.vy = b.surface === 'air' ? (b.p.y - b.rise - height) / dt : 0
   }
-  const travel = Math.hypot(b.p.x - x, b.p.z - z)
   const foot = footfall(b, Math.min(travel, 8 * dt), dt)
   if (foot) footSound(b, foot)
 }

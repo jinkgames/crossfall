@@ -202,6 +202,7 @@ export class Room {
   }
   async poll() {
     if (this.closed) return
+    const started = performance.now()
     try {
       let offer = this.localSignal
       const response = await this.post({
@@ -225,15 +226,14 @@ export class Room {
         return
       }
     }
-    let delay = this.failedAt
-      ? 1200
-      : this.direct
-        ? 12000
-        : this.state.mode == 'game'
-          ? 48
-          : this.peer
-            ? 360
-            : 970
+    let delay = this.peer ? 360 : 970
+    if (this.failedAt) delay = 1200
+    else if (this.direct) delay = 12000
+    else if (this.state.mode === 'game') {
+      // Keep at most one relay request in flight. Time on the wire
+      // counts toward the 48 ms interval, including a slow round trip.
+      delay = Math.max(0, 48 - (performance.now() - started))
+    }
     if (!this.closed) {
       this.sleeping = delay === 12000
       this.timer = setTimeout(() => {
