@@ -66,17 +66,25 @@ Pick a callsign, choose your insignia and look down. The mark you picked is stit
 
 Share a device with up to three local profiles. Each player has their own results and settings. Want to pick up on a different device? The new server build lets you copy a player to a passkey and sign back in on the same game site.
 
+## Bring your squad
+
+![Six friends ready to play Gun Game on Saffron](screens/party.jpg)
+
+On a server running this build, open **Play with friends → Party · 2–6 friends**. Squad up against bots, split into rival teams or play Gun Game. **Friends only** starts with just the people you invited. No sign-in required. Finish a match and pick the next map together.
+
+[How to host a party](GUIDE.md#host-a-party)
+
 ## Race through Gun Game
 
 One point left. Across the platform, the other player has the orange ring too.
 
-In this build, choose **Gun Game** in **Match setup** for a free-for-all with up to 12 players including bots, or host a head-to-head race in **Play a friend**. Every elimination moves you up a stage. Be the first to finish all ten with an Edge tag.
+In this build, choose **Gun Game** in **Match setup** for a free-for-all with up to 12 players including bots, or host a head-to-head race in **Play with friends**. Every elimination moves you up a stage. Be the first to finish all ten with an Edge tag.
 
 [Download the standalone game](play/Crossfall.html) or [run it locally](#run-locally) to try the new mode. The hosted game updates separately.
 
 ## Pick the pace
 
-Play with the default **100 HP** or give everyone **200 or 500 HP** for longer encounters. The host sets health for friend duels. Both players see it in the lobby.
+Play with the default **100 HP** or give everyone **200 or 500 HP** for longer encounters. The host sets health for online matches. Everyone sees it in the lobby.
 
 Open **Supply** with B in team Elimination against bots. Choose from six primaries, three sidearms, three utilities, six optics and twelve upgrades. Every option is free to try in Free roam. Right-click once to zoom and again to pull back. If you prefer holding the button, choose **Settings → Zoom input → Hold**.
 
@@ -84,7 +92,7 @@ Set **Bot difficulty** in **Match setup** from Rookie to Elite. In **Settings**,
 
 ## Your first match
 
-- **Bring a friend.** Choose **Play a friend → Create room → Copy link**. Your friend opens the invite, joins and selects **Ready up**. Select **Start duel** when you're both ready.
+- **Bring a friend.** Choose **Play with friends → Create duel → Copy link**. Your friend opens the invite, joins and selects **Ready up**. Select **Start duel** when you're both ready.
 - **Jump into a team game.** New players start in 5v5 Elimination. Pick 3v3 or 6v6 in **Match setup**. **Play now** remembers your choice. Each round lasts up to 90 seconds.
 - **Learn the map.** Choose **Match setup → Free roam** to explore without a clock or opponents.
 
@@ -104,7 +112,7 @@ npm run preview
 
 Run `npm run test:rooms` for a local relay isolation check across 250 rooms. This uses in-memory SQLite and measures no production traffic.
 
-Open [localhost](http://localhost:8731) in two tabs to try a duel. The local preview saves online profiles in a private SQLite file. See [how saves work](GUIDE.md#your-profile) before changing addresses. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
+Open [localhost](http://localhost:8731) in two tabs to try a duel or a party. Invitations from localhost stay on that machine. The local preview saves online profiles in a private SQLite file. See [how saves work](GUIDE.md#your-profile) before changing addresses. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
 
 Crossfall is an independent game built with Three.js and Web Audio. See [the design notes](GUIDE.md#reference-notes) for the movement references, original arena design and asset credits.
 

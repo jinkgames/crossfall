@@ -13,17 +13,32 @@ Select your callsign on the home screen. Pick an insignia and color, then select
 
 Each account currently has one passkey. Choose one you can access from your other devices. Losing it can mean losing access. There’s no email reset. The offline file has local slots only. Clearing browser data can erase local progress. Browsers keep local saves separate for different addresses, including `127.0.0.1` and `localhost`.
 
+## Host a party
+
+1. Set squad size and bot difficulty in **Match setup**. Select **Play with friends → Party · 2–6 friends**. Pick an arena, health, game mode and how to fill the seats. Select **Create party**.
+2. Copy the private link for up to five friends. They can play as guests. Have them open it, select **Join party**, check the rules and choose **Ready up**. A localhost link works only on the host machine. For play over the internet you need a reachable site running this build.
+3. Select **Start match**. The party locks until the match ends. Pausing stops play for everyone. If a guest leaves mid-match a bot takes their place for the rest of the match. Leaving as host closes the room.
+4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. Your own solo setup stays intact.
+
+In **Elimination**, **Co-op** puts all friends on the same team against bots and expands the team size if necessary. **Rivals** alternates friends between teams and fills the empty seats with bots. **Friends only** splits friends between two teams, so invite an even number of players including the host for equal sides. Everyone starts with the same equipment.
+
+In **Gun Game**, pick **Fill with bots** to race with up to 12 players or **Friends only** for a smaller field. The first player to clear all ten stages wins.
+
+Each guest connects to the host separately. **Mixed** on the host’s HUD means some friends are direct and some are on the relay. Select **Manage** in the lobby or **Party members** while paused to see each connection or release a seat. Share the link only with people you trust. A removed guest can use it again once the lobby opens.
+
 ## Play a friend
 
-1. Open the web game and select **Play a friend**. Choose an arena, **Elimination** or **Gun Game**, and starting health. Set your callsign and select **Create room**.
+1. Open the web game and select **Play with friends**. Choose an arena, **Elimination** or **Gun Game**, and starting health. Set your callsign and select **Create duel**.
 2. Use **Copy link** to send the room link privately to one friend. Keep your tab open. The main game URL alone opens the menu.
 3. Your friend opens the invite, selects **Join duel**, checks the host’s rules and selects **Ready up**. Choose **Start duel** to begin the countdown.
 4. In **Elimination**, both players start each round with the same equipment and one life. Higher health wins at timeout. Equal health draws. First to four rounds wins. In **Gun Game**, race to finish all ten stages.
 5. Either mode supports a rematch if both players opt in. Pausing stops the match for both players. Leaving closes the room.
 
-Keep the match in the foreground. Rooms expire after an hour. If disconnected, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
+## Connections and privacy
 
-**Direct** in the HUD means the browsers are exchanging updates directly. **Relay** means updates travel through the game service and may have more delay. On the standalone file, choose **Play a friend** and use **Host duel** on one device and **Join with code** on the other. Send the initial code privately, paste the reply back into the host window and select **Connect**. Code mode only works if the browsers can reach each other directly.
+Keep the match in the foreground. Both kinds of rooms expire after an hour. If disconnected, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
+
+**Direct** in the HUD means the browsers are exchanging updates directly. **Relay** means updates travel through the game service and may have more delay. On the standalone file, choose **Play with friends** and use **Host duel** on one device and **Join with code** on the other. Send the initial code privately, paste the reply back into the host window and select **Connect**. Code mode only works if the browsers can reach each other directly.
 
 ## Listen in stereo
 
@@ -43,7 +58,7 @@ At Alder Mill, listen for wrens in the trees and the change from soft grass to g
 | Spillway | Container lanes lead to a raised crossing at the dam. | Wind and running water |
 | Foundry | The side galleries and central stairs sit beneath an open roof. | Machinery and longer echoes |
 
-Alder Mill is the default for new players. Saved arena choices carry over. In a friend duel, the host picks the map. At the end of a bot match, select **Next map** to rotate arenas. The results strip shows each round’s outcome and duration in seconds.
+Alder Mill is the default for new players. Saved arena choices carry over. In duels and parties, the host picks the map. At the end of a bot match, select **Next map** to rotate arenas. The results strip shows each round’s outcome and duration in seconds.
 
 ## Adjust the view
 
@@ -119,7 +134,7 @@ During a direct session each browser sends peer updates roughly 30 times per sec
 
 ## Reference notes
 
-This is an independent game with seven original arenas, local AI and invite-only duels. It has no online matchmaking. Movement and handling are tuned approximations. First to four, difficulty presets, early spawn grace, purchase prices and touch aim assist are Crossfall design choices.
+This is an independent game with seven original arenas, local AI, duels and invite-only parties. It has no online matchmaking. Movement and handling are tuned approximations. First to four, difficulty presets, early spawn grace, purchase prices and touch aim assist are Crossfall design choices.
 
 - [2011 match](https://www.youtube.com/watch?v=PJOFfvpcL-0&t=265s) shows the transition to a team win with separate rewards for surviving and winning. [2011 review screenshot](https://www.swiftworld.net/wp-content/uploads/2011/03/BeGone-Browser-FPS-gameplay.jpg) shows the outdoor lighting and foliage.
 - [2013 match](https://www.youtube.com/watch?v=PJrz5fDf0_U&t=255s) shows the change in view while sprinting. During one 30-step sample at about 4m16s, stamina dropped from 43 to 26 while the clock advanced one second. Crossfall uses a drain of 17 units per second. Video compression, duplicated frames, camera angle and unknown world scale limit precision. The chosen walk and sprint rates are 4.02 and 6.45 scene units per second. These are estimates. Mouse DPI and physical input distance cannot be recovered from screen recordings.
@@ -141,7 +156,7 @@ Press **B** in team Elimination against bots or choose **Free roam** to try ever
 - Pick one of six primaries and one of three sidearms. Triptych plays in three beats, Gemini in pairs. Helio charges for a moment before each pulse.
 - Choose one utility. Pulse briefly marks visible opponents. Surge keeps stamina full. Patch restores up to 35 health. Use your choice once per round, or as often as you like in Free roam.
 - The six optics range from a clean dot to a 4.5× scope. Magnification is relative to your chosen field of view. The twelve permanent upgrades stack until the end of the match. Optics and upgrades stay available away from base.
-- At the end of 90 seconds, the team with more players standing wins. Total remaining health breaks a tie. In Match setup or when hosting a duel, set everyone's starting health to 100%, 200% or 500%. Guests keep their own solo arena and health settings when they return from a duel.
+- At the end of 90 seconds, the team with more players standing wins. Total remaining health breaks a tie. In Match setup or when hosting a room, set everyone's starting health to 100%, 200% or 500%. Guests keep their own solo arena and health settings when they return from a duel.
 
 The [community equipment list](https://begone.fandom.com/wiki/Weapons) was a reference for category breadth. Crossfall uses its own items, progression and abilities.
 
