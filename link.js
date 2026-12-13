@@ -12,9 +12,10 @@ const parse = (t) => {
   }
 }
 export class Room {
-  constructor(id, map, name, receive, fail, hp = 100) {
+  constructor(id, map, name, receive, fail, hp = 100, gunGame = false) {
     this.host = !id
     this.hp = this.host ? hp : null
+    this.gunGame = this.host ? !!gunGame : null
     this.id = id || hex()
     this.key = hex()
     this.map = map
@@ -72,7 +73,13 @@ export class Room {
     }, 33)
   }
   packet() {
-    return JSON.stringify({ ...this.state, maxHP: this.hp, name: this.name, seq: ++this.seq })
+    return JSON.stringify({
+      ...this.state,
+      maxHP: this.hp,
+      gunGame: this.gunGame,
+      name: this.name,
+      seq: ++this.seq,
+    })
   }
   consume(text, direct = false) {
     if (this.closed || !text || typeof text != 'string' || text.length > 1600) return
@@ -87,7 +94,10 @@ export class Room {
     if (direct) this.directTime = Date.now()
     this.seen = Date.now()
     this.last = s.seq
-    if (!this.host && this.hp === null) this.hp = [100, 200, 500].includes(s.maxHP) ? s.maxHP : 100
+    if (!this.host && this.hp === null) {
+      this.hp = [100, 200, 500].includes(s.maxHP) ? s.maxHP : 100
+      this.gunGame = s.gunGame === true
+    }
     s.name = clean(s.name)
     this.peer = s
     this.receive(s)

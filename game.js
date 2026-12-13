@@ -834,8 +834,14 @@ function refreshScenery() {
       { duration: 330, easing: 'ease-out' },
     )
 }
-function scenery() {
-  return '<div class="scenery"><img id="area" alt=""><div><small id="areaType"></small><strong id="location"></strong></div></div>'
+function arenaPicker() {
+  return (
+    '<div class="scenery"><img id="area" alt=""><div><small id="areaType"></small><strong id="location"></strong></div></div>' +
+    opts(
+      'map',
+      maps.map((m, i) => [i, m]),
+    )
+  )
 }
 function modeOptions() {
   return (
@@ -847,6 +853,11 @@ function modeOptions() {
   )
 }
 function showMode() {
+  const duel = $('duelBrief')
+  if (duel)
+    duel.textContent = S.mode
+      ? 'One point per elimination. Both players restart at full health. Finish the tenth stage with Edge to win.'
+      : 'One life per round. The player with more health wins at timeout. First to four wins the match.'
   const size = $('teamSize')
   if (size) {
     size.textContent = S.mode ? 'Free-for-all' : 'Team size'
@@ -864,11 +875,7 @@ function setup() {
     'setup',
     'Match setup',
     modeOptions() +
-      scenery() +
-      opts(
-        'map',
-        maps.map((m, i) => [i, m]),
-      ) +
+      arenaPicker() +
       '<h3 id="teamSize"></h3>' +
       opts(
         'size',
@@ -1963,13 +1970,16 @@ function spawn(a, i) {
   a.root.visible = a.blob.visible = a != me
 }
 function racePoint(a, b) {
-  b.returnIn = 1.85
+  if (room) {
+    duelRoundEnd = a === me ? 0 : 1
+    phase = 'round'
+    winTimer = 1.15
+  } else b.returnIn = 1.85
   if (a.k === race.stages.length) {
     hintT = noticeT = 0
     phase = 'round'
     over = true
     winTimer = 2.5
-    side = [me.k, a === me ? 0 : a.k]
     info =
       (a === me ? 'VICTORY' : a.name + ' WINS') +
       '<small>GUN GAME · ' +
@@ -1978,6 +1988,22 @@ function racePoint(a, b) {
     if (a === me) S.wins++
     fx.round(a === me ? 0 : 1, true)
     save()
+    return
+  }
+  if (room) {
+    const next = race.current(a)
+    hintT = noticeT = 0
+    info =
+      (a === me ? 'STAGE ' + (a.k + 1) : a.name + ' ADVANCES') +
+      '<small>' +
+      weapons[next].name.toUpperCase() +
+      ' · ' +
+      me.k +
+      ' — ' +
+      people[1].k +
+      '</small>'
+    if (a === me) fx.promote(me.k)
+    else fx.tone(247, 0.26)
     return
   }
   if (a === me) {
@@ -2098,6 +2124,15 @@ function score() {
   $('score').hidden = false
 }
 function finish(j) {
+  if (gunGame) {
+    if (j < 0 || phase !== 'active') return
+    const winner = people[j],
+      out = people[1 - j]
+    // A guest can receive the next point before the last health update.
+    if (out.hp) damage(winner, out, out.hp)
+    racePoint(winner, out)
+    return
+  }
   if (room) duelRoundEnd = j
   phase = 'round'
   me.results ??= []
@@ -3615,27 +3650,45 @@ function roomError(reason) {
   $('reason').textContent = reason
   $('go').onclick = resume
 }
+function duelOptions(alias = '') {
+  return (
+    '<div class="duelOptions"><div>' +
+    arenaPicker() +
+    '</div><div>' +
+    modeOptions() +
+    '<p id="duelBrief" class="note"></p>' +
+    healthOptions() +
+    alias +
+    '</div></div>'
+  )
+}
 function directMenu() {
   panel(
     'manual',
     'Direct duel',
-    '<p>Both players open their own copy of Crossfall. Exchange the two connection codes privately. This mode needs a direct network connection and can reveal your IP address to your opponent.</p><h3>Host arena</h3>' +
-      opts(
-        'map',
-        maps.map((m, i) => [i, m]),
-      ) +
-      healthOptions() +
-      action('create', 'Host duel') +
-      option('join', 'Join with code'),
+    duelOptions() +
+      '<p class="note">Open a copy of Crossfall on each device. Exchange connection codes privately. A direct connection can reveal your IP address to your opponent.</p>' +
+      option('join', 'Join with code') +
+      action('create', 'Host duel'),
     exitRoom,
   )
   buttons()
+  showMode()
+  refreshScenery()
   $('create').onclick = () => manual(true)
   $('join').onclick = () => manual(false)
 }
 async function manual(host) {
   enableAudio()
-  let r = (room = new Room(host ? null : 'manual', S.map, S.name, receiveFriend, roomError, S.health))
+  let r = (room = new Room(
+    host ? null : 'manual',
+    S.map,
+    S.name,
+    receiveFriend,
+    roomError,
+    S.health,
+    S.mode,
+  ))
   r.manual = true
   const box =
     '<input type="text" id="code" aria-label="Connection code" readonly>' + option('copy', 'Copy code')
@@ -3727,31 +3780,24 @@ function duelMenu(invite) {
     directMenu()
     return
   }
+  const alias =
+    '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>'
   panel(
     'duel',
     invite ? 'Duel invite' : 'Play a friend',
-    '<h3>1v1 · First to four</h3><p>' +
-      (invite
-        ? 'A friend invited you to a private duel. Choose your callsign and join the room.'
-        : 'Send a room link to one friend. You each get one life per round. If time runs out, the player with more health wins.') +
-      '</p>' +
-      '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>' +
-      (invite
-        ? ''
-        : scenery() +
-          opts(
-            'map',
-            maps.map((m, i) => [i, m]),
-          ) +
-          healthOptions()) +
+    (invite
+      ? '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>' +
+        alias
+      : duelOptions(alias)) +
       '<p class="note">Play with someone you trust. A direct connection can reveal your IP address to the other player.</p>' +
-      action('make', invite ? 'Join duel' : 'Create room') +
-      (invite ? '' : option('codes', 'Use connection codes')),
+      (invite ? '' : option('codes', 'Use connection codes')) +
+      action('make', invite ? 'Join duel' : 'Create room'),
     exitRoom,
   )
   refreshScenery()
   $('alias').value = S.name
   buttons()
+  showMode()
   if (!invite) $('codes').onclick = directMenu
   $('make').onclick = () => {
     S.name =
@@ -3760,7 +3806,7 @@ function duelMenu(invite) {
         .trim() || 'Rookie'
     save()
     enableAudio()
-    const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health))
+    const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
       .then(() => {
@@ -3780,7 +3826,7 @@ function waiting() {
     host ? 'Your room' : 'Joined room',
     '<h3>' +
       maps[room.map] +
-      ' · 1v1 · <span id="hostHP"></span></h3>' +
+      ' · 1v1 · <span id="hostHP"></span></h3><p id="hostRules"></p>' +
       '<div class="players"><div><small>You</small><strong id="you"></strong></div><b>VS</b><div><small>Opponent</small><strong id="rival"></strong></div></div>' +
       (host && !room.manual
         ? '<p>Send this link to one friend. Keep this tab open.</p><input aria-label="Room invite" id="url" type="text" readonly><div class="pair">' +
@@ -3820,7 +3866,11 @@ function waiting() {
     if ($('share'))
       $('share').onclick = () =>
         navigator
-          .share({ title: 'Crossfall', text: 'Join my Crossfall duel', url: room.url })
+          .share({
+            title: 'Crossfall',
+            text: 'Join my Crossfall ' + (room.gunGame ? 'Gun Game' : 'duel') + ' on ' + maps[room.map],
+            url: room.url,
+          })
           .catch(() => {})
   }
   $('go').onclick = () => {
@@ -3836,24 +3886,35 @@ function waiting() {
 }
 function lobbyStatus() {
   if (modal != 'lobby' || !room) return
-  $('hostHP').textContent = room.hp ? room.hp + '% HP' : 'Syncing health…'
-  let peer = room.peer,
-    ok = room.host ? peer?.ready : room.state.ready
+  const peer = room.peer
+  // An older client can still play Elimination, but cannot enter a
+  // progression match until it has acknowledged these rules.
+  const incompatible = room.host && room.gunGame && peer?.ready && peer.gunGame !== true
+  const ok = room.host ? peer?.ready && !incompatible : room.state.ready
   const name = peer?.name || 'Waiting…',
-    flag = name + '/' + !!ok
+    flag = [name, !!ok, room.hp, room.gunGame, !!incompatible].join('/')
   if ($('ready').dataset.status === flag) return
+  $('hostHP').textContent = room.hp ? room.hp + '% HP' : 'Syncing health…'
+  $('hostRules').textContent =
+    room.gunGame === null
+      ? ''
+      : room.gunGame
+        ? 'Gun Game · 10 stages · Finish with Edge'
+        : 'Elimination · First to four rounds'
   if (peer && room.host) fx.tone(ok ? 880 : 659, 0.19, 0.1)
   $('ready').dataset.status = flag
   $('rival').textContent = name
-  $('ready').textContent = room.host
-    ? ok
-      ? 'Your opponent is ready.'
-      : peer
-        ? 'Connected · Waiting for your friend to ready up.'
-        : 'Waiting for your friend to join…'
-    : ok
-      ? 'Ready · Waiting for the host to start.'
-      : 'Confirm when you’re ready to play.'
+  $('ready').textContent = incompatible
+    ? 'Your friend needs the latest version of Crossfall to play Gun Game.'
+    : room.host
+      ? ok
+        ? 'Your opponent is ready.'
+        : peer
+          ? 'Connected · Waiting for your friend to ready up.'
+          : 'Waiting for your friend to join…'
+      : ok
+        ? 'Ready · Waiting for the host to start.'
+        : 'Confirm when you’re ready to play.'
   $('go').disabled = room.host ? !ok : !!ok || !room.hp
   if (!room.host && ok) $('go').textContent = 'Ready'
 }
@@ -3872,16 +3933,40 @@ function prepareDuel() {
   previousResult = duelRoundEnd
   shots = lastShot = dealt = receivedDamage = 0
   critical = false
-  countdown = 3
+  countdown = gunGame && round > 1 ? 0.85 : 3
   duelRoundEnd = -2
   partnerPause = false
+  const pair =
+    gunGame &&
+    race.lane(
+      raceStarts,
+      duelMatch,
+      round,
+      people.some((a) => race.current(a) === 0),
+      (a, b, d) => {
+        const dir = vec((b.x - a.x) / d, 0, (b.z - a.z) / d)
+        return wall(vec(a.x, 0.8, a.z), dir, d, 0.31) >= d && wall(vec(a.x, 1.62, a.z), dir, d) >= d
+      },
+    )
   people.forEach((a, i) => {
+    if (i) a.name = room.peer.name
+    if (pair) {
+      const index = (i + Number(guest) + round) % 2
+      const start = pair[index],
+        other = pair[1 - index]
+      a.p.set(start.x, 0, start.z)
+      // Keep the opponent in view without granting a free hit on the buzzer.
+      const heading = Math.atan2(start.x - other.x, start.z - other.z)
+      const bias = (round + duelMatch) % 2 ? 0.16 : -0.16
+      const forward = vec(-sin(heading + bias), 0, -cos(heading + bias))
+      a.yaw = heading + (wall(eye(a), forward, 4) < 4 ? -bias : bias)
+      return
+    }
     let sign = (i === 0) !== guest ? 1 : -1
     // Mirrored starts behind cover, with different routes each round.
     let lane = [-3.8, -6.2, -4.9][(round - 1) % 3]
     a.p.set(lane * sign, 0, 24.5 * sign)
     a.yaw = (sign === 1 ? 0 : PI) - 0.39
-    if (i) a.name = room.peer.name
   })
   opponentGoal.copy(people[1].p)
   opponentSurface = people[1].surface
@@ -3992,7 +4077,7 @@ function receiveFriend(s) {
   other.speed = clamp(s.speed, 0, 8)
   partnerPause = !!s.waiting
   if (!room.host) {
-    time = clamp(s.clock, 0, 90)
+    time = gunGame ? clamp(s.clock, -86400, 0) : clamp(s.clock, 0, 90)
     let prev = Math.ceil(countdown)
     countdown = clamp(s.count, 0, 3)
     if (prev !== Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
@@ -4003,11 +4088,11 @@ function receiveFriend(s) {
     const src = eye(other),
       v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
     src.y -= 0.2
-    trace(src, v, wall(src, v, 45), '#ffe4af')
+    if (!gunGame || s.slot) trace(src, v, wall(src, v, 45), '#ffe4af')
     let rel = src.clone().sub(me.p),
       dist = rel.length(),
       pan = rel.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw)))
-    fx.shot(clamp(Math.round(s.slot), 0, 4), 0.64 / (1 + dist * 0.065), pan)
+    fx.shot(clamp(Math.round(s.slot), 0, weapons.length - 1), 0.64 / (1 + dist * 0.065), pan)
   }
   if (phase != 'active' || countdown > 0) return
   if (room.host) {
@@ -4077,7 +4162,8 @@ function updateDuel(dt) {
   const foot = footfall(b, Math.min(travel, 8 * dt), dt)
   if (foot) footSound(b, foot)
   player(dt)
-  if (room.host && (!me.hp || !b.hp || time <= 0)) finish(me.hp === b.hp ? -1 : me.hp > b.hp ? 0 : 1)
+  if (room.host && (!me.hp || !b.hp || (!gunGame && time <= 0)))
+    finish(me.hp === b.hp ? -1 : me.hp > b.hp ? 0 : 1)
 }
 function rematch() {
   let id = duelMatch

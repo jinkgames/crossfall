@@ -367,6 +367,22 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #print{width:100%;object-fit:contain;max-height:46vh;display:block;margin-top:12px;pointer-events:auto;user-select:auto;-webkit-touch-callout:default}
 #downloadPhoto{display:flex;justify-content:center;align-items:center;text-decoration:none;font:700 22px Barlow;text-transform:uppercase;margin-top:12px}
 
+#panel:has(.duelOptions) h3{margin:12px 0 6px}
+#panel:has(.duelOptions) .note{font-size:14px;margin:10px 0}
+#panel:has(.duelOptions) .scenery{margin-top:10px;height:clamp(80px,14vh,144px)}
+#panel:has(.duelOptions) .primary{margin-top:8px}
+@media(min-width:740px) and (min-height:460px){
+ #panel:has(.duelOptions){display:grid;grid-template-columns:1.04fr 1fr;gap:0 22px;width:min(836px,95vw);padding:20px}
+ #panel:has(.duelOptions)>:is(.row,.duelOptions,.note){grid-column:span 2}
+ #panel:has(.duelOptions) :is(.opt,.primary){height:46px;justify-content:center}
+ .duelOptions{display:grid;grid-template-columns:1.04fr 1fr;gap:22px;margin:14px 0 5px}
+ .duelOptions>div:first-child{display:flex;flex-direction:column}
+ #panel .duelOptions .scenery{flex:auto;margin:0 0 10px;min-height:158px}
+ #panel .duelOptions .pair{flex:none}
+ #panel .duelOptions h3:first-child{margin-top:0}
+ #panel .duelOptions .line{margin-bottom:0}
+ #panel .duelOptions .choice{padding-block:9px}
+}
 /* Gun Game keeps the same control positions as Elimination. */
 #nextItem,#track{display:none}
 #hud.racing #message{max-width:96vw;white-space:normal;overflow-wrap:anywhere;width:max-content}

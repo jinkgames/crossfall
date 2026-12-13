@@ -4,10 +4,11 @@
 
 ## Play a friend
 
-1. Open the web game and select **Play a friend**. Set your callsign, choose an arena, and select **Create room**.
+1. Open the web game and select **Play a friend**. Choose an arena, **Elimination** or **Gun Game**, and starting health. Set your callsign and select **Create room**.
 2. Use **Copy link** to send the room link privately to one friend. Keep your tab open. The main game URL alone opens the menu.
-3. Your friend opens the invite, selects **Join duel** and then **Ready up**. Choose **Start duel** to begin the countdown.
-4. Each player has one life and identical starting equipment. Higher health wins when the clock runs out. Equal health draws. First to four rounds wins. Both players can opt into a rematch. Pausing stops the match for both players. Leaving closes the room.
+3. Your friend opens the invite, selects **Join duel**, checks the host’s rules and selects **Ready up**. Choose **Start duel** to begin the countdown.
+4. In **Elimination**, both players start each round with the same equipment and one life. Higher health wins at timeout. Equal health draws. First to four rounds wins. In **Gun Game**, race to finish all ten stages.
+5. Either mode supports a rematch if both players opt in. Pausing stops the match for both players. Leaving closes the room.
 
 Keep the match in the foreground. Rooms expire after an hour. If disconnected, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
 
@@ -61,7 +62,9 @@ Choose **Match setup → Gun Game**, pick 6, 10 or 12 players including yourself
 
 The ten stages are Vector 32 → Kestrel → Torrent → Triptych → Helio → Summit → Gemini → Flare → Pulsar → Edge. The first player to finish with a single close-range Edge tag wins, even at 500% health.
 
-After a knockout, you return in under two seconds with your progress intact. Your shield lasts 1.25 seconds or until you attack. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
+Against bots, you return after a knockout in under two seconds with your progress intact. Your shield lasts 1.25 seconds or until you attack. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
+
+Playing a friend? Choose **Gun Game** when hosting a room or creating a connection code. Each point advances the winner one stage. Both players restart at full health in a new part of the arena, closer together when either player has Edge. The guest’s solo settings stay intact.
 
 ### Free roam
 

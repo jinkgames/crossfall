@@ -43,3 +43,26 @@ export function place(a, people, starts, see, random) {
   a.p.set(spot.x, 0, spot.z)
   a.yaw = Math.atan2(spot.x, spot.z)
 }
+
+// Both clients choose the same open stretch of floor from the match and
+// point number, even if packets arrive at different times.
+export function lane(starts, match, round, final, clear) {
+  const goal = final ? 6 : [12, 15, 18, 13][round % 4]
+  let best = Infinity
+  const pairs = []
+  for (let i = 0; i < starts.length; i++) {
+    const a = starts[i]
+    for (let j = i + 1; j < starts.length; j++) {
+      const b = starts[j],
+        distance = Math.hypot(a.x - b.x, a.z - b.z)
+      const delta = Math.abs(distance - goal)
+      if (delta > best || !clear(a, b, distance)) continue
+      if (delta < best) {
+        pairs.length = 0
+        best = delta
+      }
+      pairs.push([a, b])
+    }
+  }
+  return pairs[(round * 13 + match * 7) % pairs.length]
+}

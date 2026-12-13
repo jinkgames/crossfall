@@ -39,15 +39,23 @@ try {
 }
 console.log('PASS • stale packets ignored, direct session sleeps, relay wakes on disconnect')
 
-for (const hp of [100, 200, 500]) {
-  const host = new Room(null, 1, 'Blue', () => {}, assert.fail, hp)
-  const guest = new Room(host.id, 1, 'Red', () => {}, assert.fail, 100)
+for (const [hp, gunGame] of [
+  [100, false],
+  [200, true],
+  [500, false],
+]) {
+  const host = new Room(null, 1, 'Blue', () => {}, assert.fail, hp, gunGame)
+  const guest = new Room(host.id, 1, 'Red', () => {}, assert.fail, 100, !gunGame)
   assert.equal(guest.hp, null)
+  assert.equal(guest.gunGame, null)
   guest.consume(host.packet())
   assert.equal(guest.hp, hp)
-  host.consume(JSON.stringify({ mode: 'lobby', maxHP: 500, seq: 1 }))
+  assert.equal(guest.gunGame, gunGame)
+  host.consume(JSON.stringify({ mode: 'lobby', maxHP: 500, gunGame: !gunGame, seq: 1 }))
   assert.equal(host.hp, hp)
-  guest.consume(JSON.stringify({ mode: 'game', maxHP: 100, seq: 2 }))
+  assert.equal(host.gunGame, gunGame)
+  guest.consume(JSON.stringify({ mode: 'game', maxHP: 100, gunGame: !gunGame, seq: 2 }))
   assert.equal(guest.hp, hp)
+  assert.equal(guest.gunGame, gunGame)
 }
-console.log('PASS • 100%, 200% and 500% room health stays locked to the host')
+console.log('PASS • room health and game mode stay locked to the host')
