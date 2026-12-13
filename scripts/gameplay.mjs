@@ -30,7 +30,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1,2,3,4,5,6,7,8]){
+for(let m of [0,1,2,3,4,5,6,7,8,9]){
  mapID=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
@@ -67,7 +67,18 @@ for(let m of [0,1,2,3,4,5,6,7,8]){
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- if(m===8){
+ if(m===9){
+   assert.equal(tread(me),'carpet')
+   me.p.set(0,0,5.2);run(.103)
+   assert.equal(tread(me),'stone')
+   // The two pairs of stairs meet at the same oak reading gallery.
+   me.p.set(4.319,0,18.51);run(1.7)
+   assert.equal(me.p.y,3.6);assert.equal(me.surface,'wood')
+   keys={KeyA:true,ShiftLeft:true}
+   me.p.set(18.76,0,-4.716);run(1.67)
+   assert.equal(me.p.y,3.6)
+   keys={KeyW:true,ShiftLeft:true}
+ }else if(m===8){
    // Both raised floors are accessible from ground level without jumping.
    me.p.set(12,0,11.1);run(.828)
    assert.equal(me.p.y,1);assert.equal(me.surface,'wood')

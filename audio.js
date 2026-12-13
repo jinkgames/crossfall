@@ -439,7 +439,73 @@ function fruitYard() {
     }
   }
 }
+// The exhibit and the two scanner heads keep time with the scene,
+// including when a match pauses or the listener moves mid-sound.
+function airPost() {
+  const toy = emitter(2.83),
+    scanner = [emitter(5.46), emitter(5.46)]
+  const lobby = emitter(10.47)
+  const wind = gain(bed, 0.61)
+  gust(wind, -0.76, 262, 156, 0.146, 0.108)
+  gust(wind, 0.67, 403, 228, 0.182, 0.084)
+  gust(bed, 0.119, 681, 134, 0.141, 0.024)
+  drone(bed, 117.3, 0.0042)
+  drone(bed, 86.771, 0.00256)
+  gust(toy.bus, 0.084, 762, 97, 1.839, 0.056)
+  drone(toy.bus, 238, 0.007)
+  const chime = [
+    [0, 2.21, 739.99, 739.8, 0.043, 0, 0.006],
+    [0, 1.07, 1491, 1493, 0.012, 0, 0.008],
+    [0.443, 2.932, 554.4, 554.1, 0.055, 0, 0.007],
+    [0.446, 1.722, 1113, 1110, 0.017, 0, 0.005],
+    [0.651, 1.759, 132, 116, 0.147, 1, 0.361],
+    [0.864, 0.973, 991, 466, 0.106, 2, 0.207],
+  ]
+  const rollers = [
+    [0, 0.233, 218, 124, 0.054, 0, 0.006],
+    [0, 0.417, 818, 526, 0.143, 2, 0.016],
+    [0.047, 2.562, 144, 278, 0.051, 0, 0.182],
+    [0.076, 2.773, 554, 996, 0.16, 2, 0.131],
+    [0.107, 2.018, 1957, 2501, 0.041, 2, 0.174],
+    [1.168, 0.215, 583, 324, 0.159, 2, 0.006],
+    [1.223, 1.499, 273, 162, 0.044, 0, 0.09],
+    [1.273, 1.365, 1004, 515, 0.176, 2, 0.076],
+    [1.981, 0.171, 771, 298, 0.138, 2, 0.004],
+    [1.984, 0.183, 166, 88, 0.042, 0, 0.008],
+  ]
+  const wheels = [
+    [0, 0.103, 1281, 817, 0.139, 2, 0.002],
+    [0, 0.162, 424, 362, 0.021, 0, 0.002],
+    [0.101, 0.096, 1753, 1165, 0.096, 2, 0.003],
+    [0.102, 0.113, 297, 286, 0.014, 0, 0.004],
+  ]
+  let bell = ctx.currentTime + 4.3,
+    side = 1,
+    lastTick
+  const last = []
+  return (p, yaw, { express, copies, railJoint }) => {
+    const near = toy.place(p, yaw, express.x, 1.034, express.z)
+    if (near > 0.047 && lastTick !== undefined && lastTick !== railJoint)
+      playAmbient(toy.bus, 0, wheels, 0.908 + 0.15 * random())
+    lastTick = railJoint
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1
+      const r = scanner[i].place(p, yaw, -16.283 * s, 1.156, 20.129 * s)
+      if (r > 0.051 && last[i] !== undefined && last[i] !== copies[i])
+        playAmbient(scanner[i].bus, 0, rollers)
+      last[i] = copies[i]
+    }
+    if (ctx.currentTime > bell) {
+      side = p.z > 0 ? 1 : -1
+      bell = ctx.currentTime + 17 + random() * 13
+      playAmbient(lobby.bus, 0, chime, side > 0 ? 1 : 0.841)
+    }
+    lobby.place(p, yaw, -10.3 * side, 3.145, 27.109 * side)
+    fade(wind, 0.494 + 0.611 * Math.min(1, Math.abs(p.x) / 19.7), 0.228)
+  }
+}
 function atmosphere(map) {
+  if (map === 9) scenery = airPost()
   if (map === 8) scenery = fruitYard()
   if (map === 7) scenery = geothermal()
   if (map === 6) scenery = observatory()
@@ -1054,6 +1120,13 @@ const sole = [
   [0.046, 0.162, 420, 138, 0.42, 1, 0.009],
 ]
 const steps = {
+  carpet: [
+    [0, 0.184, 317, 87, 0.474, 1, 0.012],
+    [0.013, 0.172, 101, 45, 0.126, 0, 0.013],
+    [0.037, 0.166, 741, 302, 0.237, 2, 0.034],
+    [0.078, 0.131, 1264, 633, 0.187, 2, 0.027],
+    [0.107, 0.086, 1800, 1380, 0.089, 2, 0.022],
+  ],
   stone: [...sole, [0.028, 0.178, 3860, 620, 0.104, 2], [0.071, 0.086, 1700, 910, 0.135, 2]],
   metal: [
     ...sole,

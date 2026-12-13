@@ -255,7 +255,7 @@ export function atmosphere(s) {
          uv.x+=drift*smoothstep(0.,.18,d.y);
          vec3 fallback=mix(vec3(.87,.91,.94),vec3(.18,.39,.63),smoothstep(.0,.77,d.y));
          vec3 rgb=mix(fallback,texture2D(clouds,uv).rgb,ready);
-         vec3 dir=district==8.?vec3(-32.,30.,19.):district==2.?vec3(-36.,26.,21.):vec3(-28.,district==5.?43.:37.,-17.);
+         vec3 dir=district==9.?vec3(-24.,44.,-8.):district==8.?vec3(-32.,30.,19.):district==2.?vec3(-36.,26.,21.):vec3(-28.,district==5.?43.:37.,-17.);
          float sun=clamp(dot(d,normalize(dir)),0.,1.);
          rgb+=vec3(.115,.079,.023)*pow(sun,28.);
 
@@ -266,6 +266,10 @@ export function atmosphere(s) {
          }else if(district==5.){
            vec3 blue=mix(vec3(.998,.826,.661),vec3(.18,.54,.81),smoothstep(.0,.62,d.y));
            rgb=mix(blue,rgb,.15+.32*smoothstep(.71,.96,rgb.r)*smoothstep(0.,.65,d.y));
+         }else if(district==9.){
+           float grey=dot(rgb,vec3(.28,.59,.13));
+           rgb=mix(vec3(.706,.816,.929),vec3(.184,.313,.529),smoothstep(.0,.79,d.y))*(.709+.394*grey);
+           rgb+=vec3(.203,.073,.091)*exp(-d.y*4.78);
          }else if(district==8.){
            vec3 summer=mix(vec3(1.04,.932,.722),vec3(.092,.491,.69),smoothstep(.0,.691,d.y));
            rgb=mix(summer,rgb,.246+.579*smoothstep(.666,.981,rgb.r)*smoothstep(.0,.258,d.y));

@@ -550,6 +550,16 @@ function init() {
       fill.color.set(0xffefd7)
       fill.groundColor.set(0xa2a564)
     }
+    if (arena === 9) {
+      scene.fog.color.set(0x8596ad)
+      scene.fog.density = 0.0094
+      sun.position.set(-24, 44, -8)
+      sun.color.set(0xd6efff)
+      sun.intensity = 4.152
+      horizon.intensity = 1.046
+      fill.color.set(0xfff3e6)
+      fill.groundColor.set(0x9d7163)
+    }
     blocks = level.blocks
     composer.prepare(S.quality !== 1 && S.lens)
     composer.bake(blocks)
@@ -1694,9 +1704,11 @@ function route(p, x, z, y = 0) {
   }
   return path
 }
-// Classify the trail only on contact. Keep the same arena surface on
+// Classify the trail and carpet on contact. Keep the same surface on
 // the wire so both clients can use their own interpolated positions.
 function tread({ p, surface }) {
+  if (mapID === 9 && surface === 'stone' && p.y < 0.1 && Math.max(Math.abs(p.x), Math.abs(p.z)) > 10.26)
+    return 'carpet'
   return surface === 'grass' && pathDistance(p.x, p.z) < 1.2 ? 'dirt' : surface
 }
 function land(a, speed) {

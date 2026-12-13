@@ -254,7 +254,15 @@ export function finish(material, style, marks) {
  float ripple=sin(pp.x*9.+pp.z*22.+coarse.r*8.+grain.r*3.);
  paint=mix(paint,vec3(.825,.568,.317)*(.62+grain.r*.66+fine.g*.29+.024*ripple),drift);
  `
-     : `
+     : style === 'annex'
+       ? `
+ float outside=step(10.26,max(abs(pp.x),abs(pp.z)));
+ float fuzz=texture2D(patina,panelUV*6.431).g;
+ // Soft pile outside, pale chips of aggregate inside the bronze rim.
+ paint*=.836+.36*fuzz;
+ paint+=mix(vec3(.18,.161,.142),vec3(.012,.039,.044),outside)*smoothstep(.751,.862,fuzz);
+ `
+       : `
  float seam=min(abs(fract(pp.x/5.)-.5),abs(fract(pp.z/5.)-.5));
  float fw=fwidth(seam);
  paint*=.57+.43*smoothstep(.0001,.0018+fw,seam);
@@ -279,6 +287,7 @@ export function finish(material, style, marks) {
  paint+=vec3(.129,.118,.093)*ridge*(.18+patchiness)*(1.-worn*.63);
  paint*=1.-sediment*(.15+.48*stain);
  paint*=1.-smoothstep(.63,.89,grime.r+.16*grain.r)*vertical*.28;
+ ${style === 'annex' ? 'if(pp.y>.002)paint=mix(diffuseColor.rgb,paint,.341);' : ''}
  diffuseColor.rgb=paint;
  `
               : actor
@@ -361,7 +370,7 @@ export function finish(material, style, marks) {
  ${
    world
      ? `vec3 detail=an.y>.65?vec3(slope.x,0.,slope.y):an.x>.65?vec3(0.,slope.yx):vec3(slope,0.);
- normal=normalize(normal+mat3(viewMatrix)*detail*.29);`
+ normal=normalize(normal+mat3(viewMatrix)*detail*${style === 'annex' ? '.132' : '.29'});`
      : `vec3 detail=vec3(slope,dot(slope,${held ? 'vec2(.71,-.31)' : 'vec2(.62,.31)'}));
  normal=normalize(normal+normalize(normalMatrix*detail+vec3(.00001))*length(slope)*${held ? '.18' : '.155'});`
  }
@@ -405,8 +414,32 @@ export function finish(material, style, marks) {
  outgoingLight+=diffuseColor.rgb*vec3(.17,.102,.052)*vertical*(.42+lower);
  outgoingLight+=vec3(.038,.02,.009)*lower*stain;
  `
-     : style === 'orchard'
+     : style === 'annex'
        ? `
+ // The blue light along the glazing falls off across the carpet.
+ // Warm practicals are recessed in the ceiling and below the gallery.
+ vec2 room=abs(pp.xz);
+ float nearest=max(room.x,room.y);
+ float perimeter=smoothstep(11.58,20.521,room.x);
+ float gallery=1.-smoothstep(1.66,2.25,abs(nearest-8.36));
+ float lampLow=1.-smoothstep(3.06,3.34,pp.y);
+ vec2 coffer=abs(mod(pp.xz+vec2(0.,3.12),vec2(6.572,6.245))-vec2(3.286,3.122));
+ float spot=exp(-.122*dot(coffer,coffer));
+ float overhead=spot*smoothstep(5.,10.,nearest)*(1.-gallery*lampLow);
+ float arch=exp(-.018*dot(pp.xz,pp.xz));
+ vec3 amber=vec3(1.,.567,.227);
+ vec3 blue=vec3(.263,.581,1.);
+ float halo=exp(-.244*dot(vec2(nearest-8.35,pp.y-8.72),vec2(nearest-8.35,pp.y-8.72)));
+ vec3 reflectedGlow=blue*perimeter*.92+amber*(1.15*overhead+1.04*gallery*lampLow+.518*arch+1.383*halo);
+ float desk=1.-smoothstep(1.87,2.11,nearest);
+ float cases=desk*smoothstep(.474,.747,pp.y)*(1.-smoothstep(1.979,2.203,pp.y));
+ float litWall=abs(room.y-27.22);
+ float accent=exp(-.236*litWall*litWall);
+ reflectedGlow+=vec3(1.,.811,.484)*(1.245*cases+.266*accent);
+ outgoingLight+=reflectedGlow*(.017+.915*diffuseColor.rgb);
+ `
+       : style === 'orchard'
+         ? `
  // Cool shade under steel roofs and the amber bounce off lamp strips.
  vec2 carriage=vec2(abs(abs(pp.x)-12.),abs(pp.z));
  float low=1.-smoothstep(3.61,3.754,pp.y);
