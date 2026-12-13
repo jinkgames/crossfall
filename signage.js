@@ -197,3 +197,58 @@ export function signage(root, boards, arena) {
     plate(root, material, x, y, z, w, h, angle, 8, tile.y + 8, tile.width, tile.height)
   }
 }
+
+// Keep each arena’s illustrated panels in one texture and one batch.
+// An eight-pixel inset keeps neighboring colors out of distant mip levels.
+export function artwork(solid) {
+  const sheet = document.createElement('canvas')
+  sheet.width = sheet.height = 1024
+  const a = sheet.getContext('2d')
+  const rect = (x, y, w, h, c) => {
+    a.fillStyle = c
+    a.fillRect(x, y, w, h)
+  }
+  const line = (c, w, ...points) => {
+    a.strokeStyle = c
+    a.lineWidth = w
+    a.beginPath()
+    for (const [x, y] of points) a.lineTo(x, y)
+    a.stroke()
+  }
+  const disc = (x, y, r, c, width = 0) => {
+    a.beginPath()
+    a.arc(x, y, r, 0, tau)
+    if (width) {
+      a.lineWidth = width
+      a.strokeStyle = c
+      a.stroke()
+    } else {
+      a.fillStyle = c
+      a.fill()
+    }
+  }
+  const tiles = {}
+  function tile(name, x, y, w, h, paint) {
+    tiles[name] = [x + 8, y + 8, w - 16, h - 16]
+    a.save()
+    a.translate(x, y)
+    a.beginPath()
+    a.rect(0, 0, w, h)
+    a.clip()
+    paint()
+    a.restore()
+  }
+  const map = new T.CanvasTexture(sheet)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  const panel = new T.MeshStandardMaterial({ map })
+  function draw(name, x, y, z, w, h, angle = 0, light = 1) {
+    const item = plate(solid, panel, x, y, z, w, h, angle, ...tiles[name])
+    if (light !== 1) {
+      item.material = panel.clone()
+      item.material.color.multiplyScalar(light)
+    }
+    return item
+  }
+  return { a, rect, line, disc, tile, draw }
+}

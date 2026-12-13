@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { plate } from './signage.js'
+import { artwork } from './signage.js'
 import { seedGen } from './terrain.js'
 
 const tau = 2 * Math.PI
@@ -89,36 +89,11 @@ export function meridian(a, rand) {
 // surface. Leave an eight pixel margin inside each panel on the sheet.
 export function almanac(solid) {
   const rand = seedGen(2169)
-  const sheet = document.createElement('canvas')
-  sheet.width = sheet.height = 1024
-  const a = sheet.getContext('2d')
+  const { a, rect, line, disc, tile, draw } = artwork(solid)
   const gilt = '#f3bc62',
     ink = '#142840',
     brass = '#9d5b28',
     ivory = '#fff4cb'
-  const rect = (x, y, w, h, c) => {
-    a.fillStyle = c
-    a.fillRect(x, y, w, h)
-  }
-  const line = (c, w, ...points) => {
-    a.strokeStyle = c
-    a.lineWidth = w
-    a.beginPath()
-    for (const [x, y] of points) a.lineTo(x, y)
-    a.stroke()
-  }
-  const disc = (x, y, r, c, width = 0) => {
-    a.beginPath()
-    a.arc(x, y, r, 0, tau)
-    if (width) {
-      a.lineWidth = width
-      a.strokeStyle = c
-      a.stroke()
-    } else {
-      a.fillStyle = c
-      a.fill()
-    }
-  }
   const star = (x, y, r, c) => {
     a.fillStyle = c
     a.beginPath()
@@ -128,17 +103,6 @@ export function almanac(solid) {
       a.lineTo(x + Math.cos(u) * r * d, y + Math.sin(u) * r * d)
     }
     a.fill()
-  }
-  const tiles = {}
-  function tile(name, x, y, w, h, paint) {
-    tiles[name] = [x + 8, y + 8, w - 16, h - 16]
-    a.save()
-    a.translate(x, y)
-    a.beginPath()
-    a.rect(0, 0, w, h)
-    a.clip()
-    paint()
-    a.restore()
   }
   function field(dark) {
     for (let j = 0; j < 190; j++) {
@@ -321,14 +285,7 @@ export function almanac(solid) {
       }
     })
   }
-  const map = new T.CanvasTexture(sheet)
-  map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
-  const panel = new T.MeshStandardMaterial({ map })
-  const pane = panel.clone()
-  pane.color.multiplyScalar(3.27)
-  return (name, x, y, z, w, h, angle = 0) =>
-    plate(solid, name === 'glass' ? pane : panel, x, y, z, w, h, angle, ...tiles[name])
+  return (name, x, y, z, w, h, angle) => draw(name, x, y, z, w, h, angle, name === 'glass' ? 3.27 : 1)
 }
 
 // Distant houses are too small to need separate window meshes. Each
