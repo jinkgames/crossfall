@@ -112,6 +112,12 @@ Each guest connects to the host separately. **Mixed** on the host’s HUD means 
 4. In **Elimination**, both players start each round with the same equipment and one life. Higher health wins at timeout. Equal health draws. First to four rounds wins. In **Gun Game**, the host picks **Classic** (10 stages) or **Marathon** (20). Race to finish the course.
 5. Either mode supports a rematch if both players opt in. Pausing stops the match for both players. Leaving closes the room.
 
+### Ready alerts
+
+Hosting a party, duel or Sky Mail duet on a shared server? Select **Notify me** next to **Copy link**. If your browser asks for permission, you decide whether to allow it. Switch tabs or windows and keep Crossfall open. When everyone is ready, the tab title changes and supported browsers show one quiet notification. Select it to return, then start when you’re ready.
+
+If you decline or your browser can’t send notifications, **Tab alert** lets you opt into the title change alone. Some mobile browsers only support the title change. Select the active button again to cancel. Returning to Crossfall or changing the map clears the notice. You can opt in again for the next match. Browser permissions can persist, but the game never signs you up for future alerts. Notices contain no names or invitation links.
+
 ## Connections and privacy
 
 Keep the match in the foreground. Hosted rooms expire after an hour. If the host disconnects or a duel closes, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
