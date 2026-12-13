@@ -1,12 +1,20 @@
 # Astra handoff for Crossfall
 
-You are taking over [parsakhaz/crossfall](https://github.com/parsakhaz/crossfall), a private repository. Work from the current `main` branch. This prompt and the repository are the full handoff. The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is a reference. Development and testing work locally without hosting credentials.
+Continue [parsakhaz/crossfall](https://github.com/parsakhaz/crossfall) on [astra/grounded-motion](https://github.com/parsakhaz/crossfall/tree/astra/grounded-motion). Read this whole file and any repository instructions before editing. Fetch the branch and compare the current tip, open work and working tree with this handoff. The original baseline is `62ae667`. The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is the earlier release. Development works locally without hosting credentials. Keep the repository private. The owner authorized pushes to the development branch. A merge or a public deployment requires a separate decision.
+
+## Checkpoint · December 13, 2026
+
+- **Playable build.** The branch includes ten original arenas, five AI difficulties, display sync, 60/120/240 FPS and unlimited rendering. Story has six deliveries, a wardrobe, checkpoints and a Sky Mail side story. The [README](README.md) includes the downloadable standalone game, gameplay preview and a [48-second film](play/Crossfall.mp4).
+- **Gun Game.** [2f56991](https://github.com/parsakhaz/crossfall/commit/2f569914909a946a941aee087243d5a65121774b) added Marathon, 20 distinct guns, two new utilities and the Beacon optic. Keep the Classic ladder and Daily Circuit times intact. Course IDs 0, 1 and 2 select Elimination, Classic and Marathon. Keep the original item IDs stable across network packets and remembered matches.
+- **Performance.** [7f1ba3b](https://github.com/parsakhaz/crossfall/commit/7f1ba3b132f4d3c6b620299acb371c96c4ff681b) embeds the model shadow fields. In 20 paired Chrome launches across ten arenas, median time from Play to the first frame followed by five intervals under 24 ms fell from 541 to 397 ms. The paired gain was 157 ms at the median. This was a local M1 Pro, 1440 × 900, Detail with Cinema, 12 players, 500 HP, about 420 ms in the menu. Re-measure on the target machine. The HTML grew by 98,878 bytes. All 21 fields matched the live WebAssembly fallback.
+- **Gameplay checks.** Scripted Chrome runs won Marathon on all ten maps. Two local browsers finished a 20–19 duel and started a clean rematch. Three browsers and seven bots finished Vesper and rotated arenas. Another guest reloaded on stage 15, returned with the same position and ammo and finished with one saved win. The local suites passed, including 250 isolated in-memory rooms. These runs exercise clients on one machine. Earlier Classic play also crossed a Mac/Windows LAN.
+- **Still to verify.** Test two independent networks, interrupted and failed joins, Mac desktop code exchange, real touch devices, physical controllers and high-refresh displays. Safari and Chrome may behave differently in fullscreen. Online saves and passkeys work on the same origin with a configured database. Prior local passkey tests used virtual authenticators. Test recovery with physical keys before a public release. The desktop packages are test builds. Steam integration, distribution signing, public matchmaking and host migration remain open.
 
 ## Your assignment
 
 Continue improving an original browser FPS that captures the immediacy and atmosphere of classic Nplay BeGone. Keep Crossfall’s own maps, art, sound and identity. Prioritize how it feels to move, look and listen in first person. Aim for believable lighting and reflections, smooth character motion, responsive controls and high frame rates on desktop and mobile. Preserve the short path from opening a link to playing with a friend.
 
-Start with one measured improvement. Record the baseline, build the change, play it and compare the result. The strongest next candidate is character motion. Record a start, stop, strafe, stair ascent, jump and landing in both views at a fixed FOV. Check planted feet for sliding, camera motion for abrupt changes and teammate silhouettes for stiffness. Improve the most visible defect without changing collision or input timing unintentionally. If a reproducible blocker appears, fix it first.
+Start from one measurable player problem. For the next test, time a first-time player and a friend from opening the same hosted build to playing a match across two networks. Record the failure or longest delay, test a focused fix, then repeat. Keep any room codes and private identifiers out of logs. Preserve the improvements to foot planting, jumping and camera clearance. Exercise both views at a fixed FOV when touching movement.
 
 ## Start from a clean checkout
 
@@ -20,7 +28,7 @@ npm run test:rooms
 npm run preview
 ```
 
-Open http://localhost:8731 in two tabs. The preview saves to SQLite on disk. Use localhost for passkeys. See [the build notes](GUIDE.md#build) for the data path. Rebuild with `npm run build` and reload after client edits. Restart the preview after server edits. Read [README.md](README.md) for the release overview and [GUIDE.md](GUIDE.md) for controls, movement measurements, design assumptions, references and build commands.
+Open [the preview](http://localhost:8731/) in two tabs. Try [Marathon](http://localhost:8731/?gun=20), [Classic](http://localhost:8731/?gun=10), [Story](http://localhost:8731/?story) and [Sky Mail](http://localhost:8731/?sky). The preview saves to SQLite on disk. Use localhost for passkeys. See [the build notes](GUIDE.md#build) for the data path. Rebuild with `npm run build` and reload after client edits. Restart the preview after server edits. Read [README.md](README.md) for the release overview and [GUIDE.md](GUIDE.md) for controls, movement measurements, design assumptions, references and build commands.
 
 ## Where to work
 
@@ -28,6 +36,7 @@ Open http://localhost:8731 in two tabs. The preview saves to SQLite on disk. Use
 | --- | --- |
 | Optional macOS and Windows builds | `desktop/`, [desktop instructions](GUIDE.md#desktop-app) |
 | Game loop, input, camera, bots, HUD, Supply and match state | `game.js`, `gamepad.js`, `shell.html` |
+| Gun Game courses and shared equipment | `race.js`, `armory.js`, `game.js`, `audio.js`, `scripts/gameplay.mjs` |
 | Character rigs, poses and first-person models | `models.js`, `animateActor` and `render` in `game.js` |
 | GPU rendering | `scripts/renderer.cpp`, `cinema.js`, `finish.js`, `sun.js` |
 | Scenery and geometry | `world.js`, `cargo.js`, `terrain.js`, `grove.js`, `flora.js`, `districts.js`, `coast.js` |
@@ -49,11 +58,12 @@ C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes v
 ## Acceptance checks
 
 - Play every arena. Use Alder Mill for foliage, Foundry for skylight shadows, Night Line for rain and reflections, Sunport for water and directional surf, and Spillway for outdoor sightlines. Also check water and shade in Saffron, the orrery in Vesper, steam in Caldera, the glasshouse in Orchard and the model railway in Annex. Compare the gameplay captures in `screens/` at the same camera angle, resolution and settings. Use gameplay with HUD for comparisons. Photo mode in Free roam is for scenery inspection.
-- Preserve 3v3, 5v5 and 6v6 with bots, 100/200/500% health, adjustable FOV, right-click or Q toggle and Hold zoom, touch controls, camera switching and the 30 Supply entries. Verify keyboard, pointer lock, pause, resume and touch layouts in both orientations.
+- Preserve 3v3, 5v5 and 6v6 with bots, 100/200/500% health, adjustable FOV, right-click or Q toggle and Hold zoom, touch controls, camera switching and the 44 Supply entries. Verify keyboard, pointer lock, pause, resume and touch layouts in both orientations.
 - Start Quick Match immediately and again after a second in the menu. Switch Daily Circuit stops before starting. Pause to confirm the course, return home and check that Quick Match still opens the saved arena. With the sky held back or the graphics context restored, the reflection should acquire a single complete mip chain after the last cube face renders.
 - For a desktop change, launch the packaged app. Play a chapter and a match, quit to desktop, reopen and check the profile. Verify a fine pointer on a touch-capable PC, a touch-first screen and the manual input override.
 - Try the controller alone from the title screen. Visit **Settings → Controller**, adjust both sliders, use the triggers in a match and in Story, and disconnect while moving. Verify that a held input never fires after a menu closes. Check browser audio activation and keyboard fallback without a gamepad.
 - Create a room at 500% HP, join through its invite, ready up and start. Confirm synchronized health, movement, pause, outcomes, rematch and room closure. Check WebRTC and relay behavior. A duel has two human seats. A party has two to six, plus optional bots. Verify a mixed direct and relay party, guest departure, host exit, rematch, shared standings and individual saves. Reload one guest mid-match. Confirm the same tab can return within 20 seconds, the guest keeps their score and a fresh copy of the invitation cannot take that seat. Verify the timer runs out and a bot takes over if the guest stays away.
+- Run Classic through an Edge tag, then Marathon from Firefly through Crown. Reload at a late stage in a party, check that a guest’s solo mode survives, then restart at zero. Try Refill on a full and a partial item and Slipstream on a sprint.
 - Finish a Daily Circuit run, then reopen the record in Recent matches. Download cards with and without a callsign. Check a target link on a second profile and enter the same target by hand offline. Confirm that a slower win and an older tab both preserve the best time.
 - Move a player file from the browser to the offline game. Verify the outfit, letters, match history and times after a reload. Check the destination slot, hardware settings and ability to cancel without touching a save.
 - Check an existing local slot, a new player and an online profile separately. Confirm a finished match survives a preview restart and a fresh sign-in. Sign out and check that the local player still has their own scores. On a test server, verify an existing passkey, add a second one with another provider and sign in on a fresh client. Keep only the newer key and confirm the other session can no longer save.
