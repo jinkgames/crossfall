@@ -161,6 +161,14 @@ export function cinema(renderer, world, camera, hands, closeup) {
     get supported() {
       return !!engine && hdr
     },
+    prepare(film) {
+      // Start program links in parallel with baking the visibility field.
+      if (!renderer.extensions.has('KHR_parallel_shader_compile')) return
+      renderer.setRenderTarget(env)
+      renderer.compile(world, camera)
+      if (film && this.supported) renderer.compile(hands, closeup)
+      renderer.setRenderTarget(null)
+    },
     capture(district, people) {
       // A six-face, mip-filtered local light probe, refreshed at level changes.
       const hidden = []

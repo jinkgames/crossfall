@@ -177,10 +177,19 @@ export function atmosphere(s) {
   const district = (s.userData.district = { value: 0 }),
     ready = { value: 0 },
     drift = { value: 0 }
-  const map = new T.TextureLoader().load('data:image/jpeg;base64,@sky', () => {
-    ready.value = 1
+  const loaded = () => {
+    s.userData.skyReady = true
     s.userData.onSkyReady?.()
-  })
+  }
+  const map = new T.TextureLoader().load(
+    'data:image/jpeg;base64,@sky',
+    () => {
+      ready.value = 1
+      loaded()
+    },
+    undefined,
+    loaded,
+  )
   map.wrapS = T.RepeatWrapping
   map.minFilter = T.LinearFilter
   map.generateMipmaps = false

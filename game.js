@@ -1,4 +1,5 @@
 import { shadows } from './sun.js'
+import { atmosphere } from './terrain.js'
 import { reach } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
@@ -146,6 +147,9 @@ let scene = new T.Scene(),
   mapID = -1,
   blocks = [],
   sun
+// Give the embedded panorama a head start. A ready sky lets the first
+// reflection probe include the clouds without rendering six more faces.
+atmosphere(scene)
 let weaponScene = new T.Scene(),
   handCam = new T.PerspectiveCamera(58, 1, 0.015, 5),
   hand = group(weaponScene)
@@ -326,8 +330,7 @@ let models = [],
   notice,
   noticeT,
   lockTime = 0
-let decals = [],
-  keys = {},
+let keys = {},
   fire = false,
   ads = false,
   joyX = 0,
@@ -390,9 +393,6 @@ function init() {
       alpha: false,
       powerPreference: 'high-performance',
     })
-    renderer.setPixelRatio(
-      Math.min(devicePixelRatio, mobile ? 1.35 : 1.6, Math.sqrt(2600000 / (width * height))),
-    )
     renderer.autoClear = false
     renderer.shadowMap.enabled = true
     renderer.shadowMap.autoUpdate = false
@@ -407,7 +407,6 @@ function init() {
     movingShade = shadows(renderer, scene)
     composer = cinema(renderer, scene, cam, weaponScene, handCam)
     size()
-    quality()
     models = weapons.slice(0, 3).map((w, i) => {
       let g = composer.model(gun(i))
       hand.add(g)
@@ -431,8 +430,21 @@ function init() {
     )
     hand.add(flash)
   }
+  decals.count = 0
+  // Include the near and distant character materials in the loading pass,
+  // even when everyone spawns behind cover or outside the first view.
+  for (let a of people) {
+    scene.remove(a.root)
+    dispose(a.blob)
+  }
+  people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
+    newAgent(room && i ? S.size : i),
+  )
   if (mapID !== S.map || level.cheap !== (mobile || S.quality === 1)) {
-    if (level) dispose(level.root)
+    if (level) {
+      dispose(level.root)
+      quality()
+    }
     level = world(scene, S.map, mobile || S.quality === 1)
     level.cheap = mobile || S.quality === 1
     const woodlands = S.map === 2
@@ -462,13 +474,14 @@ function init() {
           ? 0.93
           : 1.49
     blocks = level.blocks
+    composer.prepare(S.quality !== 1 && S.lens)
     composer.bake(blocks)
     level.animate?.(weatherTime)
     mapID = S.map
     movingShade(people, sun, 0)
     renderer.shadowMap.needsUpdate = true
-    composer.capture(S.map, people)
     navigation()
+    if (scene.userData.skyReady) composer.capture(S.map, people)
   }
 }
 // The menu can compare levels without building geometry or starting WebGL.
@@ -1556,6 +1569,18 @@ function move(a, dt, x, z) {
 function eye(a) {
   return vec(a.p.x, a.p.y + 1.62 - a.low * 0.54, a.p.z)
 }
+// One bounded draw for surface marks. Keep the material and buffers alive
+// across rounds so the material can compile during loading.
+const decals = new T.InstancedMesh(
+  new T.CircleGeometry(0.039, 9),
+  new T.MeshBasicMaterial({ color: 0x211e1b, transparent: true, opacity: 0.84, depthWrite: false }),
+  84,
+)
+const mark = new T.Object3D()
+let nextMark = 0
+decals.frustumCulled = false
+decals.count = 0
+scene.add(decals)
 const ray = new T.Ray(),
   point = vec()
 function wall(start, dir, d = 95) {
@@ -1626,13 +1651,6 @@ function enterMatch(explore) {
     )
     return
   }
-  for (let a of people) {
-    scene.remove(a.root)
-    dispose(a.blob)
-  }
-  people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
-    newAgent(room && i ? S.size : i),
-  )
   me = people[0]
   side = [0, 0]
   me.results = []
@@ -1648,6 +1666,13 @@ function enterMatch(explore) {
   $('hud').classList.toggle('mobile', mobile)
   resetInput()
   nextRound()
+  // Compile the first visible view behind the loading image. Never spend
+  // match time on compiling shaders or generating the first shadow atlas.
+  if (entering) {
+    renderTime = performance.now()
+    render()
+    last = renderTime = performance.now()
+  }
   resume()
 }
 function nextRound() {
@@ -1658,12 +1683,7 @@ function nextRound() {
   over = false
   focus = me
   watch = 0
-  for (let d of decals) {
-    scene.remove(d)
-    d.geometry.dispose()
-    d.material.dispose()
-  }
-  decals = []
+  nextMark = decals.count = 0
   streaks = []
   feed = []
   info = ''
@@ -1929,21 +1949,14 @@ function shoot() {
     if (!room || room.host) damage(me, target, points, where == 2)
   }
   if (!target && best < 87 && best !== 2.25) {
-    let loc = p.clone().addScaledVector(v, best - 0.012)
-    let mark = new T.Mesh(
-      new T.CircleGeometry(0.039, 8),
-      new T.MeshBasicMaterial({ color: 0x211e1b, transparent: true, opacity: 0.84 }),
-    )
-    mark.position.copy(loc)
+    mark.position.copy(p).addScaledVector(v, best - 0.012)
     mark.lookAt(p)
-    scene.add(mark)
-    decals.push(mark)
-    if (decals.length > 84) {
-      let d = decals.shift()
-      scene.remove(d)
-      d.geometry.dispose()
-      d.material.dispose()
-    }
+    mark.updateMatrix()
+    decals.setMatrixAt(nextMark, mark.matrix)
+    decals.instanceMatrix.needsUpdate = true
+    const capacity = decals.instanceMatrix.count
+    nextMark = (nextMark + 1) % capacity
+    decals.count = Math.min(decals.count + 1, capacity)
   }
   trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
   recoil += slot
@@ -2516,6 +2529,7 @@ function render() {
     const exposed = wall(cam.position, vec(0, 1, 0), 22) > 21
     lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
   } else lensWater = 0
+  level.root.userData.reflect?.(renderer, scene, cam)
   composer.draw(
     !hide,
     S.map,
@@ -2846,7 +2860,7 @@ function profile(dt) {
     smoothed = smoothed ? 0.5 * smoothed + 0.5 * fps : fps
     let r = renderer.getPixelRatio()
     if (S.quality == 0) {
-      if (smoothed < 49) slow++
+      if (smoothed < 49) slow = Math.max(0, slow) + 1
       else if (smoothed > 58) slow = Math.min(slow, 0) - 1
       else slow = 0
       if (slow > 1 && composer?.mode && r < 0.92) {
@@ -2854,6 +2868,11 @@ function profile(dt) {
         slow = 0
       } else if (slow > 1 && r > 0.71) {
         renderer.setPixelRatio(Math.max(0.7, r * 0.85))
+        slow = 0
+      } else if (slow < -9 && skipCinema) {
+        // A long stable interval at the recovered resolution can afford
+        // another attempt at shadows and HDR after a temporary slowdown.
+        skipCinema = false
         slow = 0
       } else if (slow < -3 && r < maxRatio - 0.02) {
         renderer.setPixelRatio(Math.min(maxRatio, r + 0.08))
@@ -2875,9 +2894,9 @@ function quality() {
   skipCinema = false
   if (!renderer) return
   maxRatio = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))
-  renderer.setPixelRatio(
-    S.quality == 1 ? Math.min(maxRatio, 0.84) : S.quality == 0 ? Math.min(maxRatio, 1.1) : maxRatio,
-  )
+  const ratio =
+    S.quality == 1 ? Math.min(maxRatio, 0.84) : S.quality == 0 ? Math.min(maxRatio, 1.1) : maxRatio
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
   smoothed = period = frames = slow = 0
 }
 // Friend duels use local input prediction. The host settles damage, round and match boundaries.
@@ -3374,7 +3393,7 @@ let invitation = new URLSearchParams(location.search).get('duel')
 if (invitation && /^[a-f0-9]{32}$/.test(invitation)) duelMenu(invitation)
 
 function frame(t) {
-  let delta = (t - last) / 1000,
+  let delta = Math.max(0, (t - last) / 1000),
     dt = Math.min(0.09, delta)
   last = t
   if (phase == 'menu') {

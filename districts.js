@@ -476,18 +476,31 @@ function train(root, updates) {
     body.position.set(43 - 105 * p, 9.78, Math.floor(t * 0.082) % 2 ? 10 : -10)
   })
 }
-function weather(root, cheap, updates) {
-  // A real mirrored camera for ripples in the asphalt. One low-resolution pass.
-  const mirror = new Reflector(new T.PlaneGeometry(44, 58), {
-    textureWidth: cheap ? 256 : 576,
-    textureHeight: cheap ? 144 : 324,
+// Render the mirror before the main view. Interrupting a multisampled
+// color and depth pass for the reflection forces an expensive store and reload
+// on tile-based GPUs. Keep Three's own reflected camera and oblique clipping.
+function mirrorPlane(root, w, d, y, textureWidth, textureHeight) {
+  const plane = new Reflector(new T.PlaneGeometry(w, d), {
+    textureWidth,
+    textureHeight,
     multisample: 0,
     clipBias: 0.001,
   })
-  mirror.rotation.x = -Math.PI / 2
-  mirror.position.y = 0.009
-  // WebGL 2 core supports this format even without half-float targets.
-  mirror.getRenderTarget().texture.type = T.UnsignedByteType
+  plane.rotation.x = -Math.PI / 2
+  plane.position.y = y
+  plane.getRenderTarget().texture.type = T.UnsignedByteType
+  const reflect = plane.onBeforeRender.bind(plane)
+  plane.onBeforeRender = () => {}
+  root.userData.reflect = (renderer, scene, camera) => {
+    camera.updateMatrixWorld()
+    plane.updateWorldMatrix(true, false)
+    reflect(renderer, scene, camera)
+  }
+  root.add(plane)
+  return plane
+}
+function weather(root, cheap, updates) {
+  const mirror = mirrorPlane(root, 44, 58, 0.009, cheap ? 256 : 576, cheap ? 144 : 324)
   const mat = mirror.material
   mat.transparent = true
   mat.depthWrite = false
@@ -532,7 +545,6 @@ function weather(root, cheap, updates) {
      gl_FragColor=vec4(col*.31+local*abs(impact.y)*vec3(.095,.158,.22),.14+.39*wet);
      #include <colorspace_fragment>
    }`
-  root.add(mirror)
   const count = cheap ? 630 : 2000
   const p = [],
     g = new T.BufferGeometry()
@@ -569,13 +581,7 @@ function weather(root, cheap, updates) {
 function seascape(root, updates, cheap) {
   // Reflect the harbour in a second, smaller view. The Fresnel term
   // transitions from transparent teal shallows to reflected sky at grazing angles.
-  const water = new Reflector(new T.PlaneGeometry(225, 225), {
-    textureWidth: cheap ? 192 : 512,
-    textureHeight: cheap ? 108 : 288,
-    multisample: 0,
-    clipBias: 0.001,
-  })
-  water.getRenderTarget().texture.type = T.UnsignedByteType
+  const water = mirrorPlane(root, 225, 225, -1.37, cheap ? 192 : 512, cheap ? 108 : 288)
   const sea = water.material
   sea.uniforms.clock = { value: 0 }
   sea.uniforms.foam = { value: noiseTexture() }
@@ -606,9 +612,6 @@ function seascape(root, updates, cheap) {
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
     }`
-  water.rotation.x = -Math.PI / 2
-  water.position.y = -1.37
-  root.add(water)
   const g = new T.BufferGeometry(),
     p = []
   for (let i = 0; i < 13; i++) {

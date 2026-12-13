@@ -18,8 +18,9 @@ export function noiseTexture() {
     seed = 54321
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let k = 4; k <= 512; k *= 2) {
-    let a = Float32Array.from({ length: k * k }, random),
+    let a = new Float32Array(k * k),
       amp = 0.31 * Math.pow(4 / k, 0.48)
+    for (let i = 0; i < a.length; i++) a[i] = random()
     for (let y = 0; y < n; y++) {
       let v = (y * k) / n,
         j = Math.floor(v)
@@ -40,11 +41,12 @@ export function noiseTexture() {
       }
     }
   }
+  const slope = (a, b) => Math.min(255, Math.max(0, 128 + (a - b) * 2280))
   for (let i = 0; i < n * n; i++) {
     b[i * 4] = Math.min(255, Math.max(0, (sum[i] - 0.42) * 380 + 110))
     b[i * 4 + 1] = random() * 255
-    b[i * 4 + 2] = 128 + (sum[i] - sum[(i + 1) % (n * n)]) * 2280
-    b[i * 4 + 3] = 128 + (sum[i] - sum[(i + n) % (n * n)]) * 2280
+    b[i * 4 + 2] = slope(sum[i], sum[(i + 1) % n ? i + 1 : i + 1 - n])
+    b[i * 4 + 3] = slope(sum[i], sum[(i + n) % (n * n)])
   }
   atlas = new T.DataTexture(b, n, n)
   atlas.wrapS = atlas.wrapT = T.RepeatWrapping

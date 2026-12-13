@@ -9,7 +9,7 @@ export function foliage(root, shade = false) {
     tri = [],
     time = { value: 0 }
   const vertex = (p, c, w) => {
-    xyz.push(...p)
+    xyz.push(p[0], p[1], p[2])
     rgb.push(c.r, c.g, c.b)
     weight.push(w)
     return weight.length - 1

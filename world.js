@@ -2,7 +2,7 @@ import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove } from './grove.js'
 import { finish } from './finish.js'
-import { landscape, atmosphere } from './terrain.js'
+import { landscape } from './terrain.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 export const vec = (x, y, z) => new T.Vector3(x, y, z)
@@ -136,7 +136,8 @@ function surface(base, kind) {
       data = a.createImageData(n.width, n.width)
     for (let j = 0; j < data.data.length; j += 4) {
       let v = Math.random() * 255
-      data.data.set([v, v, v, 255], j)
+      data.data[j] = data.data[j + 1] = data.data[j + 2] = v
+      data.data[j + 3] = 255
     }
     a.putImageData(data, 0, 0)
     ctx.globalAlpha =
@@ -836,7 +837,6 @@ export function world(scene, arena, cheap = false) {
 }
 export function lighting(s, low) {
   s.fog = new T.FogExp2(0xc7d4d9, 0.0106)
-  atmosphere(s)
   let sun = new T.DirectionalLight(0xffdfae, 3.34)
   sun.position.set(-28, 41, -17)
   sun.castShadow = true

@@ -98,8 +98,10 @@ function firTree() {
   return texture(a)
 }
 export function pathDistance(x, z) {
+  const dx = (Math.abs(x) - 8) * 0.82,
+    dz = (Math.abs(z) - 8) * 0.67
   return Math.min(
-    Math.hypot((Math.abs(x) - 8) * 0.82, (Math.abs(z) - 8) * 0.67),
+    Math.sqrt(dx * dx + dz * dz),
     Math.abs(x - 3 * Math.sin(z * 0.21)),
     Math.abs(z - 0.19 * x) * 1.5,
     Math.abs(Math.abs(x) - 13 + Math.sin(z * 0.31)),

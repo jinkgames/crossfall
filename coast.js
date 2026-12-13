@@ -20,11 +20,10 @@ export function coast(root, updates, cheap, trim, pipe) {
       a * ((1 - b) * sample(i + 1, j) + b * sample(i + 1, j + 1))
     )
   }
-  const pos = [],
-    idx = [],
-    shade = [],
-    trees = []
+  const trees = []
+  const rocks = Array.from({ length: 4 }, () => ({ pos: [], idx: [], shade: [] }))
   function rock(x, z, w, d, h, coarse) {
+    const { pos, idx, shade } = rocks[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)]
     const phase = r() * 185
     function height(u, v) {
       const radial = Math.hypot(u, v)
@@ -57,7 +56,14 @@ export function coast(root, updates, cheap, trim, pipe) {
           }
         }
         shade.push((1 - occluded * 0.71) * (1 - occlusion))
-        if (i && j) idx.push(k - div - 2, k - 1, k, k - div - 2, k, k - div - 1)
+        if (i && j) {
+          const a = k - div - 2,
+            b = k - 1,
+            d = k - div - 1
+          // Keep the entire shoreline, discard faces completely underwater.
+          if (Math.max(pos[a * 3 + 1], pos[b * 3 + 1], t, pos[d * 3 + 1]) >= -1.37)
+            idx.push(a, b, k, a, k, d)
+        }
       }
     return (xx, zz) => height((xx - x) / w, (zz - z) / d)
   }
@@ -137,11 +143,6 @@ export function coast(root, updates, cheap, trim, pipe) {
       trim(x, y, z + s * (3.01 - j * 0.21), 0.41, 0.92, 0.13, 0x213947)
     }
   }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  g.setAttribute('visibility', new T.Float32BufferAttribute(shade, 1))
-  g.setIndex(idx)
-  g.computeVertexNormals()
   const m = new T.ShaderMaterial({
     uniforms: { grit: { value: noiseTexture() }, t: { value: 0 } },
     vertexShader: `
@@ -180,7 +181,14 @@ export function coast(root, updates, cheap, trim, pipe) {
         #include <colorspace_fragment>
       }`,
   })
-  root.add(new T.Mesh(g, m))
+  for (const { pos, idx, shade } of rocks) {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    g.setAttribute('visibility', new T.Float32BufferAttribute(shade, 1))
+    g.setIndex(idx)
+    g.computeVertexNormals()
+    root.add(new T.Mesh(g, m))
+  }
   updates.push((t) => {
     m.uniforms.t.value = t
   })
