@@ -315,6 +315,47 @@ export class Room {
       this.localSignal = JSON.stringify({ type, sdp, generation: this.generation })
     }
   }
+  // New downloads echo the host's existing room ID outside the WebRTC
+  // description. Older downloads ignore it and reply without a tag.
+  connectionCode(replyTo) {
+    return btoa(
+      JSON.stringify({
+        map: this.map,
+        sdp: this.localSignal,
+        duel: this.host ? this.id : replyTo,
+      }),
+    )
+  }
+  readCode(text) {
+    const invalid = { error: 'Paste the full code from your friend.' }
+    let data
+    try {
+      data = parse(atob(text))
+    } catch {
+      return invalid
+    }
+    const signal = parse(data?.sdp)
+    if (
+      !Number.isInteger(data?.map) ||
+      !arenas[data.map] ||
+      (data.duel !== undefined &&
+        (typeof data.duel !== 'string' || !/^[a-f0-9]{32}$/.test(data.duel))) ||
+      typeof signal?.sdp !== 'string' ||
+      !signal.sdp.startsWith('v=0') ||
+      signal.generation !== undefined ||
+      !['offer', 'answer'].includes(signal.type)
+    )
+      return invalid
+    if (signal.type !== (this.host ? 'answer' : 'offer'))
+      return {
+        error: this.host
+          ? 'That’s a host code. Paste your friend’s reply.'
+          : 'That’s a reply. Paste the host code.',
+      }
+    if (this.host && (this.map !== data.map || (data.duel && data.duel !== this.id)))
+      return { error: 'Reply for another duel. Resend your host code.' }
+    return { map: data.map, sdp: data.sdp, duel: data.duel }
+  }
   async signal(text) {
     const pc = this.pc
     let s = parse(text)

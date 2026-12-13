@@ -138,6 +138,18 @@ table{width:100%;font-size:18px;text-align:left;border-collapse:collapse}td,th{p
 .note{font-size:14px;color:#b6c5cc}
 button:disabled{opacity:.5;cursor:default}
 #url,#code,#incoming{font:13px Plex;letter-spacing:0}
+.giveCode #copy{flex:none;width:auto;margin:0}
+#codeStatus{margin:7px 0 0;line-height:1.25;color:#a9efff}
+#codeStatus:empty{display:none}
+#incoming[aria-invalid=true]{border-color:#ff985c}
+#incoming[aria-invalid=true]+#codeStatus{color:#ffab76}
+@media(max-height:420px){
+ #panel:has(#codeTag) {padding:10px 16px}
+ #panel:has(#codeTag) h3{font-size:16px;margin:6px 0 3px}
+ #panel:has(#codeTag) p{margin:5px 0;font-size:14px;line-height:1.2}
+ #code,#incoming,.giveCode #copy{height:36px;padding:8px}
+ #codeStatus+#accept{height:40px;margin-top:6px}
+}
 .players{display:flex;justify-content:space-between;align-items:center;border:1px solid #fff3;background:#0002;padding:14px 12px}
 .players div{min-width:0;width:42%}.players div:last-child{text-align:right}
 .players strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--cyan);font-size:24px;text-transform:uppercase}

@@ -4516,8 +4516,16 @@ function roomError(reason) {
     $('go').onclick = home
     return
   }
+  const pairing = room?.manual && modal === 'code'
   exitRoom()
-  panel('offline', 'Room closed', '<p id="reason"></p>' + action('go', 'Main menu'))
+  panel(
+    'offline',
+    pairing ? 'Duel unavailable' : 'Room closed',
+    '<p id="reason"></p>' +
+      (pairing ? option('retryDuel', roster.hosted ? 'Use a hosted room' : 'New direct duel') : '') +
+      action('go', 'Main menu'),
+  )
+  if (pairing) $('retryDuel').onclick = () => duelMenu(null)
   $('reason').textContent = reason
   $('go').onclick = resume
 }
@@ -4562,69 +4570,88 @@ async function manual(host) {
     S,
   ))
   r.manual = true
+  const tag = (map, id) =>
+    maps[map] + (id ? ' · Duel ' + id.slice(0, 6).toUpperCase() : ' · Earlier version')
   const box =
-    '<input type="text" id="code" aria-label="Connection code" readonly>' + option('copy', 'Copy code')
+    '<h3 id="codeTag"></h3><div class="row giveCode"><input type="text" id="code" aria-label="Connection code" readonly>' +
+    option('copy', 'Copy code') +
+    '</div>'
   const entry =
-    '<input type="text" id="incoming" aria-label="Paste code" placeholder="Paste code here" maxlength="23000">' +
+    '<input type="text" id="incoming" aria-label="Paste code" aria-describedby="codeStatus" placeholder="Paste code here" maxlength="23000" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '<p id="codeStatus" role="status" class="note"></p>' +
     action('accept', host ? 'Connect' : 'Get reply code')
   panel(
     'code',
     host ? 'Host duel' : 'Join duel',
     host
-      ? '<p>Send the first code to your friend, then paste their reply below.</p>' +
+      ? '<p>Send the full code to your friend, then paste their reply below.</p>' +
           box +
           '<h3>Friend’s reply</h3>' +
           entry
       : '<p>Paste the host’s connection code to generate your reply.</p>' + entry,
     exitRoom,
   )
-  const show = () => {
-    $('code').value = btoa(JSON.stringify({ map: r.map, sdp: r.localSignal }))
-    $('code').onclick = () => $('code').select()
-    $('copy').onclick = async () => {
+  const show = (replyTo) => {
+    const code = $('code'),
+      copy = $('copy')
+    $('codeTag').textContent = tag(r.map, host ? r.id : replyTo)
+    code.value = r.connectionCode(replyTo)
+    code.onclick = () => code.select()
+    copy.disabled = false
+    copy.onclick = async () => {
       try {
-        await navigator.clipboard.writeText($('code').value)
-        $('copy').textContent = 'Copied'
+        await navigator.clipboard.writeText(code.value)
+        copy.textContent = 'Copied'
       } catch {
-        $('code').select()
-        $('copy').textContent = document.execCommand('copy') ? 'Copied' : 'Select & copy'
+        if (!code.isConnected) return
+        code.select()
+        copy.textContent = document.execCommand('copy') ? 'Copied' : 'Select & copy'
       }
     }
   }
   if (host) {
+    $('codeTag').textContent = tag(r.map, r.id)
     $('code').placeholder = 'Creating code…'
     $('copy').disabled = true
   }
-  $('accept').disabled = true
+  const input = $('incoming'),
+    accept = $('accept'),
+    status = $('codeStatus')
+  let prepared = false
+  const inspect = () => {
+    const data = input.value.trim() ? r.readCode(input.value) : null
+    input.setAttribute('aria-invalid', String(!!data?.error))
+    status.textContent = data ? data.error || tag(data.map, data.duel) : ''
+    accept.disabled = !prepared || !data || !!data.error
+    return data
+  }
+  input.oninput = inspect
+  input.onpaste = () => {
+    if (input.getAttribute('aria-invalid') === 'true') input.select()
+  }
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault()
+      accept.click()
+    }
+  }
+  accept.disabled = true
   try {
     if (!window.RTCPeerConnection) throw Error()
     await r.connect()
     if (r.closed) return
-    if (host) {
-      show()
-      $('copy').disabled = false
-    }
-    $('accept').disabled = false
+    if (host) show()
+    prepared = true
+    inspect()
   } catch {
     if (!r.closed) roomError('Direct play needs a browser with WebRTC support.')
     return
   }
-  $('accept').onclick = async () => {
-    let data
-    try {
-      data = JSON.parse(atob($('incoming').value.trim()))
-      if (
-        !Number.isInteger(data.map) ||
-        !maps[data.map] ||
-        JSON.parse(data.sdp).type !== (host ? 'answer' : 'offer')
-      )
-        throw Error()
-    } catch {
-      $('incoming').value = ''
-      $('incoming').placeholder = 'Invalid code. Paste the full code.'
-      return
-    }
-    $('accept').disabled = true
+  accept.onclick = async () => {
+    const data = inspect()
+    if (accept.disabled) return
+    input.disabled = accept.disabled = true
+    status.textContent = host ? 'Connecting…' : 'Creating your reply…'
     try {
       if (!host) r.map = data.map
       await r.signal(data.sdp)
@@ -4640,10 +4667,10 @@ async function manual(host) {
         panel(
           'code',
           'Your reply',
-          '<p>Send this reply code back to the host and keep this window open.</p>' + box,
+          '<p>Send the full reply to the host and keep this window open.</p>' + box,
           exitRoom,
         )
-        show()
+        show(data.duel)
       }
       r.startUpdates()
       r.seen = Date.now()

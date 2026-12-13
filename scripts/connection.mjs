@@ -85,3 +85,25 @@ const duel = new Room(null, 5, 'Blue', assert.fail, (error) => errors.push(error
 duel.consume(JSON.stringify({ mode: 'lobby', seq: 1, arena: 5, duet: 1 }))
 assert.match(errors.at(-1), /different games/)
 console.log('PASS • room health and game mode stay locked to the host')
+
+// Two friends can host the same map. Only one of those hosts should
+// accept the reply, even if they chose identical names and rules.
+const first = new Room(null, 3, 'River')
+const next = new Room(null, 3, 'River')
+const guest = new Room('manual', 1, 'Sky')
+first.localSignal = JSON.stringify({ type: 'offer', sdp: 'v=0\r\ns=Night Line\r\n' })
+guest.localSignal = JSON.stringify({ type: 'answer', sdp: 'v=0\r\ns=Reply\r\n' })
+const offer = first.connectionCode()
+const invite = guest.readCode(offer)
+assert.equal(invite.map, 3)
+guest.map = invite.map
+const reply = guest.connectionCode(invite.duel)
+assert.match(next.readCode(reply).error, /another duel/)
+assert.match(first.readCode(offer).error, /host code/)
+assert.match(guest.readCode(reply).error, /reply/)
+assert.equal(first.readCode(reply).sdp, guest.localSignal)
+
+// Earlier downloads sent only the map and description.
+const legacy = btoa(JSON.stringify({map: 3, sdp: guest.localSignal}))
+assert.equal(first.readCode(legacy).map, 3)
+console.log('PASS • direct replies stay with their host and earlier codes still work')
