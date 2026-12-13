@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { noiseTexture } from './finish.js'
+import { leafEdges, noiseTexture } from './finish.js'
 function seedGen(s) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
@@ -136,6 +136,8 @@ export function landscape(root, density = 108) {
   trees ??= [pine(16029), pine(462)]
   for (let tree of trees) {
     let m = new T.MeshBasicMaterial({ map: tree, alphaTest: 0.39, side: T.DoubleSide })
+    m.alphaToCoverage = true
+    m.onBeforeCompile = leafEdges
     const extra = density < 50 ? 180 : 90
     let o = new T.InstancedMesh(new T.PlaneGeometry(1, 1), m, density * 2 + extra),
       dummy = new T.Object3D()

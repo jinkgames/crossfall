@@ -1,7 +1,7 @@
 // WebGL 2 bridge for scripts/renderer.cpp. All passes share a single context.
 // Fail open to direct rendering on WebViews without Wasm or linear HDR targets.
 import * as T from 'three'
-import { visibility, lightProbe, eyeSpace, canopy, cameraToLight } from './finish.js'
+import { multisample, visibility, lightProbe, eyeSpace, canopy, cameraToLight } from './finish.js'
 
 function loadRenderer(gpu) {
   const bytes = Uint8Array.from(atob('@renderer_binary'), (x) => x.charCodeAt(0))
@@ -29,6 +29,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
   const capture = new T.CubeCamera(0.12, 140, env)
   lightProbe.value = env.texture
   const gl = renderer.getContext()
+  const canvasMSAA = !!gl.getContextAttributes()?.antialias
   let hdr = renderer.extensions.has('EXT_color_buffer_float')
   const explicitResolve = !renderer.extensions.has('WEBGL_multisampled_render_to_texture')
   const msaa =
@@ -69,20 +70,20 @@ export function cinema(renderer, world, camera, hands, closeup) {
     // the resolve after binding it and when no nested pass can rebind it.
     // The mirror and moving shadows run before geometry().
     const samples = surface?.samples
-    if (
+    const defer =
       samples &&
       foreground &&
       explicitResolve &&
       !renderer.shadowMap.needsUpdate &&
       !renderer.shadowMap.autoUpdate
-    ) {
-      surface.samples = 0
-      try {
-        renderer.render(world, camera)
-      } finally {
-        surface.samples = samples
-      }
-    } else renderer.render(world, camera)
+    multisample.value = surface ? !!samples : canvasMSAA
+    if (defer) surface.samples = 0
+    try {
+      renderer.render(world, camera)
+    } finally {
+      if (defer) surface.samples = samples
+      multisample.value = false
+    }
     const depth = sun.shadow.map?.depthTexture
     canopy.value = depth?.compareFunction ? depth : null
     if (canopy.value) cameraToLight.value.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld)

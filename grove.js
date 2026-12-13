@@ -3,7 +3,7 @@ import { receive } from './sun.js'
 import { foliage, meadow } from './flora.js'
 import * as T from 'three'
 import { landscape } from './terrain.js'
-import { noiseTexture, visibility } from './finish.js'
+import { leafEdges, noiseTexture, visibility } from './finish.js'
 
 // Leaf clusters and undergrowth are drawn from a seeded stream. They share two
 // alpha-tested batches regardless of the number of branches in the clearing.
@@ -379,10 +379,12 @@ function batch(root, map, list, shadows) {
     ? new T.MeshBasicMaterial({ map, side: T.DoubleSide, alphaTest: 0.34, shadowSide: T.DoubleSide })
     : new T.MeshLambertMaterial({ map, side: T.DoubleSide, alphaTest: 0.3 })
   const clock = { value: 0 }
+  mat.alphaToCoverage = true
   // Keep leaves lit like a canopy instead of lighting them like flat panels.
   mat.customProgramCacheKey = () => (shadows ? 'crown' : 'grass')
   mat.onBeforeCompile = (s) => {
     s.uniforms.breeze = clock
+    leafEdges(s)
     if (shadows) {
       // Shape the clumps as volumes, with brighter, translucent edges
       // around the sun. Keep the alpha-tested shadow caster static.

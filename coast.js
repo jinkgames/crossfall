@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { noiseTexture } from './finish.js'
+import { leafEdges, noiseTexture } from './finish.js'
 
 // At the distance of the opposite shore a window is only a few pixels.
 // Paint its shadows, shutters and ironwork once, leaving the roof and the
@@ -335,6 +335,8 @@ export function coast(root, updates, cheap, trim, pipe, bake) {
     new T.MeshBasicMaterial({ map: tex, alphaTest: 0.34, side: T.DoubleSide }),
     trees.length * 2,
   )
+  cluster.material.alphaToCoverage = true
+  cluster.material.onBeforeCompile = leafEdges
   const sprig = new T.Object3D()
   trees.forEach(([x, y, z, w, h], i) => {
     sprig.position.set(x, y + 0.48 * h, z)

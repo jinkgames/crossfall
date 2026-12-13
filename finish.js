@@ -10,6 +10,7 @@ export const damp = { value: 0 }
 export const canopy = { value: null }
 export const cameraToLight = { value: new T.Matrix4() }
 export const reach = { value: new T.Vector3() }
+export const multisample = { value: false }
 export const eyeSpace = { value: new T.Matrix3() }
 export const visibility = { value: empty }
 
@@ -65,6 +66,31 @@ function* buildNoise() {
   atlas.magFilter = T.LinearFilter
   atlas.needsUpdate = true
 }
+// Use a narrow transition around each leaf silhouette only when the
+// target stores multiple coverage samples. Keep single-sample cutouts opaque.
+export function leafEdges(s) {
+  s.uniforms.multisample = multisample
+  // When a curved card turns edge on, a single pixel spans much of
+  // the crown. Its last mip would draw as an isolated dotted line.
+  s.fragmentShader =
+    'uniform bool multisample;\n' +
+    s.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `
+        vec2 span = fwidth(vMapUv);
+        diffuseColor.a *= 1.-smoothstep(.13,.31,max(span.x,span.y));
+        if(multisample){
+          float aa = .002 + min(.32, .45 * fwidth(diffuseColor.a));
+          diffuseColor.a = smoothstep(alphaTest-aa,alphaTest+aa,diffuseColor.a);
+          if(diffuseColor.a<=.001)discard;
+        }else{
+          if(diffuseColor.a<alphaTest)discard;
+          diffuseColor.a=1.;
+        }
+      `,
+    )
+}
+
 export function finish(material, style, marks) {
   let actor = style == 'agent',
     held = style == 'hand',
