@@ -11,6 +11,9 @@ const tablet = profile({
   ...base,
   name: 'River',
   wins: 4,
+  post: 3,
+  keepsakes: 1,
+  coat: 2,
   kills: 24,
   history: [{ when: 40, map: 0, kills: 3, score: 4, other: 0 }, earlier],
 })
@@ -18,12 +21,21 @@ const laptop = profile({
   ...base,
   emblem: 4,
   wins: 4,
+  post: 5,
+  keepsakes: 2,
+  hat: 3,
   kills: 31,
   history: [{ when: 30, map: 2, kills: 10, race: true, score: 1, other: 6 }, earlier],
 })
 const merged = reconcile(base, tablet, laptop)
 assert.equal(merged.name, 'River')
 assert.equal(merged.emblem, 4)
+// The second device has already reached the next chapter. Keep the
+// later checkpoint and both hidden letters when the first comes online.
+assert.equal(merged.post, 5)
+assert.equal(merged.keepsakes, 3)
+assert.equal(merged.coat, 2)
+assert.equal(merged.hat, 3)
 assert.equal(merged.wins, 5)
 assert.equal(merged.kills, 34)
 assert.deepEqual(

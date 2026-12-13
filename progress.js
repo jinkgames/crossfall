@@ -1,4 +1,5 @@
 import { arenas } from './arenas.js'
+import { stops, wishes } from './journey.js'
 
 export const callsign = (s) =>
   (typeof s === 'string' &&
@@ -37,6 +38,14 @@ export function profile(raw = {}) {
     name: callsign(raw.name),
     emblem: between(raw.emblem, 0, 5, 0),
     tint: between(raw.tint, 0, 5, 0),
+    wish: between(raw.wish, 0, wishes.length - 1, 0),
+    post: between(raw.post, 0, 4 * stops.length, 0),
+    keepsakes: between(raw.keepsakes, 0, (1 << stops.length) - 1, 0),
+    coat: between(raw.coat, 0, 5, 0),
+    hat: between(raw.hat, 0, 8, 1),
+    hair: between(raw.hair, 0, 3, 0),
+    dye: between(raw.dye, 0, 5, 0),
+    skin: between(raw.skin, 0, 5, 2),
     map: arena(raw.map, raw.map === undefined ? 2 : 0),
     size: [3, 5, 6].includes(raw.size) ? raw.size : 5,
     health: [100, 200, 500].includes(raw.health) ? raw.health : 100,
@@ -67,6 +76,9 @@ export function reconcile(base, local, remote) {
   for (const key of Object.keys(base)) {
     if (key === 'history') continue
     if (key === 'wins' || key === 'kills') next[key] += Math.max(0, local[key] - base[key])
+    // Checkpoints are ordered, while found letters can arrive in any order.
+    else if (key === 'post') next.post = Math.max(local.post, remote.post)
+    else if (key === 'keepsakes') next.keepsakes |= local.keepsakes
     else if (local[key] !== base[key]) next[key] = local[key]
   }
   const events = new Map(remote.history.map((m) => [m.when, m]))
