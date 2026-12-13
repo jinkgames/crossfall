@@ -1,3 +1,4 @@
+import { spillway } from './spillway.js'
 import { markings, workshop } from './foundry.js'
 import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
@@ -725,26 +726,10 @@ export function world(scene, arena, cheap = false) {
     }
     block(0, 2.58, 0, 12.65, 0.42, 2.65, steel)
     for (let x of [-4.9, 4.9]) block(x, 0, 0, 0.46, 2.6, 2.5, ink)
-    // Forest, escarpment, weeds
-    if (!indoor) landscape(root)
-    if (!indoor)
-      for (let i = 0; i < 850; i++) {
-        let x = (rand() > 0.5 ? -1 : 1) * (18 + rand() * 2.6),
-          z = rand() * 54 - 27
-        if (i < 380) {
-          x = rand() * 40 - 20
-          z = (rand() > 0.5 ? -1 : 1) * (25 + rand() * 2.4)
-        }
-        rod(
-          vil,
-          vec(x, 0, z),
-          vec(x + rand() * 0.5 - 0.25, rand() * 0.62, z + 0.12),
-          rand() * 0.13 + 0.02,
-          rand() > 0.4 ? 0x878044 : 0xaf9959,
-          0.001,
-          3,
-        )
-      }
+    if (!indoor) {
+      landscape(root)
+      animate = spillway({ root, trim, pipe, rand, cheap })
+    }
   }
   if (indoor) animate = workshop({ root, cheap, pipe, trim, rand, steel, ink, orange })
   // Contact shading and grit at the foot of solids
@@ -788,7 +773,10 @@ export function world(scene, arena, cheap = false) {
   }
   bake(vil, false, true)
   bake(solid, true)
-  for (let o of vil.children) finish(o.material, 'world')
+  for (let o of vil.children) {
+    if (!arena) o.receiveShadow = o.castShadow = true
+    finish(o.material, 'world')
+  }
   if (indoor || arena >= 2)
     for (let o of solid.children) {
       const paint = indoor && o.material.map === gravel.map ? floorMap : null

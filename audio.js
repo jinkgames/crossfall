@@ -174,10 +174,17 @@ function playAmbient(bus, pan, layers, rate = 1, volume = 1) {
 }
 // Sounds tied to the waterline stay on the ambience bus. The two shores
 // crossfade continuously, without jumping from one ear to the other at midfield.
-function harbor(p, yaw) {
+function waterfront(p, yaw) {
   const clock = ctx.currentTime
   const near = Math.min(1, Math.abs(p.z) / 27)
   const pan = (Math.sin(yaw) * p.z) / -27
+  if (zone === 0) {
+    // The upper walkways clear the perimeter wall and expose more spray.
+    const height = Math.min(1, Math.max(0, p.y) / 5)
+    fade(surf, 0.31 + near * near * (0.82 + height * 0.35), 0.21)
+    surfPan.pan?.setTargetAtTime(0.67 * pan, clock, 0.14)
+    return
+  }
   const swell = 0.89 + 0.11 * Math.sin(clock * 1.04) + 0.065 * Math.sin(clock * 1.51)
   fade(surf, (0.33 + near * near * 1.09) * swell, 0.18)
   surfPan.pan?.setTargetAtTime(0.56 * pan, clock, 0.12)
@@ -255,7 +262,7 @@ export function listen(p, yaw, { train, sheltered, vents }, stamina = 100) {
     fade(motor, 0.57 + 1.31 * power, 0.14)
     return
   }
-  if (zone === 4) return harbor(p, yaw)
+  if (zone === 4 || zone === 0) return waterfront(p, yaw)
   if (!train || zone !== 3) return
   const dx = train.x + 9.47 - p.x,
     dz = train.z - p.z
@@ -369,10 +376,10 @@ export function air(on, map = zone) {
     }
   }
   fade(bed, on ? ambience : 0, 0.14)
-  fade(wind, map === 0 ? 1 : 0, 0.1)
+  fade(wind, map === 0 ? 0.74 : 0, 0.1)
   fade(rail, 0, 0.09)
   fade(woods, map === 2 ? 1 : 0, 0.14)
-  fade(surf, map === 4 ? 1 : 0, 0.23)
+  fade(surf, map === 4 ? 1 : map === 0 ? 0.5 : 0, 0.23)
   fade(rain, map === 3 ? 1 : 0, 0.21)
   clearTimeout(songs)
   if (on && (map === 3 || map === 4)) {

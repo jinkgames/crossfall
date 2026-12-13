@@ -81,7 +81,9 @@ export function landscape(root, density = 108) {
       const h = -5 + Math.min(1, 1.48 * t) * (summit + shelf) + 1.32 * ridge(x * 21, z * 21)
       const k = i + j * (strips + 1)
       points[k * 3] = x
-      points[k * 3 + 1] = h
+      // Leave the outflow channel clear between the dam and the yard.
+      const bank = Math.max(0, Math.abs(z) - 40, 30 - Math.abs(z)) + Math.max(0, Math.abs(x) - 35)
+      points[k * 3 + 1] = density >= 50 ? Math.min(h, bank * 2.6 - 4) : h
       points[k * 3 + 2] = z
       if (j && i) idx.push(k - strips - 2, k - strips - 1, k, k - strips - 2, k, k - 1)
     }
