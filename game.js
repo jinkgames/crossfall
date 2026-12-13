@@ -5,6 +5,7 @@ import { arenas } from './arenas.js'
 import * as race from './race.js'
 import { challenge, today, watch as stopwatch } from './circuit.js'
 import { tour, finishSlip } from './challenge.js'
+import { matchCard } from './match-card.js'
 import { gamepad } from './gamepad.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
@@ -2689,6 +2690,13 @@ function end() {
       action('go', party ? 'Back to party' : circuitRun ? 'Retry course' : 'Rematch'),
     home,
   )
+  const card = document.createElement('button')
+  card.id = 'printResult'
+  card.setAttribute('aria-label', 'Match card')
+  card.innerHTML =
+    '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="1"/><path d="m2 17 6-6 4 4 4-6 6 8"/><circle cx="8" cy="8" r="1"/></svg><span>Match card</span>'
+  $('back').before(card)
+  card.onclick = () => matchCard(S, S.history[0], postcards[mapID], card)
   $('go').onclick = start
   $('exit').onclick = home
   if (room) rematch()

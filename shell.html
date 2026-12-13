@@ -1365,6 +1365,33 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .finishSlip small{letter-spacing:.04em}
 @media(max-width:550px){#panel .timings #paceTime{text-align:left}.timings div{align-items:flex-start;flex-direction:column;gap:2px}.travel em{position:absolute;top:11px;right:12px}.travel small{font-size:10px;max-width:70%}.routeGrid{grid-template-columns:repeat(5,1fr);gap:6px}.routeGrid button{font-size:15px;height:37px}}
 @media(max-height:460px) and (orientation:landscape){#panel:has(.travel){width:min(780px,96vw);display:grid;grid-template-columns:2fr 3fr;gap:6px 13px;padding:10px 13px}#panel:has(.travel)>.row{grid-column:1/-1;margin-bottom:0}.travel{grid-row:2/5;min-height:100%;padding:10px}.travel em{position:absolute;right:10px;top:8px}.travel small{font-size:10px;max-width:75%}.travel strong{font-size:min(5vw,28px)}.routeHead,.timings,.startLine,.routeGrid,.routeNote{grid-column:2/-1;margin:0;padding:0}.routeGrid button{height:30px;font-size:12px}.timings div{flex-direction:column;gap:2px;padding:3px}#panel .timings #paceTime{text-align:center}#panel .routeNote{margin:0;font-size:14px;grid-column:1/2;grid-row:5}#panel .startLine button.opt,#panel .startLine button.primary{font-size:16px;min-width:0;padding:0 3px}.routeGrid{grid-template-columns:repeat(10,1fr);gap:2px}#runLink{grid-column:1/-1}}
+/* Results can open a private PNG preview without leaving the room. */
+#printResult{flex:none;gap:7px;margin-left:auto;border:1px solid #a8c9ce6e;background:#26545c42;color:#a9f2ff;font:18px Barlow,sans-serif;padding:7px 10px;letter-spacing:.03em}
+#printResult svg{width:21px;height:21px}
+#panel:has(#printResult)>.row{gap:min(12px,2vw)}
+#panel:has(#printResult) h2{font-size:clamp(24px,min(5.3vh,7.2vw),48px)}
+#panel .historyItem{width:100%;justify-content:stretch;text-align:left;padding-right:18px;position:relative}
+#panel:has(.history) h2{font-size:clamp(24px,min(8.4vw,5vh),46px)}
+#panel .historyItem:after{content:'›';position:absolute;right:1px;color:#ffaf61;font-size:20px}
+@media(hover:hover){#printResult:hover,#panel .historyItem:hover{background:#73d5fc20}}
+#panel .historyNote,#panel .matchCard p{color:#bdcdd4;letter-spacing:.015em;font-size:16px;line-height:1.25;margin:10px 0 0}
+#dialog #panel:has(.matchCard){width:min(690px,96vw);display:block;padding:clamp(14px,3vh,28px)}
+#dialog #panel:has(.matchCard)>:not(.row,.matchCard),#panel:has(.matchCard) #printResult{display:none}
+.matchCard .proof{width:min(100%,max(325px,95vh));aspect-ratio:8/5;margin:14px auto 10px;position:relative;background:#091a20;box-shadow:0 5px 18px #030b1155}
+.matchCard input{margin-top:10px}
+.matchCard .cardActions{display:flex;align-items:center;gap:8px}
+#dialog .cardActions button:is(.primary,.opt){flex:1;justify-content:center;min-width:0;font:clamp(16px,3.4vw,20px)/1.1 Barlow,sans-serif;margin:0;padding:4px 5px;height:clamp(44px,7.5vh,58px);letter-spacing:.035em}
+#dialog .cardActions [aria-pressed=true]{box-shadow:inset 0 -2px var(--cyan);color:var(--cyan)}
+@media(max-width:500px){#printResult{padding:6px;font-size:16px;gap:5px}#printResult svg{width:18px;height:18px}}
+@media(max-width:390px){#printResult span{display:none}#printResult{height:36px;width:36px}}
+@media(max-height:445px) and (orientation:landscape){
+ #dialog #panel:has(.matchCard){width:min(96vw,145vh + 120px);padding:10px 14px}
+ .matchCard{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,28%);gap:4px 12px;align-items:center}
+ .matchCard .proof{margin:0;width:min(100%,104vh)}
+ .matchCard .cardActions{flex-direction:column;align-items:stretch;gap:6px}
+ #dialog .cardActions button:is(.primary,.opt){flex:none;height:39px;font-size:16px}
+ #panel .matchCard :is(p,input){grid-column:1/-1;font-size:14px;margin:0}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>

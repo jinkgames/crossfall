@@ -1,4 +1,6 @@
 import { arenas } from './arenas.js'
+import { matchCard } from './match-card.js'
+import { watch } from './circuit.js'
 import { callsign, profile } from './progress.js'
 import { crest, emblems, tints } from './badges.js'
 
@@ -134,12 +136,12 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
         const win = m.race ? m.score === 1 : m.score > m.other
         const result = m.race ? '#' + m.score + ' / ' + m.other : m.score + ' – ' + m.other
         return (
-          '<div class="historyItem"><img alt=""><div><strong>' +
+          '<button class="historyItem"><img alt=""><div><strong>' +
           arenas[m.map].name +
           '</strong><small>' +
-          (m.race ? 'Gun Game' : 'Elimination') +
-          ' · ' +
-          (m.friends ? 'Friends' : 'Bots') +
+          (m.run
+            ? 'Circuit · ' + watch(m.run)
+            : (m.race ? 'Gun Game' : 'Elimination') + ' · ' + (m.friends ? 'Friends' : 'Bots')) +
           '</small></div>' +
           '<div class="takedowns">' +
           m.kills +
@@ -152,7 +154,7 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
           result +
           '<small>' +
           (win ? 'Victory' : m.race ? 'Place' : 'Defeat') +
-          '</small></div></div>'
+          '</small></div></button>'
         )
       })
       .join('')
@@ -160,13 +162,18 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
       'history',
       'Recent matches',
       rows
-        ? '<div class="history">' + rows + '</div>'
+        ? '<p class="historyNote">Pick a result to make a card.</p><div class="history">' +
+            rows +
+            '</div>'
         : note('Complete a match in Elimination or Gun Game to see your results here.'),
       open,
     )
-    document
-      .querySelectorAll('.historyItem img')
-      .forEach((img, i) => (img.src = postcards[S.history[i].map]))
+    document.querySelectorAll('.historyItem img').forEach((img, i) => {
+      const button = img.parentElement
+      const result = S.history[i]
+      img.src = postcards[result.map]
+      button.onclick = () => matchCard(S, result, img.src, button)
+    })
   }
   function storage(warning = '', success = '') {
     const signed = !!roster.row
