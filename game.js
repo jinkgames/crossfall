@@ -1018,7 +1018,6 @@ function options() {
       mute: false,
     })
     quality()
-    $('fps').hidden = true
     refresh()
     save()
     options()
@@ -2925,6 +2924,8 @@ function profile(dt) {
   }
 }
 function quality() {
+  // Wait for the first sample at this resolution before showing it.
+  $('fps').hidden = true
   skipCinema = false
   if (!renderer) return
   maxRatio = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))

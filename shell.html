@@ -11,7 +11,9 @@ button,input{color:inherit;font:inherit;border:0;border-radius:0;outline-offset:
 button:active{transform:scale(.96)}svg{width:1.18em;height:1.18em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 b{font-weight:400;color:var(--orange)}.mono,small{font:500 12px Plex,monospace;text-transform:uppercase;letter-spacing:1.5px}.shade{background:linear-gradient(90deg,#02101566,transparent 70%),linear-gradient(0deg,#040b0ede,transparent 25%)}
 #home{background:#152124 url(data:image/jpeg;base64,@cover) center 32%/cover}
-#dust{pointer-events:none}.head,footer{position:absolute;left:var(--edge);right:var(--edge);display:flex;align-items:center;justify-content:space-between}
+/* Only the controls should intercept taps where the title or footer overlap. */
+#dust,#title,footer{pointer-events:none}
+.head,footer{position:absolute;left:var(--edge);right:var(--edge);display:flex;align-items:center;justify-content:space-between}
 .head{top:max(5.4%,env(safe-area-inset-top))}.head>div{display:flex;gap:10px}
 .icon{background:#101a20be;border:1px solid #ffffff50;width:45px;height:45px;font-size:18px;backdrop-filter:blur(8px)}
 #player{gap:13px;text-align:left;font-size:21px;letter-spacing:.9px;text-shadow:0 1px 6px #0009}
@@ -32,7 +34,7 @@ b{font-weight:400;color:var(--orange)}.mono,small{font:500 12px Plex,monospace;t
 .plain svg{color:#c4ccca;width:1em;height:1em}
 footer{bottom:max(5%,env(safe-area-inset-bottom));align-items:flex-end}
 #stats{display:flex;gap:25px;color:#b4c4c8;font-size:12px}#stats span{display:flex;align-items:center;gap:9px}#stats strong{font:22px Barlow;color:white}
-#mapCard{padding:9px 17px 9px 9px;gap:16px;text-align:left;background:#0b1419de;border:1px solid #c6e0e055;backdrop-filter:blur(7px)}
+#mapCard{pointer-events:auto;padding:9px 17px 9px 9px;gap:16px;text-align:left;background:#0b1419de;border:1px solid #c6e0e055;backdrop-filter:blur(7px)}
 #mapCard small{display:block;color:#bccecf;font-size:11px}#mapCard strong{font:24px Barlow;letter-spacing:.04em}
 #thumb{width:118px;height:66px;object-fit:cover;background:#516875}#mapCard svg{width:18px;margin-left:14px}
 @media(hover:hover){.icon:hover,#mapCard:hover,.opt:hover,.choice:hover{background:#35454e;border-color:var(--orange)}.plain:hover,.plain:hover svg,#player:hover,.link:hover{color:var(--orange)}.plain:hover{transform:translateX(6px)}.primary:hover{filter:brightness(1.17)}}
