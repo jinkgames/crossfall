@@ -1,3 +1,5 @@
+import { moss } from './moss.js'
+import { scallop, harbour, playHarbour, shoal } from './tide.js'
 import { laurel } from './laurel.js'
 import { carillon, echoBell, playBells, bluebells } from './carillon.js'
 import { fig } from './fig.js'
@@ -208,5 +210,84 @@ export const dispatches = [
     greeting: 'You still do that little pause before the last note.',
     message:
       'I taught you that song the night you lost a tooth. You said the sea had swallowed it. Moss fished it out with a net and hid it in a shell. Find him at the quay. Ask what else he caught.',
+  },
+  {
+    resident: moss,
+    scenery: shoal,
+    name: 'Moss',
+    home: [-2.14, 0, 26.327],
+    portrait: 0.77,
+    angle: 0,
+    secret: [-10.011, 3, 0.964],
+    note: 'A page from the log',
+    keepsake:
+      'Monday. Found one tooth and half a crown. Tuesday. Found the other half. Wednesday. Swallowed a whistle. Thursday. Still whistling.',
+    steps: [
+      {
+        start: [-3.62, 0, -25, Math.PI, -0.034],
+        goal: 'Listen to the shells',
+        action: 'Listen',
+        kind: 'shell',
+        voice: 'In the shell',
+        passages: ['“Dear …”', '“… tomorrow …”'],
+        build: scallop,
+        range: 4.24,
+        points: [
+          [-4.19, 0, -20.951],
+          [4.881, 0, -13.174],
+          [11.68, 0, -9.123],
+        ],
+        line: 'Put a shell to your ear. Can you hear anything over the waves?',
+        hint: 'Three shells washed up along the wharf. Listen to each one.',
+      },
+      {
+        start: [11.431, 0, -9.235, 2.886, -0.059],
+        goal: 'Catch the words on the wind',
+        voice: 'The lost letter',
+        passages: [
+          '“Please …”',
+          '“Please don’t …”',
+          '“Please don’t come …”',
+          '“Please don’t come until …”',
+        ],
+        action: 'Catch',
+        kind: 'moth',
+        range: 5.06,
+        points: [
+          [10.096, 0, -3.857],
+          [14.386, 0, 0.198],
+          [13.182, 0, 8.82],
+          [6.97, 0, 13.861],
+          [1.14, 0, 15.853],
+        ],
+        line: '“Dear … tomorrow …” Those moths are carrying the rest of the message!',
+        hint: 'Point the lantern at a moth to catch its word. Look around the corner by the sea.',
+      },
+      {
+        start: [0.78, 0, 15.03, 3.025, -0.064],
+        goal: 'Light the model harbour',
+        action: 'Inspect',
+        kind: 'harbour',
+        build: harbour,
+        play: playHarbour,
+        keep: true,
+        range: 4.33,
+        points: [[0.672, 0, 21.787]],
+        line: '“… until I’m …” The rest is soaked. Let’s get a light to Moss’s boat. He might know.',
+        hint: 'At the little lighthouse, follow the beam. Turn the mirror where it goes the wrong way.',
+      },
+      {
+        start: [-2.638, 0, 22.237, -3.018, -0.172],
+        goal: 'Find Moss on the quay',
+        action: 'Return his shell',
+        kind: 'keeper',
+        range: 3.49,
+        line: 'Look! There’s a little yellow coat by the water.',
+        hint: 'Bring that last shell to the captain by the sea.',
+      },
+    ],
+    greeting: 'I could see your window from halfway across the world.',
+    message:
+      'I caught a letter in my net. “Dear tomorrow, please don’t come until I’m brave enough.” I sent it up the hill to Ione. It was addressed to the moon, and she lives closest.',
   },
 ]

@@ -241,7 +241,7 @@ export function delivery({
     guide.guide(reduced.matches)
     if (time - lastHint < 1.3) return
     lastHint = time
-    if (task.hint && (!subtitle || age > greetingTime)) say(task.hint)
+    if (task.hint && (!subtitle || (spoken === 'Pip' && age > greetingTime))) say(task.hint)
     fx.guide()
   }
   function collect(obj) {
@@ -264,7 +264,10 @@ export function delivery({
     if (task.keep) garden.push(actor)
     else if (actor !== keeper) hide(actor.root)
     objects.splice(objects.indexOf(obj), 1)
-    if (--active > 0) return
+    if (--active > 0) {
+      if (task.passages) say(task.passages[task.points.length - active - 1], task.voice, 3.75)
+      return
+    }
     from.copy(at)
     ripple = 0
     if (stamp(S, chapter, ++step)) save()

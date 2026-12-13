@@ -1059,6 +1059,26 @@ export function guide() {
 export function letter(kind, n) {
   const pitch = scale[n % scale.length]
   if (kind === 'letter' || kind === 'secret' || kind === 'box') page()
+  if (kind === 'shell') {
+    // Air drawn through a shell, with a second, slightly sharp overtone.
+    play(
+      'conch',
+      [
+        [0, 2.58, 481, 267, 0.593, 1, 0.151],
+        [0.071, 1.748, 1391, 513, 0.259, 2, 0.14],
+        [0.037, 2.219, 280, 294, 0.344, 0, 0.212],
+        [0.113, 1.651, 576, 593, 0.127, 0, 0.162],
+        [0.27, 1.193, 1618, 720, 0.176, 1, 0.28],
+      ],
+      0.63,
+      (n - 1) * 0.235,
+      2 ** (pitch / 12),
+      0,
+      true,
+    )
+    glass(pitch + 12, 0.065, 0.28)
+    return
+  }
   if (kind === 'bee')
     play(
       'buzz',
