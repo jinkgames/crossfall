@@ -345,6 +345,7 @@ let width,
   ctx = $('overlay').getContext('2d'),
   dust = $('dust').getContext('2d'),
   view = $('view')
+const recovery = $('recovery')
 const pointer = () => document.pointerLockElement === view
 function size() {
   width = Math.max(1, innerWidth)
@@ -374,15 +375,15 @@ function menuTick(t) {
     dust.fill()
   }
 }
+function releaseMesh(o) {
+  if (!o.geometry || !o.material) return
+  if (o.isInstancedMesh || o.isReflector) o.dispose()
+  o.geometry.dispose()
+  o.material.map?.dispose()
+  o.material.dispose()
+}
 function dispose(p) {
-  p.traverse((o) => {
-    if (o.isMesh || o.isPoints || o.isLine) {
-      if (o.isInstancedMesh || o.isReflector) o.dispose()
-      o.geometry.dispose()
-      o.material.map?.dispose()
-      o.material.dispose()
-    }
-  })
+  p.traverse(releaseMesh)
   scene.remove(p)
 }
 function init() {
@@ -406,6 +407,28 @@ function init() {
     sun = lighting(scene, mobile)
     movingShade = shadows(renderer)
     composer = cinema(renderer, scene, cam, weaponScene, handCam)
+    // Three restores its GL state first. The cached light and shadow maps
+    // still need real scene data before the next playable frame.
+    view.addEventListener('webglcontextlost', () => {
+      if (!paused()) pause()
+      recovery.showModal()
+      // Detach Three's disposal listeners now so a later arena change
+      // cannot try to delete old handles from the restored context.
+      scene.traverse(releaseMesh)
+      weaponScene.traverse(releaseMesh)
+      sun.shadow.dispose()
+    })
+    recovery.oncancel = (e) => e.preventDefault()
+    view.addEventListener('webglcontextrestored', () => {
+      renderer.shadowMap.needsUpdate = true
+      if (scene.userData.skyReady) scene.userData.onSkyReady()
+      if (phase !== 'menu' && me) {
+        renderTime = performance.now()
+        render()
+        last = performance.now()
+      }
+      recovery.close()
+    })
     size()
     models = weapons.slice(0, 3).map((w, i) => {
       let g = composer.model(gun(i))
@@ -518,7 +541,13 @@ $('sound').onclick = () => {
   fx.tone()
   save()
 }
+const touches = new Map()
 function resetInput() {
+  // A thumb can still be down when the second one opens a menu.
+  for (const [el, id] of touches) {
+    if (el.hasPointerCapture(id)) el.releasePointerCapture(id)
+  }
+  touches.clear()
   if (me?.kit) me.kit.burst = me.kit.charge = 0
   fire = ads = queued = mouseDrag = spy = false
   joyX = joyY = 0
@@ -1253,6 +1282,7 @@ function lookBy(dx, dy) {
   mouseKick = clamp(mouseKick + dx * 0.00018, -0.046, 0.046)
 }
 addEventListener('keydown', (e) => {
+  if (recovery.open) return
   let k = e.code
   if (
     (!paused() || modal === 'lens' || modal === 'settings') &&
@@ -1371,20 +1401,19 @@ $('scores').onclick = () => {
   else $('score').hidden = true
 }
 function pad(id, down, move, up) {
-  let el = $(id),
-    current = null
+  const el = $(id)
   el.onpointerdown = (e) => {
-    if (current !== null || paused() || (e.pointerType == 'mouse' && id == 'view')) return
-    current = e.pointerId
-    el.setPointerCapture(current)
+    if (touches.has(el) || paused() || (e.pointerType === 'mouse' && id === 'view')) return
+    el.setPointerCapture(e.pointerId)
+    touches.set(el, e.pointerId)
     down(e)
   }
   el.onpointermove = (e) => {
-    if (e.pointerId == current) move?.(e)
+    if (touches.get(el) === e.pointerId) move?.(e)
   }
   el.onlostpointercapture = (e) => {
-    if (current == e.pointerId) {
-      current = null
+    if (touches.get(el) === e.pointerId) {
+      touches.delete(el)
       up?.()
     }
   }
@@ -3187,7 +3216,7 @@ function waiting() {
   const preparing = room
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      if (room !== preparing || modal !== 'lobby' || duelMatch) return
+      if (recovery.open || room !== preparing || modal !== 'lobby' || duelMatch) return
       try {
         init()
       } catch (e) {
@@ -3249,6 +3278,7 @@ function lobbyStatus() {
   if (!room.host && ok) $('go').textContent = 'Ready'
 }
 function launchDuel(id) {
+  if (recovery.open) return
   duelMatch = id
   start()
   if (modal == 'error') {

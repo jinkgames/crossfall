@@ -26,6 +26,10 @@ export function shadows(renderer) {
     batch.setMatrixAt(batch.count++, node.matrixWorld)
   }
   let atlas
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    atlas?.dispose()
+    for (const batch of batches.values()) batch.dispose()
+  })
   return function draw(people, sun, resolution) {
     texel.value = 0
     if (!resolution) return

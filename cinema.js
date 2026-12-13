@@ -137,6 +137,13 @@ export function cinema(renderer, world, camera, hands, closeup) {
     targets.length = 1
     allocated = false
   }
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    release()
+    env.dispose()
+    plane.dispose()
+    visibility.value.dispose()
+    for (const shader of shaders) shader.dispose()
+  })
   try {
     engine = loadRenderer({ target, geometry, pass })
     const data = new Uint8Array(engine.memory.buffer)

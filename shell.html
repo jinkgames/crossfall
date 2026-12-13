@@ -325,6 +325,10 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel:has(#shelf) .aisles button{font-size:12px}
  #panel:has(#shelf) .item{gap:6px}
 }
+#recovery{background:#101a20;color:inherit;border:1px solid #ffffff40;border-top:3px solid var(--orange);padding:24px}
+#recovery small{color:#ffb57a}
+#recovery h2{margin:.18em 0 .4em}
+#recovery::backdrop{background:#041016eb}
 #entry{z-index:20;background:#0a1419;display:flex;flex-direction:column;justify-content:flex-end;padding:var(--edge);isolation:isolate}
 #entry img,#entry:before{inset:0;position:absolute;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(4px);transform:scale(1.05)}
 #entry:before{z-index:-1;content:'';background:linear-gradient(25deg,#02080cee,transparent 82%)}
@@ -345,6 +349,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 </style></head>
 <body>
 <canvas id="view"></canvas>
+<dialog id="recovery" aria-label="Restoring graphics"><small>Crossfall</small><h2>Restoring graphics…</h2>If this takes too long, reload the page.</dialog>
 <div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
 <div id="hud" class="screen" hidden>
 <div class="mono" hidden id="fps"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas>
