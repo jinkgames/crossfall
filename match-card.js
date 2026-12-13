@@ -1,32 +1,27 @@
 import { arenas, slug } from './arenas.js'
 import { emblems, tints } from './badges.js'
 import { circuit, marathon, courseLink, watch } from './circuit.js'
-import { copyCourse } from './challenge.js'
 
-// Compose from the embedded scene and the player's own result. This also
-// works from disk after the original room and the other players are gone.
-function printCard(canvas, image, player, result) {
+// The link contains only the course and an optional time to chase.
+// If clipboard access is unavailable leave a selected, readable link.
+export async function copyCourse(button, url, field) {
+  try {
+    await navigator.clipboard.writeText(url)
+    button.textContent = 'Link copied'
+  } catch {
+    field.hidden = false
+    field.value = url
+    field.select()
+    button.textContent = 'Select & copy'
+  }
+}
+
+const ink = '#0d202a',
+  paper = '#f5ead4',
+  ice = '#fef9e9'
+
+function press(canvas) {
   const c = canvas.getContext('2d')
-  const { map, run, score, other, race, friends, kills, deaths, when } = result
-  const won = race ? score === 1 : score > other
-  const ink = '#0d202a',
-    paper = '#f5ead4',
-    ice = '#fef9e9'
-  const color = tints[player.tint][1]
-  const stop = circuit.findIndex((s) => s.map === map)
-  const mode = run
-    ? result.stages === 20
-      ? 'CIRCUIT · MARATHON'
-      : 'DAILY CIRCUIT'
-    : race
-      ? result.stages === 20
-        ? 'GUN GAME · 20'
-        : 'GUN GAME'
-      : 'ELIMINATION'
-  const place = race ? '#' + score + ' / ' + other : score + ' – ' + other
-  const day = new Date(when)
-    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
-    .toUpperCase()
   const rect = (fill, x, y, w, h) => {
     c.fillStyle = fill
     c.fillRect(x, y, w, h)
@@ -55,6 +50,30 @@ function printCard(canvas, image, player, result) {
     c.fillStyle = fill
     c.fill()
   }
+  return { c, rect, type, crest, disk }
+}
+
+// Compose from the embedded scene and the player's own result. This also
+// works from disk after the original room and the other players are gone.
+function printCard(canvas, image, player, result) {
+  const { c, rect, type, crest, disk } = press(canvas)
+  const { map, run, score, other, race, friends, kills, deaths, when } = result
+  const won = race ? score === 1 : score > other
+  const color = tints[player.tint][1]
+  const stop = circuit.findIndex((s) => s.map === map)
+  const mode = run
+    ? result.stages === 20
+      ? 'CIRCUIT · MARATHON'
+      : 'DAILY CIRCUIT'
+    : race
+      ? result.stages === 20
+        ? 'GUN GAME · 20'
+        : 'GUN GAME'
+      : 'ELIMINATION'
+  const place = race ? '#' + score + ' / ' + other : score + ' – ' + other
+  const day = new Date(when)
+    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    .toUpperCase()
   rect(ink, 0, 0, 1440, 900)
   c.save()
   c.beginPath()
@@ -133,15 +152,103 @@ function printCard(canvas, image, player, result) {
   }
 }
 
-// Keep the result screen mounted under the print. A friend can still
-// leave or start a rematch while a player is looking at their card.
+// This is a view of the existing records. A new best updates the card
+// immediately, even if the original match has left Recent matches.
+function printCircuit(canvas, images, player, route, times, course) {
+  const { c, rect, type, crest, disk } = press(canvas)
+  const color = tints[player.tint][1]
+  const earned = times.filter(Boolean).length
+  const complete = earned === route.length
+  const accent = complete ? '#ffc466' : color
+  const muted = '#9eb7bf'
+  rect(ink, 0, 0, 1440, 900)
+  rect(accent, 48, 38, 1344, 6)
+  crest(0, 97, 118, 2.03, accent)
+  type('CROSSFALL', 157, 149, 79, ice, 'Anton', 360, 'left', true)
+  type('DAILY CIRCUIT', 553, 105, 25, muted)
+  type(course.toUpperCase() + (route === marathon ? '  /  20' : '  /  10'), 550, 155, 48, ice, 'Barlow')
+  type(complete ? 'CIRCUIT COMPLETE' : 'STOPS WON', 1392, 100, 24, accent, 'Plex', 300, 'right')
+  type(earned + ' / ' + route.length, 1392, 157, 49, ice, 'Plex', 296, 'right')
+  route.forEach((stop, i) => {
+    const x = 48 + (i % 5) * 272
+    const y = i < 5 ? 201 : 458
+    const time = times[i]
+    c.save()
+    c.translate(x, y)
+    rect('#1d333d', 0, 0, 256, 238)
+    if (!time) c.globalAlpha = 0.38
+    c.drawImage(images[i], 0, 0, 256, 162)
+    c.globalAlpha = 1
+    const shade = c.createLinearGradient(0, 40, 0, 162)
+    shade.addColorStop(0, '#08101900')
+    shade.addColorStop(1, '#081019f5')
+    rect(shade, 0, 40, 256, 122)
+    rect(time ? accent : ink, 0, 0, 56, 41)
+    type(stop.number, 28, 29, 24, time ? ink : muted, 'Plex', 48, 'center')
+    if (time) {
+      disk(222, 31, 20, ink)
+      c.beginPath()
+      c.moveTo(212, 31)
+      c.lineTo(220, 39)
+      c.lineTo(233, 23)
+      c.strokeStyle = accent
+      c.lineWidth = 5
+      c.stroke()
+    }
+    type(arenas[stop.map].name.toUpperCase(), 16, 145, 40, time ? ice : muted, 'Barlow', 222)
+    type(time ? watch(time) : '—', 16, 215, 41, time ? accent : muted, 'Plex', 224)
+    c.restore()
+  })
+  for (let x = 51; x < 1392; x += 21) rect(muted, x, 733, 10, 2)
+  disk(100, 813, 49, paper)
+  crest(player.emblem, 100, 813, 1.47, ink)
+  const next = route.find((s, i) => !times[i])
+  type(next ? 'NEXT STOP' : 'SUM OF BEST TIMES', 1392, 790, 23, muted, 'Plex', 390, 'right')
+  type(
+    next ? arenas[next.map].name.toUpperCase() : watch(times.reduce((sum, n) => sum + n, 0)),
+    1392,
+    853,
+    60,
+    accent,
+    next ? 'Barlow' : 'Plex',
+    435,
+    'right',
+  )
+  return (named) => {
+    rect(ink, 165, 747, 775, 142)
+    type(named ? 'CALLSIGN' : 'INSIGNIA', 181, 790, 23, muted)
+    type(
+      (named ? player.name : emblems[player.emblem][0]).toUpperCase(),
+      180,
+      853,
+      60,
+      ice,
+      'Barlow',
+      731,
+    )
+  }
+}
+
+export function circuitCard(player, route, postcards, from) {
+  const course = route === marathon ? 'Marathon' : 'Classic'
+  const times = route.map((s) => player.records[s.record])
+  const scores = route.map(
+    ({ map }, i) => arenas[map].name + ' ' + (times[i] ? watch(times[i]) : 'open'),
+  )
+  openCard(player, from, {
+    heading: 'Circuit card',
+    file: 'Circuit-' + course,
+    alt:
+      course +
+      '. ' +
+      scores.join(', ') +
+      (times.every(Boolean) ? '. Total ' + watch(times.reduce((a, b) => a + b, 0)) : ''),
+    pictures: route.map((s) => postcards[s.map]),
+    print: (canvas, images) => printCircuit(canvas, images, player, route, times, course),
+  })
+}
+
 export function matchCard(player, result, source, from) {
-  const root = document.getElementById('panel')
-  const title = document.getElementById('panelTitle')
-  const back = document.getElementById('back')
-  const previous = { title: title.textContent, close: back.onclick, top: root.scrollTop }
-  const page = document.createElement('section')
-  page.className = 'matchCard'
   const target = result.score === 1 ? result.run : 0
   const link =
     result.run &&
@@ -150,6 +257,31 @@ export function matchCard(player, result, source, from) {
       (result.stages === 20 ? marathon : circuit).find((s) => s.map === result.map),
       target,
     )
+  openCard(player, from, {
+    heading: 'Match card',
+    file: slug(arenas[result.map]),
+    target,
+    link,
+    pictures: [source],
+    print: (canvas, [image]) => printCard(canvas, image, player, result),
+    alt:
+      arenas[result.map].name +
+      (result.race ? ', place ' + result.score + ' of ' : ', score ' + result.score + ' to ') +
+      result.other +
+      (result.stages === 20 ? ', Marathon' : '') +
+      (result.run ? ', time ' + watch(result.run) : ''),
+  })
+}
+
+// Keep the result screen mounted under the print. A friend can still
+// leave or start a rematch while a player is looking at their card.
+function openCard(player, from, { heading, file, alt, link, target, pictures, print }) {
+  const root = document.getElementById('panel')
+  const title = document.getElementById('panelTitle')
+  const back = document.getElementById('back')
+  const previous = { title: title.textContent, close: back.onclick, top: root.scrollTop }
+  const page = document.createElement('section')
+  page.className = 'matchCard'
   page.innerHTML =
     '<div class="proof"><canvas width="1440" height="900" role="img"></canvas></div>' +
     '<div class="cardActions"><button id="cardName" class="opt" aria-pressed="false">Add name</button>' +
@@ -158,31 +290,50 @@ export function matchCard(player, result, source, from) {
         (target ? 'Copy time link' : 'Copy course link') +
         '</button>'
       : '') +
+    '<button class="opt" id="cardShare" hidden>Share</button>' +
     '<button class="primary" id="cardSave" disabled>Save PNG</button></div>' +
     '<input type="text" aria-label="Challenge link" readonly hidden>' +
-    '<p role="status">The image stays on your device. Other players’ names are never included.</p>'
-  title.textContent = 'Match card'
+    '<p role="status">Your callsign stays hidden unless you choose Add name.</p>'
+  title.textContent = heading
   root.append(page)
   root.scrollTop = 0
   const find = (q) => page.querySelector(q)
   const canvas = find('canvas'),
     save = find('#cardSave'),
+    share = find('#cardShare'),
     name = find('#cardName')
-  const image = new Image()
   const note = find('p')
-  let named = false,
+  const filename = 'Crossfall-' + file + '.png'
+  let revision = 0,
+    named = false,
     label
   const draw = () => {
     label(named)
-    canvas.setAttribute(
-      'aria-label',
-      arenas[result.map].name +
-        (result.race ? ', place ' + result.score + ' of ' : ', score ' + result.score + ' to ') +
-        result.other +
-        (result.stages === 20 ? ', Marathon' : '') +
-        (result.run ? ', time ' + watch(result.run) : '') +
-        (named ? ', ' + player.name : ''),
-    )
+    canvas.setAttribute('aria-label', alt + (named ? ', ' + player.name : ''))
+    if (!navigator.share || !navigator.canShare) return
+    // Prepare before the click so the native sheet opens on the gesture.
+    // Never let a slower named export replace the anonymous version.
+    const current = ++revision
+    share.disabled = true
+    share.onclick = null
+    canvas.toBlob((png) => {
+      if (current !== revision || !page.isConnected || !png) return
+      const data = { files: [new File([png], filename, { type: 'image/png' })] }
+      try {
+        if (!navigator.canShare(data)) return
+      } catch {
+        return
+      }
+      share.hidden = share.disabled = false
+      share.onclick = async () => {
+        try {
+          await navigator.share(data)
+        } catch (error) {
+          if (error.name !== 'AbortError')
+            note.textContent = 'Sharing is unavailable. Use Save PNG instead.'
+        }
+      }
+    })
   }
   name.disabled = true
   if (link) find('#sendRun').onclick = (event) => copyCourse(event.currentTarget, link, find('input'))
@@ -194,7 +345,7 @@ export function matchCard(player, result, source, from) {
   }
   save.onclick = () => {
     const a = document.createElement('a')
-    a.download = 'Crossfall-' + slug(arenas[result.map]) + '.png'
+    a.download = filename
     a.href = canvas.toDataURL('image/png')
     a.click()
   }
@@ -205,11 +356,15 @@ export function matchCard(player, result, source, from) {
     root.scrollTop = previous.top
     from.focus({ preventScroll: true })
   }
-  image.src = source
-  Promise.all([image.decode(), document.fonts.ready])
+  const images = pictures.map((src) => {
+    const image = new Image()
+    image.src = src
+    return image
+  })
+  Promise.all([...images.map((image) => image.decode()), document.fonts.ready])
     .then(() => {
       if (!page.isConnected) return
-      label = printCard(canvas, image, player, result)
+      label = print(canvas, images)
       draw()
       name.disabled = save.disabled = false
     })

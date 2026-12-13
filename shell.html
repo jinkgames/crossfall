@@ -1457,8 +1457,10 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .distances button[aria-pressed=true]{background:#ffc182;color:#131d24}
 @media(hover:hover){.distances button[aria-pressed=false]:hover{background:#325161;color:#fff}}
 @media(max-height:460px) and (orientation:landscape){.distances button{font-size:14px;padding:5px 8px}}
-.routeHead small{font-size:clamp(9px,2.7vw,12px)}
-.routeHead small:last-child{color:var(--cyan)}
+#courseWins{font:500 clamp(10px,2.8vw,12px) Plex,monospace;text-transform:uppercase;white-space:nowrap;letter-spacing:.02em;color:var(--cyan);min-height:35px}
+#courseWins:disabled{opacity:.9}
+#courseWins:enabled{border-bottom:1px solid currentColor}
+@media(hover:hover){#courseWins:enabled:hover{color:white}}
 .routeGrid{display:grid;grid-template-columns:repeat(10,1fr);gap:min(.7vw,6px)}
 .routeGrid button{position:relative;min-width:0;height:clamp(34px,5.7vh,52px);padding:0;font:clamp(11px,3.4vw,16px) Plex,monospace;color:#c5d7df;background:#152d37;border:1px solid #fff3}
 .routeGrid button.featured:before{content:'';position:absolute;top:-4px;left:50%;width:7px;height:7px;background:#ff9845;transform:translateX(-50%) rotate(45deg);border:1px solid #192b34}
@@ -1479,7 +1481,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #runLink{width:100%;margin-top:8px}
 #pace{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding:.28em .8em;font-size:clamp(10px,1.5vh,14px);color:#ffcf8a;background:#0a141add;white-space:nowrap}
 #pace.passed{color:#c0cbce}
-.routeHead.complete small:last-child{background:#184950;padding:3px 6px 2px}
+#courseWins.complete{color:#ffc466}
 @media(prefers-reduced-motion:no-preference){
  .travel .arrive{animation:pullIn .42s ease-out}
  @keyframes pullIn{from{transform:scale(1.06);opacity:.5}}
@@ -1530,6 +1532,9 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .matchCard input{margin-top:10px}
 .matchCard .cardActions{display:flex;align-items:center;gap:8px}
 #dialog .cardActions button:is(.primary,.opt){flex:1;justify-content:center;min-width:0;font:clamp(16px,3.4vw,20px)/1.1 Barlow,sans-serif;margin:0;padding:4px 5px;height:clamp(44px,7.5vh,58px);letter-spacing:.035em}
+@media(max-width:490px) and (orientation:portrait){
+ .matchCard .cardActions:has(#sendRun):has(#cardShare:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 #dialog .cardActions [aria-pressed=true]{box-shadow:inset 0 -2px var(--cyan);color:var(--cyan)}
 @media(max-width:500px){#printResult{padding:6px;font-size:16px;gap:5px}#printResult svg{width:18px;height:18px}}
 @media(max-width:390px){#printResult span{display:none}#printResult{height:36px;width:36px}}
