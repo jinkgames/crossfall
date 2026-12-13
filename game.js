@@ -401,7 +401,7 @@ function init() {
     scene.userData.onSkyReady = () => {
       if (level) {
         movingShade(people, sun, 0)
-        composer.capture(S.map, people)
+        composer.capture(mapID, people)
       }
     }
     sun = lighting(scene, mobile)
@@ -441,19 +441,22 @@ function init() {
   people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
     newAgent(room && i ? S.size : i),
   )
-  if (mapID !== S.map || level.cheap !== (mobile || S.quality === 1)) {
+  // The room owns the arena for this match. Only the menu changes the
+  // player's saved selection, even when a result or setting is persisted.
+  const arena = room?.map ?? S.map
+  if (mapID !== arena || level.cheap !== (mobile || S.quality === 1)) {
     if (level) {
       dispose(level.root)
       quality()
     }
-    level = world(scene, S.map, mobile || S.quality === 1)
+    level = world(scene, arena, mobile || S.quality === 1)
     level.cheap = mobile || S.quality === 1
-    const woodlands = S.map === 2
-    scene.userData.district.value = S.map
-    scene.fog.density = woodlands ? 0.0125 : S.map === 1 ? 0.0084 : 0.008
-    scene.fog.color.set(woodlands ? 0xc4cab7 : S.map === 1 ? 0x647884 : 0xb2c6d2)
-    const night = S.map === 3,
-      port = S.map === 4
+    const woodlands = arena === 2
+    scene.userData.district.value = arena
+    scene.fog.density = woodlands ? 0.0125 : arena === 1 ? 0.0084 : 0.008
+    scene.fog.color.set(woodlands ? 0xc4cab7 : arena === 1 ? 0x647884 : 0xb2c6d2)
+    const night = arena === 3,
+      port = arena === 4
     if (night) {
       scene.fog.color.set(0x63758b)
       scene.fog.density = 0.0175
@@ -462,7 +465,7 @@ function init() {
       scene.fog.color.set(0xeee1ca)
       scene.fog.density = 0.0082
     }
-    sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 5.85 : S.map === 1 ? 4.97 : 3.34
+    sun.intensity = night ? 1.88 : port ? 4.05 : woodlands ? 5.85 : arena === 1 ? 4.97 : 3.34
     sun.color.set(night ? 0x94bafc : woodlands ? 0xffd591 : 0xffdfb3)
     lamp.intensity = night ? 1.65 : 3.45
     fill.color.set(woodlands ? 0xe1eddd : 0xe1eeff)
@@ -474,18 +477,18 @@ function init() {
       ? 0.82
       : woodlands
         ? 0.94
-        : S.map === 1
+        : arena === 1
           ? 0.93
           : 1.49
     blocks = level.blocks
     composer.prepare(S.quality !== 1 && S.lens)
     composer.bake(blocks)
     level.animate?.(weatherTime)
-    mapID = S.map
+    mapID = arena
     movingShade(people, sun, 0)
     renderer.shadowMap.needsUpdate = true
     navigation()
-    if (scene.userData.skyReady) composer.capture(S.map, people)
+    if (scene.userData.skyReady) composer.capture(arena, people)
   }
 }
 // The menu can compare levels without building geometry or starting WebGL.
@@ -548,7 +551,7 @@ function resume() {
   document.activeElement?.blur()
   if (phase != 'menu') {
     lock()
-    fx.air(true, S.map)
+    fx.air(true, mapID)
   }
 }
 function panel(id, title, body, back = resume) {
@@ -595,7 +598,7 @@ function photo() {
   if (!roaming || !scenic) return
   // Redraw the frozen frame immediately before reading the WebGL canvas.
   // Leaving preserveDrawingBuffer off avoids a copy on every gameplay frame.
-  composer.draw(false, S.map, S.quality, S.lens, mobile, skipCinema, weatherTime, lensWater)
+  composer.draw(false, mapID, S.quality, S.lens, mobile, skipCinema, weatherTime, lensWater)
   const button = $('snapshot')
   button.disabled = true
   view.toBlob(
@@ -613,7 +616,7 @@ function photo() {
       }
       panel(
         'photo',
-        maps[S.map],
+        maps[mapID],
         '<img id="print" alt="Captured scene"><a class="primary" id="downloadPhoto">Download JPEG</a>' +
           option('returnPhoto', 'Back to pause'),
         closePhoto,
@@ -621,7 +624,7 @@ function photo() {
       $('print').src = url
       $('downloadPhoto').href = url
       $('downloadPhoto').download =
-        'Crossfall-' + maps[S.map].replaceAll(' ', '-') + '-' + Date.now() + '.jpg'
+        'Crossfall-' + maps[mapID].replaceAll(' ', '-') + '-' + Date.now() + '.jpg'
       $('returnPhoto').onclick = closePhoto
     },
     'image/jpeg',
@@ -635,7 +638,7 @@ function pause() {
     'pause',
     'Paused',
     '<p>' +
-      maps[S.map] +
+      maps[mapID] +
       (roaming
         ? ' · Free roam'
         : ' · ' +
@@ -982,7 +985,7 @@ function options() {
       $('audioTest').textContent = 'Muted · Raise master volume'
       return
     }
-    fx.test(S.map)
+    fx.test(room?.map ?? S.map)
   }
   for (let k of ['sens', 'zoom', 'bob', 'vol', 'amb', 'cues'])
     $('i' + k).oninput = (e) => {
@@ -1541,7 +1544,7 @@ function move(a, dt, x, z) {
       }
     }
   if (p.y <= floor + 0.001) {
-    a.surface = floor === 0 && S.map === 2 ? 'grass' : floor === 0 && S.map === 3 ? 'wet' : surface
+    a.surface = floor === 0 && mapID === 2 ? 'grass' : floor === 0 && mapID === 3 ? 'wet' : surface
     if (a.vy < -3.8 && !stepping) {
       if (a.anim) {
         a.anim.heelRate -= Math.min(3.3, -a.vy * 0.41)
@@ -1716,7 +1719,7 @@ function nextRound() {
       yaw: a.team ? PI : 0,
       pitch: 0,
       ground: 0.1,
-      surface: S.map === 2 ? 'grass' : S.map === 3 ? 'wet' : 'stone',
+      surface: mapID === 2 ? 'grass' : mapID === 3 ? 'wet' : 'stone',
       walk: -0.18 * PI,
       stride: 1.17,
       draw: 0.21,
@@ -1812,7 +1815,7 @@ function end() {
     '<div class="recap"><div class="duelScore"><strong class="blue">' +
       side[0] +
       '</strong><div><small>' +
-      maps[S.map] +
+      maps[mapID] +
       '</small><br>' +
       round +
       ' rounds</div><strong class="red">' +
@@ -2533,7 +2536,7 @@ function render() {
     toEye.copy(cam.quaternion).invert()
     lamp.position.copy(sun.position).applyQuaternion(toEye)
     fill.position.set(0, 1, 0).applyQuaternion(toEye)
-    if (S.map === 3) {
+    if (mapID === 3) {
       // The same amber platform lights and cyan station sign that reflect
       // in the road also throw light onto the surfaces closest to the eye.
       const x = Math.abs(cam.position.x),
@@ -2544,21 +2547,21 @@ function render() {
       fill.groundColor.setRGB(0.21 + pool * 1.25, 0.28 + pool * 0.48 + stop * 0.74, 0.43 + stop)
     }
     const shade = !canopy.value && wall(eye(focus), sun.position.clone().normalize(), 48) < 38
-    const targetLight = (S.map === 3 ? 1.65 : S.map === 2 ? 4.2 : 3.65) * (shade ? 0.31 : 1)
+    const targetLight = (mapID === 3 ? 1.65 : mapID === 2 ? 4.2 : 3.65) * (shade ? 0.31 : 1)
     lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
     lamp.color.copy(sun.color)
     if (flash.visible && !reduced.matches) lamp.color.r += flashT * 12
   }
   movingShade(people, sun, dynamicShadows)
-  if (S.map === 3 && !reduced.matches && S.lens === 2) {
+  if (mapID === 3 && !reduced.matches && S.lens === 2) {
     const exposed = !level.root.userData.sheltered(cam.position)
     lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
   } else lensWater = 0
-  damp.value = S.map === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0
+  damp.value = mapID === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0
   level.root.userData.reflect?.(renderer, scene, cam)
   composer.draw(
     !hide,
-    S.map,
+    mapID,
     S.quality,
     S.lens,
     mobile,
@@ -2822,7 +2825,7 @@ function hud(self, a) {
               : '')
       : roaming
         ? time > 87
-          ? 'FREE ROAM<small>' + maps[S.map].toUpperCase() + '</small>'
+          ? 'FREE ROAM<small>' + maps[mapID].toUpperCase() + '</small>'
           : ''
         : phase == 'round'
           ? info
@@ -3046,11 +3049,7 @@ async function manual(host) {
     }
     $('accept').disabled = true
     try {
-      if (!host) {
-        r.map = S.map = data.map
-        refresh()
-        preview()
-      }
+      if (!host) r.map = data.map
       await r.signal(data.sdp)
       if (r.closed) return
       if (host) panel('code', 'Connecting', '<p>Waiting for your friend…</p>', exitRoom)
@@ -3114,11 +3113,6 @@ function duelMenu(invite) {
     r.open()
       .then(() => {
         if (room !== r) return
-        if (S.map !== r.map) {
-          S.map = r.map
-          refresh()
-          preview()
-        }
         waiting()
       })
       .catch((e) => {

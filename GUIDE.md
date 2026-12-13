@@ -97,7 +97,7 @@ Press **B** in a bot match or choose **Free roam** to try everything at no cost.
 - Pick one of six primaries and one of three sidearms. Triptych plays in three beats, Gemini in pairs. Helio charges for a moment before each pulse.
 - Choose one utility. Pulse briefly marks visible opponents. Surge keeps stamina full. Patch restores up to 35 health. Use your choice once per round, or as often as you like in Free roam.
 - The six optics range from a clean dot to a 4.5× scope. Magnification is relative to your chosen field of view. The twelve permanent upgrades stack until the end of the match. Optics and upgrades stay available away from base.
-- At the end of 90 seconds, the team with more players standing wins. Total remaining health breaks a tie. In Match setup or when hosting a duel, set everyone's starting health to 100%, 200% or 500%. A guest's solo preference stays unchanged.
+- At the end of 90 seconds, the team with more players standing wins. Total remaining health breaks a tie. In Match setup or when hosting a duel, set everyone's starting health to 100%, 200% or 500%. Guests keep their own solo arena and health settings when they return from a duel.
 
 The [community equipment list](https://begone.fandom.com/wiki/Weapons) was a reference for category breadth. Crossfall uses its own items, progression and abilities.
 
