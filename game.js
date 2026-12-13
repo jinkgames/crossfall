@@ -98,6 +98,7 @@ const icons = {
   duck: 'M4 9l8 7 8-7M4 20h16',
   reload: 'M20 12a8 8 0 1 1-2-5l2 2m0-6v6h-6',
 }
+const shieldIcon = new Path2D(icons.shield)
 const icon = (n) => '<svg viewBox="0 0 24 24"><path d="' + icons[n] + '"/></svg>'
 document
   .querySelectorAll('[data-icon]')
@@ -343,6 +344,7 @@ let models = [],
   sprint,
   aim,
   hit,
+  shieldHit,
   injury,
   delay,
   jumpT,
@@ -2481,7 +2483,7 @@ function nextRound() {
   } else if (!gunGame || round === 1) fx.round()
 }
 function resetLoadout() {
-  hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
+  shieldHit = hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
   me.kit ??= kit()
   Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
   slot = gunGame ? stageFor(me) : primary
@@ -2863,6 +2865,7 @@ function hitFeedback(a, b, head) {
     me.from = a.p.clone()
   }
   if (a == me) {
+    shieldHit = 0
     hit = 0.16
     headshot = head
     fx.hit(!b.hp)
@@ -2960,6 +2963,13 @@ function shoot() {
   if (room) shots++
   if (party) me.actions++
   if (target) {
+    // Show contact with the protection we can see. Only the normal
+    // damage feedback (from the host in a party) can award a hit.
+    if (target.shield > 0) {
+      if (shieldHit <= 0) fx.deflect()
+      shieldHit = 0.2
+      hit = 0
+    }
     const points = pointsFor(slot, where)
     if (room) {
       dealt += points
@@ -3337,6 +3347,7 @@ function update(dt) {
     a.dying = Math.max(0, a.dying - dt)
   }
   hit -= dt
+  shieldHit -= dt
   injury = Math.max(0, injury - dt * 1.9)
   // Keep the remainder of the current tick across consecutive actions.
   delay = Math.max(0, delay) - dt
@@ -3759,7 +3770,15 @@ function paint(dt) {
     }
     const out = a.hp ? 0 : 1 - a.dying / exitTime
     const opacity = 1 - smooth(out, 0.56, 1)
-    if (a.proxy) a.proxy.material.opacity = opacity
+    if (a.proxy) {
+      const material = a.proxy.material
+      material.opacity = opacity
+      const shield = wearer || !a.hp ? 0 : a.shield
+      material.userData.protection.set(
+        smooth(shield, 0, 0.18),
+        reduced.matches ? -2 : 2.35 - shield * 2.12,
+      )
+    }
     if (a.surface === 'air') {
       a.root.position.y -= a.rise
       const origin = a.root.position.clone().add(vec(0, 0.04, 0))
@@ -4170,6 +4189,19 @@ function hud(self, a) {
     ctx.fill()
     ctx.restore()
   }
+  if (self && shieldHit > 0) {
+    ctx.save()
+    // Keep the cue clear of the centre dot and expanding crosshair.
+    ctx.translate(m + 15, n - 34)
+    ctx.scale(0.8, 0.8)
+    ctx.globalAlpha = Math.min(1, shieldHit * 12)
+    ctx.fillStyle = '#051b2fc9'
+    ctx.strokeStyle = '#91ecff'
+    ctx.lineWidth = 2.5
+    ctx.fill(shieldIcon)
+    ctx.stroke(shieldIcon)
+    ctx.restore()
+  }
   if (self && hit > 0) {
     const r = 6 + 4 * (hit / 0.16) ** 2
     ctx.globalAlpha = Math.min(1, hit * 17)
@@ -4331,7 +4363,7 @@ function hud(self, a) {
       : noticeT > 0
         ? notice
         : gunGame && phase === 'active' && me.shield > 0
-          ? 'SHIELD · ' + me.shield.toFixed(1) + 's'
+          ? 'SHIELD · ' + Math.max(0.1, me.shield).toFixed(1) + 's'
           : self && me.hp && slot && !ammo[slot]
             ? stock[slot]
               ? 'RELOAD'

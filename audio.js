@@ -1443,6 +1443,23 @@ export function click(stage = 0) {
   )
   if (stage === 1) play('cloth', [[0, 0.28, 2400, 310, 0.26, 2, 0.021]], 1, 0.15)
 }
+// A soft falling interval, distinct from the rising score cue.
+export function deflect() {
+  play(
+    'deflect',
+    [
+      [0, 0.09, 2400, 720, 0.2, 2, 0.002],
+      [0, 0.25, 1332, 1292, 0.18],
+      [0.024, 0.26, 672, 636, 0.22],
+      [0.038, 0.2, 667, 632, 0.13],
+    ],
+    0.35,
+    0,
+    1,
+    0,
+    true,
+  )
+}
 export function hit(dead) {
   play(
     'hit',

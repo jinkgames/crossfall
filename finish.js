@@ -142,6 +142,7 @@ export function finish(material, style, marks) {
   material.metalness = held ? 0.36 : 0.04
   if (marks) material.addEventListener('dispose', () => marks.dispose())
   const pose = material.userData.pose
+  if (pose) material.userData.protection = new T.Vector2()
   if (world) material.userData.landscape = true
   material.customProgramCacheKey = () =>
     (pose ? 'rig' + pose.length : marks ? style + '-floor' : style) +
@@ -189,14 +190,18 @@ export function finish(material, style, marks) {
     if (pose) {
       // These joints are rigid. Fetch one local transform per vertex.
       s.uniforms.joints = { value: pose }
+      s.uniforms.protection = { value: material.userData.protection }
       s.vertexShader =
-        `attribute float joint;uniform mat4 joints[${pose.length}];\n` +
+        `attribute float joint;uniform mat4 joints[${pose.length}];varying float shieldY;\n` +
         s.vertexShader
           .replace(
             '#include <beginnormal_vertex>',
             'mat4 bone=joints[int(joint)];vec3 objectNormal=mat3(bone)*normal;',
           )
-          .replace('#include <begin_vertex>', 'vec3 transformed=(bone*vec4(position,1.)).xyz;')
+          .replace(
+            '#include <begin_vertex>',
+            'vec3 transformed=(bone*vec4(position,1.)).xyz; shieldY=transformed.y;',
+          )
       // Opaque screen-door fade. Keep the depth, color and wet reflection
       // passes in agreement without switching to a transparent shader.
       s.fragmentShader = s.fragmentShader.replace(
@@ -207,6 +212,7 @@ export function finish(material, style, marks) {
       )
     }
     s.fragmentShader =
+      (pose ? 'varying float shieldY;uniform vec2 protection;\n' : '') +
       (world ? '' : 'uniform sampler2D needlework;uniform vec4 crestInk;\n') +
       (marks ? 'uniform sampler2D markings;\n' : '') +
       (held
@@ -599,6 +605,21 @@ export function finish(material, style, marks) {
  float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
  float grazing=pow(1.-facing,3.);
  outgoingLight+=grazing*vec3(.19,.23,.26)*${held ? '.29' : actor ? '.31' : '.055'};
+ ${
+   pose
+     ? `
+ // One line of light travels up the posed body. Keep the actual surface
+ // depth, silhouette and shadows even through glass or in reflections.
+ if(protection.x>0.){
+   float width=max(.014,fwidth(shieldY));
+   float band=1.-smoothstep(.012,.107+width,abs(shieldY-protection.y));
+   float rim=(1.-facing)*(1.-facing);
+   vec3 light=vec3(.058,.62,.98)*(.19+1.25*rim)+vec3(.37,.79,1.08)*band*band;
+   outgoingLight=mix(outgoingLight,outgoingLight*vec3(.57,.91,1.)+light,protection.x);
+ }
+ `
+     : ''
+ }
  ${held ? 'outgoingLight+=vec3(.17,.196,.219)*pow(max(dot(normal,normalize(vec3(-.4,.7,.6))),0.),7.)*.27;outgoingLight+=vec3(.12,.135,.14)*bevel*chips*(1.-cloth)*(.21+.66*grazing);' : ''}
  ${
    held
