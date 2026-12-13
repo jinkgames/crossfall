@@ -1845,6 +1845,9 @@ function enterMatch(explore) {
     )
     return
   }
+  // Bake the close-up shading before play. A first promotion would
+  // otherwise spend an entire frame constructing a new model.
+  if (gunGame) race.stages.forEach(loadModel)
   raceStarts = gunGame ? race.starts(grid) : null
   me = people[0]
   side = [0, 0]

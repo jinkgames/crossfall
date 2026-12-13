@@ -249,6 +249,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
       micro.magFilter = T.LinearFilter
       micro.generateMipmaps = true
       micro.needsUpdate = true
+      renderer.initTexture(micro)
       m.userData.micro = micro
       return group
     },

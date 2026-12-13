@@ -8,6 +8,7 @@ import { grove, forestFloor } from './grove.js'
 import { finish, noiseTiles } from './finish.js'
 import { landscape } from './terrain.js'
 import * as T from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 export const vec = (x, y, z) => new T.Vector3(x, y, z)
 export const group = (p) => {
@@ -22,7 +23,9 @@ export function mesh(g, m, p, x, y, z) {
   return o
 }
 const unit = new T.BoxGeometry(),
-  bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.12)
+  // Index the shared bevel once. Each baked piece then transforms 92
+  // unique vertices while preserving the UV seams and hard normals.
+  bevel = mergeVertices(new RoundedBoxGeometry(1, 1, 1, 1, 0.12), 1e-7)
 const materials = {}
 export function box(p, x, y, z, w, h, d, c, b = false) {
   let o = mesh(
