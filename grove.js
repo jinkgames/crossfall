@@ -27,19 +27,42 @@ function timber() {
     roll = seed(15317)
   a.fillStyle = '#65462f'
   a.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 1900; i++) {
+  // A short, repeating length of split bark. Continue flakes across
+  // the top edge, leaving the column of end grain outside the repeat.
+  for (let i = 0; i < 2600; i++) {
     const x = roll() * 384,
-      y = roll() * 594 - 82,
-      h = 7 + roll() * 103,
-      w = 0.7 + roll() * 6
-    a.fillStyle = ['#25181170', '#a1835a80', '#c1b38e40', '#160e09a0', '#62463190'][i % 5]
-    a.beginPath()
-    a.moveTo(x, y)
-    a.lineTo(x + w, y + 0.31 * h)
-    a.lineTo(x + w * 0.8 - 2, y + 0.59 * h)
-    a.lineTo(x + roll() * 6 - 3, y + h)
-    a.lineTo(x - 1, y + 0.56 * h)
-    a.fill()
+      y = roll() * 512,
+      h = 6 + roll() * 68,
+      w = 1 + roll() * 7,
+      split = roll() * 7 - 3
+    a.fillStyle = ['#241b18aa', '#aa805aaa', '#d3be9059', '#2216119a', '#785941ae'][i % 5]
+    for (let v = y; v + h >= 0; v -= 512) {
+      a.beginPath()
+      a.moveTo(x, v)
+      a.lineTo(x + w, v + 0.31 * h)
+      a.lineTo(x + w * 0.8 - 2, v + 0.59 * h)
+      a.lineTo(x + split, v + h)
+      a.lineTo(x - 1, v + 0.56 * h)
+      a.fill()
+      if (i % 4 === 0) {
+        a.strokeStyle = '#d4b58c87'
+        a.stroke()
+      }
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = roll() * 360 + 9,
+      y = roll() * 512
+    for (let j = 0; j < 52; j++) {
+      const v = y + 30 * (roll() - 0.5)
+      a.fillStyle = j % 3 ? '#bfb99467' : '#53644795'
+      a.fillRect(
+        x + (roll() - 0.5) * 14 + 5 * Math.sin(v * 0.17),
+        (v + 512) % 512,
+        1 + roll() * 3,
+        1 + roll() * 3,
+      )
+    }
   }
   for (let row = 0; row < 4; row++) {
     a.save()
@@ -74,6 +97,7 @@ function timber() {
     a.restore()
   }
   const t = texture(a)
+  t.wrapT = T.RepeatWrapping
   t.anisotropy = 4
   return new T.MeshStandardMaterial({ map: t })
 }
@@ -494,17 +518,34 @@ export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, s
   const tar = 0x363934,
     pale = 0xebd9ae
   bark ??= timber()
-  function log(a, b, r, tip, cut = -1) {
-    const piece = pipe(a, b, r, bark, tip, cut >= 0 ? 20 : r > 0.15 ? 14 : 7)
+  const direction = new T.Vector3()
+  function log(a, b, r, tip, cut = -1, top = false) {
+    // A rooted trunk and fine twigs terminate in soil, wood or foliage.
+    // The forks and sawn ends can be seen edge-on and keep their caps.
+    const sides = cut >= 0 ? 20 : r > 0.15 ? 14 : 7
+    const piece = pipe(a, b, r, bark, tip, sides, cut < 0 && (r > 0.15 || tip < 0.03))
     const { uv, normal } = piece.geometry.attributes
-    piece.rotateY((a[2] + a[1]) * 2.27)
+    const phase = (a[2] + a[1]) * 2.27
+    piece.rotateY(phase)
+    const span = piece.geometry.parameters.height * 0.68
+    const shade = cut >= 0 ? new T.BufferAttribute(new Float32Array(uv.count * 3), 3) : null
+    if (shade) piece.geometry.setAttribute('color', shade)
+    const lightness = 0.94 + 0.09 * Math.sin(phase * 5)
     // Leave a narrow gutter between the cut faces and the bark to protect the mip levels.
     for (let i = 0; i < uv.count; i++) {
       const u = uv.getX(i),
         v = uv.getY(i)
-      if (cut >= 0 && Math.abs(normal.getY(i)) > 0.99)
-        uv.setXY(i, (388 + u * 120) / 512, (cut * 128 + 4 + v * 120) / 512)
-      else uv.setX(i, 0.01 + u * 0.714)
+      const cap = Math.abs(normal.getY(i)) > 0.99
+      if (cut >= 0 && cap) uv.setXY(i, (388 + u * 120) / 512, (cut * 128 + 4 + v * 120) / 512)
+      else uv.setXY(i, 0.01 + u * 0.714, v * span + phase)
+      if (shade) {
+        // The stacked pieces meet along their upper and lower edges.
+        // Keep the exposed top convex and the flat sawn ends bright.
+        const { y } = direction.fromBufferAttribute(normal, i).applyQuaternion(piece.quaternion)
+        const occlusion = top && y > 0 ? 0 : y ** 4
+        const light = cap ? 1 : (1 - 0.8 * occlusion) * (lightness + 0.15 * y)
+        shade.setXYZ(i, light, light, light)
+      }
     }
   }
   function trunk(x, z, h, near = true) {
@@ -529,6 +570,8 @@ export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, s
           0.021 + r() * 0.024,
           j % 3 ? 0x433624 : 0x6d5744,
           0.012,
+          5,
+          true,
         )
       }
       for (let j = 0; j < 6; j++) {
@@ -539,6 +582,8 @@ export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, s
           0.112,
           0x493922,
           0.057,
+          7,
+          true,
         )
       }
     }
@@ -645,12 +690,22 @@ export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, s
         for (let row = 0; row < 2; row++) {
           const center = z - 0.02 + row * 0.38
           const length = 2.26 + 0.023 * Math.sin(j * 7.91 + center)
-          log([x - length, y, center], [x + length, y, center], 0.194, 0.193, (j + row) % 4)
+          log([x - length, y, center], [x + length, y, center], 0.194, 0.193, (j + row) % 4, j === n - 1)
         }
       }
-      for (let i of [-1, 1])
-        for (let t of [-1, 1])
-          trim(x + i * 1.65, n * 0.206, z + 0.17 + t * 0.41, 0.13, n * 0.412, 0.11, tar)
+      for (const i of [-1, 1]) {
+        const post = x + i * 1.65,
+          height = n * 0.38
+        trim(post, height + 0.013, z + 0.17, 0.176, 0.042, 0.99, steel)
+        for (const t of [-1, 1]) {
+          const edge = z + 0.17 + t * 0.41
+          trim(post, height * 0.5, edge, 0.13, height, 0.11, tar)
+          for (const y of [0.13, height - 0.13]) {
+            trim(post, y, edge + t * 0.055, 0.15, 0.133, 0.019, steel)
+            trim(post, y, edge + t * 0.07, 0.057, 0.057, 0.026, 0x989285)
+          }
+        }
+      }
       const b = new T.Box3(
         new T.Vector3(x - 2.26, 0, z - 0.2),
         new T.Vector3(x + 2.26, n * 0.38, z + 0.54),

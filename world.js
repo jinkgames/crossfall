@@ -35,11 +35,11 @@ export function box(p, x, y, z, w, h, d, c, b = false) {
   o.scale.set(w, h, d)
   return o
 }
-export function rod(p, a, b, r, c, r2 = r, n = 10) {
+export function rod(p, a, b, r, c, r2 = r, n = 10, openEnded = false) {
   let v = b.clone().sub(a),
     mid = a.clone().lerp(b, 0.5),
     o = mesh(
-      new T.CylinderGeometry(r2, r, v.length(), n),
+      new T.CylinderGeometry(r2, r, v.length(), n, 1, openEnded),
       c.isMaterial ? c : (materials[c] ??= new T.MeshStandardMaterial({ color: c })),
       p,
       ...mid.toArray(),
@@ -92,6 +92,7 @@ export function bake(root, lit = true, edges = lit) {
       normalMatrix.getNormalMatrix(part.matrixWorld)
       if (skin) skin.fill(part.userData.arm || 0, base, base + len)
       if (a.uv) uv.set(a.uv.array, base * 2)
+      if (a.color) color.set(a.color.array, base * 3)
       for (let i = 0; i < len; i++) {
         const at = base + i
         p.fromBufferAttribute(a.position, i)
@@ -110,7 +111,7 @@ export function bake(root, lit = true, edges = lit) {
         }
         p.applyMatrix4(part.matrixWorld).toArray(pos, at * 3)
         n.applyNormalMatrix(normalMatrix).toArray(normal, at * 3)
-        part.material.color.toArray(color, at * 3)
+        if (!a.color) part.material.color.toArray(color, at * 3)
       }
       if (src) for (let i = 0; i < src.length; i++) index[cursor++] = base + src[i]
       else for (let i = 0; i < len; i++) index[cursor++] = base + i
@@ -325,7 +326,8 @@ export function world(scene, arena, cheap = false) {
     overhangs.push(part)
     return part
   }
-  let pipe = (a, b, r, c, r2 = r, sides) => rod(solid, vec(...a), vec(...b), r, c, r2, sides)
+  let pipe = (a, b, r, c, r2 = r, sides, openEnded) =>
+    rod(solid, vec(...a), vec(...b), r, c, r2, sides, openEnded)
   function line(a, b, r, c) {
     rod(vil, vec(...a), vec(...b), r, c, r, 6)
   }
