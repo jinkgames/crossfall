@@ -24,11 +24,27 @@ export function database(file = ':memory:') {
   }
   return {
     close: () => db.close(),
+    // D1 executes a batch in one transaction, including constraint checks.
+    batch(statements) {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const results = statements.map((st) => st.all())
+        db.exec('COMMIT')
+        return results
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
     prepare(sql) {
       const st = db.prepare(sql)
       return {
         bind(...args) {
-          return { run: () => st.run(...args), first: () => st.get(...args) }
+          return {
+            run: () => st.run(...args),
+            first: () => st.get(...args),
+            all: () => ({ results: st.all(...args) }),
+          }
         },
       }
     },

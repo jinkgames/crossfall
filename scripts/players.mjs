@@ -72,4 +72,6 @@ assert.equal(options.authenticatorSelection.userVerification, 'required')
 // A new passkey has only been offered. The browser hasn't verified it.
 assert.deepEqual(await (await request({ action: 'load' })).json(), { id: null })
 assert.equal((await request({ action: 'save', profile: merged })).status, 401)
-console.log('PASS • a passkey prompt alone cannot open or save a profile')
+assert.equal((await request({ action: 'begin', kind: 'backup' })).status, 401)
+assert.equal((await request({ action: 'begin', kind: 'keep' })).status, 401)
+console.log('PASS • a passkey prompt alone cannot open, save or change the keys on a profile')

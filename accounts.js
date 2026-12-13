@@ -59,13 +59,13 @@ export async function player(request, db, body) {
   const now = Date.now()
   const sql = (q, ...args) => db.prepare(q).bind(...args)
   const session = await read('session')
-  const current =
-    session &&
-    (await sql(
-      'SELECT id, credential, revision, profile FROM players JOIN player_sessions ON player=id WHERE digest=? AND expires>?',
+  const active = () =>
+    sql(
+      'SELECT id, revision, profile FROM players JOIN player_sessions ON player=id WHERE digest=? AND expires>?',
       session,
-      now,
-    ).first())
+      Date.now(),
+    ).first()
+  const current = session && (await active())
   const { action, kind } = body
   const missing = () => fail('Sign in again to save your changes.', 401)
   if (action === 'load') return reply(current ? data(current) : { id: null })
@@ -92,52 +92,77 @@ export async function player(request, db, body) {
     if (recent.includes(body.next)) return reply({ ...data(current), accepted: true })
     if (recent[0] !== body.rev) return reply(data(current), 409)
     const saved = await sql(
-      'UPDATE players SET profile=?, revision=? WHERE id=? AND revision=? RETURNING id, revision, profile',
+      `UPDATE players SET profile=?, revision=? WHERE id=? AND revision=?
+       AND EXISTS (SELECT 1 FROM player_sessions WHERE digest=? AND player=players.id AND expires>?)
+       RETURNING id, revision, profile`,
       JSON.stringify(profile(body.profile)),
       [body.next, ...recent.slice(0, 15)].join(','),
       current.id,
       current.revision,
+      session,
+      Date.now(),
     ).first()
     if (saved) return reply(data(saved))
-    const fresh = await sql('SELECT id,revision,profile FROM players WHERE id=?', current.id).first()
+    const fresh = await active()
     if (!fresh) return missing()
     if (fresh.revision.split(',').includes(body.next)) return reply({ ...data(fresh), accepted: true })
     return reply(data(fresh), 409)
   }
-  if (action === 'begin') {
-    if (!['create', 'login', 'erase'].includes(kind)) return fail('Invalid request.')
-    if (kind === 'erase') {
-      if (!current || current.id !== body.id) return missing()
-    } else if (current) return fail('Sign out of the current profile first.', 409)
-    await sql('DELETE FROM player_challenges WHERE expires<=?', now).run()
-    await sql('DELETE FROM player_sessions WHERE expires<=?', now).run()
-    const options =
-      kind === 'create'
-        ? await generateRegistrationOptions({
-            rpName: 'Crossfall',
-            rpID: hostname,
-            userName: callsign(body.name),
-            timeout: 90000,
-            attestationType: 'none',
-            supportedAlgorithmIDs: algorithms,
-            authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-          })
-        : await generateAuthenticationOptions({
-            rpID: hostname,
-            timeout: 90000,
-            userVerification: 'required',
-            allowCredentials: current ? [{ id: current.credential }] : undefined,
-          })
+  // Protect adding a passkey just like deleting one. The first prompt
+  // proves possession of an existing key. Only its successful finish can
+  // issue an "add" ticket, valid for this account and session only.
+  const binding = current ? current.id + '.' + session : null
+  const keys = async () =>
+    (await sql('SELECT credential AS id FROM player_passkeys WHERE player=?', current.id).all()).results
+  const registration = (name, existing) =>
+    generateRegistrationOptions({
+      rpName: 'Crossfall',
+      rpID: hostname,
+      userName: callsign(name),
+      userID: current ? b64.toBuffer(current.id) : undefined,
+      excludeCredentials: existing,
+      timeout: 90000,
+      attestationType: 'none',
+      supportedAlgorithmIDs: algorithms,
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    })
+  const issue = async (type, options) => {
     const token = secret()
     await sql(
       'INSERT INTO player_challenges(digest,challenge,kind,handle,expires) VALUES(?,?,?,?,?)',
       await digest(token),
       options.challenge,
-      kind,
-      options.user?.id ?? current?.id ?? null,
-      now + checkSeconds * 1000,
+      type,
+      binding ?? options.user?.id ?? null,
+      Date.now() + checkSeconds * 1000,
     ).run()
     return reply({ options }, 200, cookie('check', token, checkSeconds))
+  }
+  if (action === 'keys') {
+    if (!current || current.id !== body.id) return missing()
+    return reply({ count: (await keys()).length })
+  }
+  if (action === 'begin') {
+    const managing = ['backup', 'keep', 'others', 'erase'].includes(kind)
+    if (managing) {
+      if (!current || current.id !== body.id) return missing()
+    } else if (kind !== 'login' && kind !== 'create') return fail('Invalid request.')
+    else if (current) return fail('Sign out of the current profile first.', 409)
+    await sql('DELETE FROM player_challenges WHERE expires<=?', now).run()
+    await sql('DELETE FROM player_sessions WHERE expires<=?', now).run()
+    if (kind === 'create') return issue(kind, await registration(body.name))
+    const existing = managing ? await keys() : undefined
+    if (kind === 'backup' && existing.length >= 2)
+      return fail('Two passkeys are already saved. Keep one before adding another.', 409)
+    return issue(
+      kind,
+      await generateAuthenticationOptions({
+        rpID: hostname,
+        timeout: 90000,
+        userVerification: 'required',
+        allowCredentials: existing,
+      }),
+    )
   }
   if (action !== 'finish') return fail('Invalid request.')
   const ticket = await read('check')
@@ -159,9 +184,9 @@ export async function player(request, db, body) {
     expectedRPID: hostname,
     requireUserVerification: true,
   }
-  let row
-  if (kind === 'create') {
-    if (current) return denied()
+  let id
+  if (kind === 'create' || kind === 'add') {
+    if (kind === 'create' ? current : !current || challenge.handle !== binding) return denied()
     let check
     try {
       check = await verifyRegistrationResponse({ ...proof, supportedAlgorithmIDs: algorithms })
@@ -172,28 +197,55 @@ export async function player(request, db, body) {
     const { credential } = check.registrationInfo
     if (response.id !== credential.id || response.clientExtensionResults?.credProps?.rk === false)
       return denied()
-    row = await sql(
-      'INSERT INTO players(id,credential,public_key,counter,revision,profile) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id,revision,profile',
-      challenge.handle,
-      credential.id,
-      b64.fromBuffer(credential.publicKey),
-      credential.counter,
-      crypto.randomUUID(),
-      JSON.stringify(profile(body.profile)),
-    ).first()
-    if (!row) return fail('That passkey is already in use. Try signing in.', 409)
+    id = current?.id ?? challenge.handle
+    const key = [credential.id, id, b64.fromBuffer(credential.publicKey), credential.counter]
+    if (kind === 'add') {
+      // Two providers may finish simultaneously. Enforce the limit and
+      // recheck the session in the write, not just before the prompt.
+      const added = await sql(
+        `INSERT INTO player_passkeys(credential,player,public_key,counter)
+         SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM player_passkeys WHERE player=?)=1
+         AND EXISTS (SELECT 1 FROM player_sessions WHERE digest=? AND player=? AND expires>?)
+         ON CONFLICT DO NOTHING RETURNING player`,
+        ...key,
+        id,
+        session,
+        id,
+        Date.now(),
+      ).first()
+      return added
+        ? reply({ count: 2 })
+        : fail('Could not add this passkey. Check the saved passkeys and try again.', 409)
+    }
+    try {
+      // Keep the first key and its profile together on a failed write.
+      await db.batch([
+        sql(
+          'INSERT INTO players(id,revision,profile) VALUES(?,?,?)',
+          id,
+          crypto.randomUUID(),
+          JSON.stringify(profile(body.profile)),
+        ),
+        sql('INSERT INTO player_passkeys(credential,player,public_key,counter) VALUES(?,?,?,?)', ...key),
+      ])
+    } catch (error) {
+      if (/UNIQUE constraint failed/.test(error.message))
+        return fail('That passkey is already in use. Try signing in.', 409)
+      throw error
+    }
   } else {
     const account = await sql(
-      'SELECT id,credential,public_key,counter FROM players WHERE credential=?',
+      'SELECT player AS id,credential,public_key,counter FROM player_passkeys WHERE credential=?',
       response.id,
     ).first()
     if (
       !account ||
-      (kind === 'erase'
-        ? !current || current.id !== account.id || challenge.handle !== account.id
-        : current || response.response?.userHandle !== account.id)
+      (kind === 'login'
+        ? current || response.response?.userHandle !== account.id
+        : !current || current.id !== account.id || challenge.handle !== binding)
     )
       return denied()
+    id = account.id
     let check
     try {
       check = await verifyAuthenticationResponse({
@@ -208,24 +260,65 @@ export async function player(request, db, body) {
       return denied()
     }
     if (!check.verified) return denied()
-    if (kind === 'erase') {
-      await sql('DELETE FROM players WHERE id=?', account.id).run()
-      return reply({ id: null }, 200, cookie('session', '', 0))
-    }
-    row = await sql(
-      'UPDATE players SET counter=? WHERE id=? AND counter=? RETURNING id,revision,profile',
+    const verified = await sql(
+      'UPDATE player_passkeys SET counter=? WHERE credential=? AND player=? AND counter=? RETURNING player',
       check.authenticationInfo.newCounter,
-      account.id,
+      account.credential,
+      id,
       account.counter,
     ).first()
-    if (!row) return denied()
+    if (!verified) return denied()
+    if (kind === 'backup')
+      return issue('add', await registration(JSON.parse(current.profile).name, await keys()))
+    // Another browser can keep a different key or end this session
+    // while a user is in a prompt. Recheck both at the point of change.
+    if (kind === 'keep' || kind === 'others' || kind === 'erase') {
+      const allowed = `EXISTS (SELECT 1 FROM player_passkeys k JOIN player_sessions s ON s.player=k.player
+          WHERE k.credential=? AND k.player=? AND s.digest=? AND s.expires>?)`
+      const proofArgs = [account.credential, id, session, Date.now()]
+      if (kind === 'erase') {
+        const deleted = await sql(
+          'DELETE FROM players WHERE id=? AND ' + allowed + ' RETURNING id',
+          id,
+          ...proofArgs,
+        ).first()
+        if (!deleted) return missing()
+        return reply({ id: null }, 200, cookie('session', '', 0))
+      }
+      const changes = [
+        sql(
+          'DELETE FROM player_sessions WHERE player=? AND digest<>? AND ' + allowed,
+          id,
+          session,
+          ...proofArgs,
+        ),
+      ]
+      if (kind === 'keep')
+        changes.push(
+          sql(
+            'DELETE FROM player_passkeys WHERE player=? AND credential<>? AND ' + allowed,
+            id,
+            account.credential,
+            ...proofArgs,
+          ),
+        )
+      changes.push(sql('SELECT 1 WHERE ' + allowed, ...proofArgs))
+      const result = await db.batch(changes)
+      return result.at(-1).results.length ? reply({ ok: true }) : missing()
+    }
+    if (kind !== 'login') return denied()
   }
   const token = secret()
-  await sql(
-    'INSERT INTO player_sessions(digest,player,expires) VALUES(?,?,?)',
+  const joined = await sql(
+    `INSERT INTO player_sessions(digest,player,expires)
+     SELECT ?,player,? FROM player_passkeys WHERE credential=? AND player=? RETURNING player`,
     await digest(token),
-    row.id,
     Date.now() + sessionSeconds * 1000,
-  ).run()
+    response.id,
+    id,
+  ).first()
+  if (!joined) return denied()
+  const row = await sql('SELECT id, revision, profile FROM players WHERE id=?', id).first()
+  if (!row) return denied()
   return reply(data(row), 200, cookie('session', token, sessionSeconds))
 }
