@@ -299,6 +299,8 @@ export function coast(root, updates, cheap, trim, pipe, bake) {
     g.computeVertexNormals()
     root.add(new T.Mesh(g, m))
   }
+  // Keep the animated tide from retaining the four source meshes.
+  rocks.length = 0
   updates.push((t) => {
     m.uniforms.t.value = t
   })

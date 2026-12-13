@@ -27,6 +27,9 @@ export function foliage(root, shade = false) {
     ])
       g.setAttribute(k, new T.Float32BufferAttribute(a, n))
     g.setIndex(tri)
+    // The animation callback outlives this build. Release the scratch
+    // arrays now that Three owns the typed vertex and index buffers.
+    xyz.length = rgb.length = weight.length = tri.length = 0
     // For the field, derive the face normal after wind and foot contact
     // on the GPU. Most of its triangles are thinner than a pixel.
     if (shade) g.computeVertexNormals()
