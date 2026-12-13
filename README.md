@@ -30,13 +30,19 @@ Move with **WASD** and look with the mouse. Press **P** for pause and **V** for 
 
 **Waiting for friends?** A host can choose **Notify me** in a shared party, duel or Sky Mail room. Keep the tab open. Crossfall alerts you once if everyone gets ready while you’re away. [How alerts work](GUIDE.md#ready-alerts)
 
-**With two copies of the download**, choose **Play with friends → Host duel** on one device and **Join with code** on the other. Exchange both codes privately. This needs a working direct connection. [Duel instructions and privacy](GUIDE.md#connections-and-privacy) · [Party guide](GUIDE.md#host-a-party)
+**For a duel with two downloads**, open Crossfall.html in Chrome on both devices.
+
+1. Under **Play with friends**, the host picks the map and mode, chooses **Host duel** and sends the first code privately.
+2. The other player chooses **Join with code**, pastes the host’s code and sends the reply back.
+3. The host pastes the reply and selects **Connect**. The guest chooses **Ready up**, then the host starts the duel.
+
+If the direct connection stalls, use a shared browser room. It can relay the match. [Connections and privacy](GUIDE.md#connections-and-privacy) · [Party guide](GUIDE.md#host-a-party)
 
 The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is the earlier five-arena release. To play the new modes, use this branch’s download or [run the current server](#run-locally).
 
 ## From Firefly to Crown
 
-Each elimination advances you one stage. Respawn with your progress intact. **Marathon** opens with Firefly and finishes with Crown. **Classic** ends with a single Edge tag. See [both courses in order](GUIDE.md#gun-game).
+Each elimination advances you one stage. Respawn with your progress intact. **Marathon** opens with Firefly and finishes with Crown. **Classic** ends with a single Edge tag. Look for the [blue glow](screens/shield.jpg) on returning players. It fades after 1.25 seconds or as soon as they attack. See [both courses in order](GUIDE.md#gun-game).
 
 <details>
 <summary><strong>See the new gear</strong></summary>

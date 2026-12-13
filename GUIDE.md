@@ -217,7 +217,11 @@ In **Match setup** pick **Gun Game · Classic** or **Gun Game · Marathon**. Cho
 
 You can open setup with [Marathon](http://127.0.0.1:8731/?gun=20) or [Classic](http://127.0.0.1:8731/?gun=10) already selected on a running local preview. On another host, add `?gun=20` or `?gun=10` to the game URL. To play together use **Play with friends** and send the private invitation.
 
-Against bots, you return after a knockout in under two seconds with your progress intact. Your shield lasts 1.25 seconds or until you attack. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
+Against bots, you return after a knockout in under two seconds with your progress intact. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
+
+**Why did I see a shield?** In solo and party races, players glow blue for up to 1.25 seconds when they return. Attacking ends protection immediately. A shield beside your crosshair and a soft descending chime mean you made contact during protection. Only a regular hit marker confirms damage. Reduced motion keeps the blue outline and removes the moving band.
+
+![A staged Night Line playtest. Two players on the left glow blue. The player on the right has no protection. A small shield appears above and to the right of the crosshair.](screens/shield.jpg)
 
 Playing a friend? Choose **Gun Game** when hosting a room or creating a connection code. Each point advances the winner one stage. Both players restart at full health in a new part of the arena. In Classic they restart closer together once either player reaches Edge. Make sure both players are on a build that supports the selected course. The guest’s solo settings stay intact.
 
