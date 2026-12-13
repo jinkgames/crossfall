@@ -20,7 +20,7 @@ npm run test:rooms
 npm run preview
 ```
 
-Open http://127.0.0.1:8731 in two tabs. The preview uses in-memory SQLite. Rebuild with `npm run build` and reload after client edits. Restart the preview after server edits. Read [README.md](README.md) for the release overview and [GUIDE.md](GUIDE.md) for controls, movement measurements, design assumptions, references and build commands.
+Open http://localhost:8731 in two tabs. The preview saves to SQLite on disk. Use localhost for passkeys. See [the build notes](GUIDE.md#build) for the data path. Rebuild with `npm run build` and reload after client edits. Restart the preview after server edits. Read [README.md](README.md) for the release overview and [GUIDE.md](GUIDE.md) for controls, movement measurements, design assumptions, references and build commands.
 
 ## Where to work
 
@@ -31,6 +31,7 @@ Open http://127.0.0.1:8731 in two tabs. The preview uses in-memory SQLite. Rebui
 | GPU rendering | `scripts/renderer.cpp`, `cinema.js`, `finish.js`, `sun.js` |
 | Scenery and geometry | `world.js`, `cargo.js`, `terrain.js`, `grove.js`, `flora.js`, `districts.js`, `coast.js` |
 | Synthesized stereo sound | `audio.js`, [20-second listening sample](play/Crossfall-stereo.wav) |
+| Player saves, account service and insignia | `roster.js`, `progress.js`, `accounts.js`, `locker.js`, `badges.js`, `drizzle/0001_players.sql` |
 | Friend duels | `link.js`, `worker.js`, `drizzle/0000_duels.sql`, `preview.mjs`, `scripts/db.mjs` |
 | Bundling and verification | `build.mjs`, `package.json`, `scripts/*.mjs` |
 
@@ -38,9 +39,10 @@ C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes v
 
 ## Acceptance checks
 
-- Play all five arenas. Use Alder Mill for foliage, Foundry for skylight shadows, Night Line for rain and reflections, Sunport for water and directional surf, and Spillway for outdoor sightlines. Compare the gameplay captures in `screens/` at the same camera angle, resolution and settings. Use gameplay with HUD for comparisons. Photo mode in Free roam is for scenery inspection.
+- Play every arena. Use Alder Mill for foliage, Foundry for skylight shadows, Night Line for rain and reflections, Sunport for water and directional surf, and Spillway for outdoor sightlines. Compare the gameplay captures in `screens/` at the same camera angle, resolution and settings. Use gameplay with HUD for comparisons. Photo mode in Free roam is for scenery inspection.
 - Preserve 3v3, 5v5 and 6v6 with bots, 100/200/500% health, adjustable FOV, right-click or Q toggle and Hold zoom, touch controls, camera switching and the 30 Supply entries. Verify keyboard, pointer lock, pause, resume and touch layouts in both orientations.
 - Create a room at 500% HP, join through its invite, ready up and start. Confirm synchronized health, movement, pause, outcomes, rematch and room closure. Check WebRTC and relay behavior. A duel has two human seats. Larger matches use bots.
+- Check an existing local slot, a new player and an online profile separately. Confirm a finished match survives a preview restart and a fresh sign-in. Sign out and check that the local player still has their own scores.
 - Record browser, device, resolution, graphics preset and frame-time percentiles. Listen on headphones for movement, stereo direction, cue timing and clipping. Log any untested devices or paths. A prior short desktop sample showed 60 FPS at 1000 × 590. Physical mobile performance and production concurrency remain unverified. The local 250-room test simulates 500 seats and 10,000 updates. It cannot establish million-user capacity.
 - The prior blind still comparison scored Crossfall 8.4 outdoors and 8.3 indoors against 7.7 and 7.4. Those scores predate the latest lighting, trees and crates. The 9.9 goal is paused and unmet. If the owner resumes it, use independent blind comparisons with consistent framing and criteria. Rate motion and sound separately from stills.
 
@@ -48,4 +50,4 @@ C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes v
 
 Run both test commands again. Fix regressions, refresh affected screenshots and update GUIDE.md for changed behavior. Run `npm run package:offline` to refresh `play/Crossfall.html`. Keep the README in launch-announcement style. Commit a focused change and report the branch, commit, before/after evidence, test results, outstanding risks and next recommendation.
 
-The standalone HTML supports offline solo play. Hosted room links require the same-origin `/duel` handler and a D1 database bound as `DB`. The build produces `dist/server/index.js`, `dist/index.html` and migrations under `dist/drizzle/`. GitHub pushes and live deployments are separate. Use the owner’s authorized publishing workflow for deploys. Keep credentials, local hosting metadata, room tokens and private invites out of Git.
+The standalone HTML supports offline solo play with local profiles. Hosted room links and passkeys require the same-origin `/duel` and `/player` handlers respectively and a D1 database bound as `DB`. Apply the numbered migrations in order. Keep all preview databases private. The build produces `dist/server/index.js`, `dist/index.html` and migrations under `dist/drizzle/`. GitHub pushes and live deployments are separate. Use the owner’s authorized publishing workflow for deploys. Keep credentials, local hosting metadata, room tokens and private invites out of Git.

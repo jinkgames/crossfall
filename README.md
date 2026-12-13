@@ -58,6 +58,14 @@ Try **Settings → Lens effects → Cinema** for the full treatment. **Subtle** 
 
 Press **V** or tap the camera to switch between first person and a shoulder view. The camera pulls in at walls. Movement now blends through strides, sidesteps, jumps and landings. At the end of a match, see each round’s result and duration, choose a rematch or move your bot squad to the next arena.
 
+## Wear your colors
+
+Pick a callsign, choose your insignia and look down. The mark you picked is stitched into your glove. Switch to shoulder view to see it on your pack.
+
+[![Choosing a violet fox for Orbit in the player profile](screens/profile.jpg)](GUIDE.md#your-profile)
+
+Share a device with up to three local profiles. Each player has their own results and settings. Want to pick up on a different device? The new server build lets you copy a player to a passkey and sign back in on the same game site.
+
 ## Race through Gun Game
 
 One point left. Across the platform, the other player has the orange ring too.
@@ -96,7 +104,7 @@ npm run preview
 
 Run `npm run test:rooms` for a local relay isolation check across 250 rooms. This uses in-memory SQLite and measures no production traffic.
 
-Open [localhost](http://127.0.0.1:8731) in two tabs to try a duel. The preview uses an in-memory SQLite database. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
+Open [localhost](http://localhost:8731) in two tabs to try a duel. The local preview saves online profiles in a private SQLite file. See [how saves work](GUIDE.md#your-profile) before changing addresses. For solo play, `npm run build` also produces a self-contained `dist/index.html` you can open offline.
 
 Crossfall is an independent game built with Three.js and Web Audio. See [the design notes](GUIDE.md#reference-notes) for the movement references, original arena design and asset credits.
 
