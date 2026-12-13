@@ -212,7 +212,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
         hide(a.blob)
       }
       world.traverse((o) => {
-        if (o.isReflector) hide(o)
+        if (o.isReflector || o.material?.uniforms?.environment === lightProbe) hide(o)
       })
       capture.position.set(district === 3 ? -1 : 0, 2.23, 17.6)
       const auto = renderer.autoClear

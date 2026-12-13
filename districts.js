@@ -1,3 +1,4 @@
+import { storefronts } from './storefronts.js'
 import { scatter } from './scatter.js'
 import { coast } from './coast.js'
 import { foliage } from './flora.js'
@@ -45,6 +46,7 @@ export function district({
   const tile = tint(concrete, night ? 0x373b45 : 0xf0c28d)
   const glow = [],
     lit = [],
+    fronts = [],
     updates = [],
     fabric = foliage(root)
   function lamp(x, y, z, w, h, d, c, r) {
@@ -133,8 +135,8 @@ export function district({
     for (let j of [-1, 1]) {
       const p = z + j * 1.36
       trim(x, 1.76, p, w - 0.4, 1.34, 0.14, ink)
-      for (let k of [-1, 1])
-        trim(x + k * w * 0.22, 1.76, p + j * 0.084, w * 0.41, 1.18, 0.048, night ? 0x427082 : 0x385766)
+      fronts.push({ x, z: p + j * 0.087, w: w - 0.54, j, name })
+      trim(x, 1.76, p + j * 0.093, 0.074, 1.21, 0.06, ink)
       label(
         x,
         2.75,
@@ -242,7 +244,7 @@ export function district({
       wire(-19, 10.2, 4 * s, 19, 10.2, 3 * s, 2.5)
       wire(-19, 10.3, 4 * s, 19, 10.3, 4 * s, 2.3)
       // Staggered subway entrances, center ticket bridge and offset roof access.
-      kiosk(8.96 * s, 15 * s, s, 4.8, s > 0 ? 'NIGHT   MART' : 'CAFE   24', s > 0 ? green : red)
+      kiosk(8.96 * s, 15 * s, s, 4.8, s > 0 ? 'NIGHT MART' : 'CAFE 24', s > 0 ? green : red)
       kiosk(-11 * s, 4.4 * s, -s, 4.65, 'TICKETS', 0x445387)
       if (s > 0) gantry(0, 0, bridge.x * 2, bridge.y, bridge.z * 2, stucco)
       stairs(5 * s, 9.39 * s, 0, -s, 18, 3.6, steel)
@@ -276,6 +278,7 @@ export function district({
       crate(s * 3, 20 * s, 1.04, 1.85)
     } else portSide(s)
   }
+  storefronts(root, fronts, night, cheap)
   // Dynamic details are separate from the map's static shadow pass.
   if (night) {
     train(root, updates)
@@ -344,7 +347,7 @@ export function district({
       az + s * 1.194,
       3.38,
       0.52,
-      'PORTO   SOLE',
+      'PORTO SOLE',
       '#174873',
       '#ffeac1',
       s > 0 ? 0 : Math.PI,
