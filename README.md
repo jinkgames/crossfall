@@ -92,7 +92,7 @@ Share a device with up to three local profiles. Each player has their own result
 
 ![Six friends ready to play Gun Game on Saffron](screens/party.jpg)
 
-On a server running this build, open **Play with friends → Party · 2–6 friends**. Squad up against bots, split into rival teams or play Gun Game. **Friends only** starts with just the people you invited. No sign-in required. Finish a match and pick the next map together.
+On a server running this build, open **Play with friends → Party · 2–6 friends**. Squad up against bots, split into rival teams or play Gun Game. **Friends only** starts with just the people you invited. No sign-in required. If a guest refreshes mid-match, they have 20 seconds to return from the same tab. Finish a match and pick the next map together.
 
 [How to host a party](GUIDE.md#host-a-party)
 

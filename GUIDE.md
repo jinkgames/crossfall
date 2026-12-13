@@ -72,6 +72,10 @@ In **Elimination**, **Co-op** puts all friends on the same team against bots and
 
 In **Gun Game**, pick **Fill with bots** to race with up to 12 players or **Friends only** for a smaller field. The first player to clear all ten stages wins.
 
+**Accidental refresh** — In a running party match, select **Return to match** in the same tab within 20 seconds. The group sees your name and a countdown while the match waits. You return at the host’s last confirmed position with the same score. The game can play over the relay while it restores the direct link.
+
+The host needs to stay connected. This works when the browser can save a handoff in temporary tab storage as the game exits. Use the same profile. Opening the invite in a new tab won’t reclaim a seat. Leaving deliberately frees it immediately. If the window runs out, a bot takes over. A crash or an abrupt network loss can prevent recovery.
+
 Each guest connects to the host separately. **Mixed** on the host’s HUD means some friends are direct and some are on the relay. Select **Manage** in the lobby or **Party members** while paused to see each connection or release a seat. Share the link only with people you trust. A removed guest can use it again once the lobby opens.
 
 ## Play a friend
@@ -84,7 +88,7 @@ Each guest connects to the host separately. **Mixed** on the host’s HUD means 
 
 ## Connections and privacy
 
-Keep the match in the foreground. Both kinds of rooms expire after an hour. If disconnected, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
+Keep the match in the foreground. Both kinds of rooms expire after an hour. If the host disconnects or a duel closes, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
 
 **Direct** in the HUD means the browsers are exchanging updates directly. **Relay** means updates travel through the game service and may have more delay. On the standalone file, choose **Play with friends** and use **Host duel** on one device and **Join with code** on the other. Send the initial code privately, paste the reply back into the host window and select **Connect**. Code mode only works if the browsers can reach each other directly.
 
