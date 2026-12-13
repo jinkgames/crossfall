@@ -1153,6 +1153,11 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #riddle.tide [data-note]{min-height:36px;width:min(12vw,100px)}
  #riddle.tide .chords button span{font-size:14px}
 }
+
+#riddle .glass{position:fixed;left:50%;top:50%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none}
+.glass>div{position:absolute;left:50%;top:50%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;touch-action:manipulation;border-radius:50%}
+@media(hover:hover){.glass>div.inPlace{cursor:default}
+.glass>div:not(.inPlace):hover{box-shadow:inset 0 0 0 3px #fff4bdcf,0 0 9px #ffe18479}}
 </style></head>
 <body>
 <canvas id="view"></canvas>

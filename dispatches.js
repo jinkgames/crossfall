@@ -1,3 +1,5 @@
+import { ione } from './ione.js'
+import { pointer, nightStar, clockwork, playClock, orrery } from './clockwork.js'
 import { moss } from './moss.js'
 import { scallop, harbour, playHarbour, shoal } from './tide.js'
 import { laurel } from './laurel.js'
@@ -289,5 +291,74 @@ export const dispatches = [
     greeting: 'I could see your window from halfway across the world.',
     message:
       'I caught a letter in my net. “Dear tomorrow, please don’t come until I’m brave enough.” I sent it up the hill to Ione. It was addressed to the moon, and she lives closest.',
+  },
+  {
+    resident: ione,
+    scenery: orrery,
+    name: 'Ione',
+    home: [17.56, 3.6, -9.03],
+    portrait: 0.814,
+    angle: 1.985,
+    secret: [-7.093, 0, -1.066],
+    note: 'Ione’s night sky',
+    keepsake:
+      'Some stars take years to arrive. When you see one that’s only just come out, look up and wave. Somebody might have waved first.',
+    steps: [
+      {
+        start: [7.57, 0, 24.6, 0.008, -0.017],
+        goal: 'Find the hands of the clock',
+        action: 'Pick up',
+        kind: 'pointer',
+        build: pointer,
+        range: 4.13,
+        points: [
+          [7.04, 0, 20.99],
+          [7.512, 3.6, 11.083],
+        ],
+        line: 'Ione’s observatory! She wound the clock every evening, when the first stars came out.',
+        hint: 'Look for the two hands. One short, one long. Up the steps.',
+      },
+      {
+        start: [7.351, 3.6, 10.903, -1.296, -0.069],
+        goal: 'Gather the fallen stars',
+        action: 'Catch a star',
+        kind: 'star',
+        build: nightStar,
+        range: 4.118,
+        points: [
+          [10.937, 3.6, 9.789],
+          [13.94, 3.6, 7.737],
+          [14.211, 3.6, 3.111],
+          [13.83, 3.6, 0.739],
+        ],
+        line: 'A handful of stars for the face. Catch them before they fall off the roof!',
+        hint: 'Stay on the high gallery. There’s a golden star around the corner.',
+      },
+      {
+        start: [14.211, 3.6, 1.66, 0, -0.101],
+        goal: 'Mend the wish clock',
+        action: 'Inspect',
+        kind: 'clock',
+        build: clockwork,
+        play: playClock,
+        keep: true,
+        range: 3.916,
+        points: [[14.178, 3.6, -3.811]],
+        line: 'That picture! You used to draw it on everything. Even your shoes.',
+        hint: 'Each ring moves the ones inside it. Start outside, with the gold star at the top.',
+      },
+      {
+        start: [14.174, 3.6, -5.522, -0.763, -0.131],
+        goal: 'Find Ione by the dome',
+        action: 'Ask about tomorrow',
+        kind: 'keeper',
+        range: 3.733,
+        line: 'Four seventeen. Ione said we’d never miss our train. She promised.',
+        hint: 'Look for the little owl in the gallery below the big telescope.',
+      },
+    ],
+    greeting: 'You got so tall. And I haven’t aged a minute.',
+    message:
+      'You asked tomorrow to wait. I set the clock back one minute. And every minute after, I set it back again. You were seven, and afraid to go alone. There’s still a child on that platform. Will you go with them?',
   },
 ]

@@ -119,7 +119,7 @@ export function delivery({
     const floor = vec(...point)
     const at = floor.clone()
     let actor
-    if (build) actor = build(root, index, floor)
+    if (build) actor = build(root, index, floor, S)
     else if (kind === 'keeper') actor = keeper
     else if (kind === 'moth') actor = moth(root, index)
     else if (kind === 'box') actor = { root: letterbox(root) }
@@ -146,7 +146,7 @@ export function delivery({
     guide = postRoute(me, route, wall, walkable)
     bird = pip(root, S)
     keeper = job.resident(root)
-    scenery = job.scenery?.(root, job.home)
+    scenery = job.scenery?.(root, job.home, job.angle)
     keeper.root.position.set(...job.home)
     keeper.root.rotation.y = job.angle
     footShadow(root).position.copy(keeper.root.position).y += 0.018
@@ -154,7 +154,7 @@ export function delivery({
     for (const finished of job.steps.slice(0, step)) {
       if (!finished.keep) continue
       for (const [i, point] of finished.points.entries()) {
-        const actor = finished.build(root, i, vec(...point))
+        const actor = finished.build(root, i, vec(...point), S)
         actor.grow?.(1)
         garden.push(actor)
       }
