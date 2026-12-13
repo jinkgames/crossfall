@@ -1,3 +1,4 @@
+import { scatter } from './scatter.js'
 import { receive } from './sun.js'
 import { meadow } from './flora.js'
 import * as T from 'three'
@@ -676,6 +677,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   }
   const pineClock = batch(root, (fir ??= firTree()), spruce, true)
   const clock = batch(root, (canopy ??= leafCluster()), leaves, true)
+  if (!cheap) scatter(root, clock)
   const under = []
   const gen = seed(1470)
   for (let i = 0; i < (cheap ? 1140 : 4210); i++) {

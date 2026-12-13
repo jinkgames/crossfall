@@ -87,6 +87,19 @@ for(let m of [0,1,2,3,4]){
    }
    assert(contacts.length>=2 && contacts.every((foot,i)=>Math.abs(foot)===1 && foot!==contacts[i-1]))
    delete fx.step
+   // Check both soles on the frame that triggers the landing sound.
+   let landed=false
+   fx.land=()=>{landed=true}
+   keys={KeyW:true};jumpT=.16
+   for(let i=0;i<90&&!landed;i++){
+     player(1/90)
+     animateActor(me,1/90)
+     pose(me,false,blocks)
+   }
+   assert(landed)
+   for(const leg of me.legs) assert(Math.abs(new T.Box3().setFromObject(leg,true).min.y)<.01,
+     'both boots should touch the flat floor on landing')
+   delete fx.land
  }
  keys={};round=0
  while(!side.includes(4)&&round<9){

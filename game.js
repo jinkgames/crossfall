@@ -1543,7 +1543,10 @@ function move(a, dt, x, z) {
   if (p.y <= floor + 0.001) {
     a.surface = floor === 0 && S.map === 2 ? 'grass' : floor === 0 && S.map === 3 ? 'wet' : surface
     if (a.vy < -3.8 && !stepping) {
-      if (a.anim) a.anim.heelRate -= Math.min(3.3, -a.vy * 0.41)
+      if (a.anim) {
+        a.anim.heelRate -= Math.min(3.3, -a.vy * 0.41)
+        a.anim.plant = 'both'
+      }
       // Start a new support phase on contact, even after a standing jump.
       a.walk = (Math.round(a.walk / PI) % 2) * PI
       if (a === me) fx.land(a.surface, -a.vy)
@@ -1980,7 +1983,9 @@ function footfall(a, distance, dt) {
   a.walk += (distance * PI) / a.stride
   const beat = Math.floor(a.walk / PI)
   if (beat === before) return 0
-  return beat % 2 ? 1 : -1
+  const foot = beat % 2 ? 1 : -1
+  if (a.anim) a.anim.plant = foot
+  return foot
 }
 function player(dt) {
   let a = me
@@ -2354,7 +2359,7 @@ function render() {
     level.animate?.(ticks)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
-  fx.listen(focus.p, focus.yaw, level.root.userData.train, focus === me && me.hp ? me.energy : 100)
+  fx.listen(focus.p, focus.yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
@@ -2434,7 +2439,10 @@ function render() {
       }
     }
     a.blob.visible = a.root.visible
-    if (!a.root.visible && (!dynamicShadows || (!a.hp && a.dying <= 0))) continue
+    if (!a.root.visible && (!dynamicShadows || (!a.hp && a.dying <= 0))) {
+      a.anim.plant = 0
+      continue
+    }
     if (a.root.visible) {
       a.blob.position.copy(a.p)
       if (a.surface === 'air') {
@@ -2459,6 +2467,7 @@ function render() {
       (!a.root.visible && a !== focus) ||
         distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming),
       blocks,
+      !reduced.matches && level.root.userData.contact,
     )
   }
   let k = self ? slot : 2
@@ -2542,7 +2551,7 @@ function render() {
   }
   movingShade(people, sun, dynamicShadows)
   if (S.map === 3 && !reduced.matches && S.lens === 2) {
-    const exposed = wall(cam.position, vec(0, 1, 0), 22) > 21
+    const exposed = !level.root.userData.sheltered(cam.position)
     lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
   } else lensWater = 0
   damp.value = S.map === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0

@@ -18,6 +18,7 @@ let rail,
   acousticTick = 0,
   screened,
   rain,
+  rainFilter,
   surf,
   surfPan,
   nextWave = 0,
@@ -63,7 +64,12 @@ function atmosphere() {
   wind = gain(bed, 0)
   motor = gain(bed, 0)
   woods = gain(bed, 0)
-  rain = gain(bed, 0)
+  rainFilter = ctx.createBiquadFilter()
+  rainFilter.type = 'lowpass'
+  rainFilter.Q.value = -4
+  rainFilter.frequency.value = 15500
+  rainFilter.connect(bed)
+  rain = gain(rainFilter, 0)
   surfPan = panTo(bed, 0)
   surf = gain(surfPan, 0)
   railPan = panTo(bed, 0)
@@ -179,7 +185,7 @@ function harbor(p, yaw) {
 }
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, train, stamina = 100) {
+export function listen(p, yaw, { train, sheltered }, stamina = 100) {
   if (!ctx || !running || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && volumeLevel && ambience && ctx.currentTime > nextBreath) {
@@ -211,8 +217,9 @@ export function listen(p, yaw, train, stamina = 100) {
   const level = Math.max(0, 1 - distance / 43) ** 2
   fade(rail, level, 0.14)
   railTone.frequency.setTargetAtTime(84 + (9 * dx) / distance, ctx.currentTime, 0.084)
-  const sheltered = Math.abs(p.x) < 5.85 && Math.abs(p.z) < 1.9 && p.y < 3.26
-  fade(rain, sheltered ? 0.46 : 1, 0.15)
+  const covered = sheltered(p)
+  fade(rain, covered ? 0.59 : 1, 0.15)
+  rainFilter.frequency.setTargetAtTime(covered ? 1740 : 15500, ctx.currentTime, 0.11)
   if (level > 0.024 && nextRail < ctx.currentTime && ambience && volumeLevel) {
     nextRail = ctx.currentTime + 0.428
     if (!bank.has('wheel'))

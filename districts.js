@@ -1,3 +1,4 @@
+import { scatter } from './scatter.js'
 import { coast } from './coast.js'
 import { foliage } from './flora.js'
 import * as T from 'three'
@@ -23,6 +24,8 @@ export function district({
   night,
   blocks,
 }) {
+  // Half widths and deck height of the station at the center of Night Line.
+  const bridge = new T.Vector3(5.9, 3.6, 1.92)
   const ink = 0x24303c,
     ochre = 0xf3a53e,
     cream = 0xfce2ae,
@@ -242,7 +245,7 @@ export function district({
       // Staggered subway entrances, center ticket bridge and offset roof access.
       kiosk(8.96 * s, 15 * s, s, 4.8, s > 0 ? 'NIGHT   MART' : 'CAFE   24', s > 0 ? green : red)
       kiosk(-11 * s, 4.4 * s, -s, 4.65, 'TICKETS', 0x445387)
-      if (s > 0) gantry(0, 0, 11.8, 3.6, 3.84, stucco)
+      if (s > 0) gantry(0, 0, bridge.x * 2, bridge.y, bridge.z * 2, stucco)
       stairs(5 * s, 9.39 * s, 0, -s, 18, 3.6, steel)
       for (let j of [-1, 1]) {
         trim(j * 4.85, 5.19, 1.72 * s, 0.145, 3.22, 0.146, ink)
@@ -275,7 +278,7 @@ export function district({
   if (night) {
     train(root, updates)
     lightBatches(root, lit, glow)
-    weather(root, cheap, updates)
+    weather(root, cheap, updates, bridge)
   } else {
     coast(root, updates, cheap, trim, pipe)
     seascape(root, updates, cheap)
@@ -499,13 +502,16 @@ function mirrorPlane(root, w, d, y, textureWidth, textureHeight) {
   root.add(plane)
   return plane
 }
-function weather(root, cheap, updates) {
+function weather(root, cheap, updates, bridge) {
   const mirror = mirrorPlane(root, 44, 58, 0.009, cheap ? 256 : 576, cheap ? 144 : 324)
   const mat = mirror.material
   mat.transparent = true
   mat.depthWrite = false
+  root.userData.sheltered = (p) => p.y < bridge.y && Math.abs(p.x) < bridge.x && Math.abs(p.z) < bridge.z
+  mat.uniforms.roof = { value: bridge }
   mat.uniforms.grit = { value: noiseTexture() }
   mat.uniforms.clock = { value: 0 }
+  if (!cheap) scatter(root, mat.uniforms.clock, mirror)
   mat.vertexShader =
     'varying vec2 asphalt;\n' +
     mat.vertexShader.replace('void main() {', 'void main() { asphalt=position.xy;')
@@ -513,6 +519,7 @@ function weather(root, cheap, updates) {
    varying vec4 vUv;
    varying vec2 asphalt;
    uniform sampler2D tDiffuse,grit;
+   uniform vec3 roof;
    uniform float clock;
    vec2 splashes(vec2 pt){
      vec2 id=floor(pt);
@@ -529,13 +536,16 @@ function weather(root, cheap, updates) {
    void main(){
      vec4 n=texture2D(grit,asphalt*.118);
      vec4 fine=texture2D(grit,asphalt*.67);
-     float wet=smoothstep(.47,.71,n.r+.21*fine.r);
+     vec2 edge=abs(asphalt)-roof.xz;
+     float openSky=smoothstep(-.24,.14,max(edge.x,edge.y));
+     // Carried-in water stays glossy near the rim, then thins out.
+     float wet=smoothstep(.47,.71,n.r+.21*fine.r)*mix(.37,1.,smoothstep(-1.3,.18,max(edge.x,edge.y)));
      vec2 ripple=texture2D(grit,asphalt*.31+vec2(.024,-.037)*clock).ba-.5;
      vec2 bend=(.53*ripple+.62*(fine.ba-.5)+.47*(n.ba-.5))*(.035-.022*wet);
      float local=1.-smoothstep(.028,.21,length(fwidth(asphalt)));
      vec2 impact=vec2(0.);
-     if(local>.001){
-       impact=splashes(asphalt*1.64)+splashes(asphalt*2.71+vec2(.15,.71));
+     if(local>.001 && openSky>0.){
+       impact=openSky*(splashes(asphalt*1.64)+splashes(asphalt*2.71+vec2(.15,.71)));
        bend+=impact*local*.017*(.43+.57*wet);
      }
      vec2 uv=vUv.xy/vUv.w+bend;
@@ -558,16 +568,17 @@ function weather(root, cheap, updates) {
   const rain = new T.LineSegments(
     g,
     new T.ShaderMaterial({
-      uniforms: { clock: mat.uniforms.clock },
+      uniforms: { clock: mat.uniforms.clock, roof: mat.uniforms.roof },
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
-      vertexShader: `uniform float clock;varying float a;
+      vertexShader: `uniform float clock;uniform vec3 roof;varying float a;
     void main(){float f=mod(float(gl_VertexID),2.);vec3 pt=position;
     pt.y=mod(pt.y-clock*(11.+fract(pt.x)*3.),16.);
     pt.x+=.16*pt.y;pt.xy+=vec2(.043,.28)*f;
     vec4 v=modelViewMatrix*vec4(pt,1.);
     a=(1.-f)*.36*(1.-smoothstep(3.,24.,-v.z))*smoothstep(.15,1.,-v.z);
+    if(pt.y<roof.y && all(lessThan(abs(pt.xz),roof.xz))) a=0.;
     gl_Position=projectionMatrix*v;}`,
       fragmentShader: `varying float a;void main(){gl_FragColor=vec4(.64,.79,1.,a);}`,
     }),

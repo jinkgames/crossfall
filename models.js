@@ -589,11 +589,14 @@ function legPose(thigh, x, y, z, yaw, toe) {
   calf.rotation.x = -bend
   boot.rotation.set(bend - pitch, 0, -roll)
   if (toe) boot.rotateX(toe)
+  return boot
 }
 
-export function pose(a, far, blocks) {
+export function pose(a, far, blocks, contact) {
   const m = a.anim,
-    t = a.walk
+    t = a.walk,
+    plant = m.plant
+  m.plant = 0
   const speed = Math.min(1, m.velocity / (2.7 - 1.25 * a.low)) * (1 - m.air)
   const weight = (0.5 + 0.5 * Math.cos(2 * t - 1.14)) * speed
   const side = Math.abs(m.lean)
@@ -654,7 +657,8 @@ export function pose(a, far, blocks) {
     const u = Math.max(0, (distance - support) / (2 * a.stride - support))
     const advance =
       (support * 0.5 - 0.22 * m.downhill - distance + 2 * a.stride * u * u * (3 - 2 * u)) * speed
-    const arc = Math.sin(Math.PI * u) * speed
+    // Land on both feet before lifting the trailing heel again.
+    const arc = Math.sin(Math.PI * u) * speed * (1 - T.MathUtils.smoothstep(m.air, 0.19, 0.56))
     // The trailing foot gathers under the hips instead of crossing the lead leg.
     const x = s * Math.max(0.015, 0.17 + side * 0.08 + s * m.lean * advance)
     const z =
@@ -670,7 +674,7 @@ export function pose(a, far, blocks) {
     const yaw = -s * (0.11 + 0.27 * a.low) - 0.2 * m.lean
     const center = 0.046 * Math.cos(toe) + 0.117 * Math.sin(toe)
     const heel = tread(a, x - center * Math.sin(yaw), z - center * Math.cos(yaw), arc, blocks)
-    legPose(
+    const boot = legPose(
       thigh,
       x - thigh.position.x,
       thigh.position.y - 0.117 - lift - heel,
@@ -678,6 +682,10 @@ export function pose(a, far, blocks) {
       yaw,
       toe,
     )
+    if (contact && !a.p.y && (plant === s || plant === 'both')) {
+      const force = plant === 'both' ? 1.3 : Math.min(1.11, 0.36 + 0.126 * a.speed)
+      contact(boot.localToWorld(vec(0, -0.117, -0.046)), force)
+    }
   }
 }
 // Silhouette rig for distant figures. Three draws and no per-pixel fabric pass.
