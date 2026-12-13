@@ -1,6 +1,6 @@
 import { mode } from './race.js'
 import { arenas } from './arenas.js'
-import { runTime } from './circuit.js'
+import { allStops, runTime } from './circuit.js'
 import { hatCount, stops, wishes } from './journey.js'
 
 export const callsign = (s) =>
@@ -29,7 +29,7 @@ function match(m) {
     other: Math.min(12, count(m.other)),
     kills: mark(m.kills),
     deaths: mark(m.deaths),
-    ...(m.race && m.stages !== 20 && !m.friends && runTime(m.run) ? { run: m.run } : {}),
+    ...(m.race && !m.friends && runTime(m.run) ? { run: m.run } : {}),
   }
 }
 
@@ -69,7 +69,7 @@ export function profile(raw = {}) {
     kills: mark(raw.kills),
     wins: mark(raw.wins),
     // Records outlive the eight most recent results. Zero means no win here yet.
-    records: arenas.map((_, i) => runTime(raw.records?.[i])),
+    records: allStops.map((_, i) => runTime(raw.records?.[i])),
     history: Array.isArray(raw.history)
       ? raw.history
           .slice(0, historySize)

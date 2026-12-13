@@ -1,6 +1,6 @@
 import { arenas, slug } from './arenas.js'
 import { emblems, tints } from './badges.js'
-import { circuit, courseLink, watch } from './circuit.js'
+import { circuit, marathon, courseLink, watch } from './circuit.js'
 import { copyCourse } from './challenge.js'
 
 // Compose from the embedded scene and the player's own result. This also
@@ -15,7 +15,9 @@ function printCard(canvas, image, player, result) {
   const color = tints[player.tint][1]
   const stop = circuit.findIndex((s) => s.map === map)
   const mode = run
-    ? 'DAILY CIRCUIT'
+    ? result.stages === 20
+      ? 'CIRCUIT · MARATHON'
+      : 'DAILY CIRCUIT'
     : race
       ? result.stages === 20
         ? 'GUN GAME · 20'
@@ -145,7 +147,7 @@ export function matchCard(player, result, source, from) {
     result.run &&
     courseLink(
       location.href,
-      circuit.find((s) => s.map === result.map),
+      (result.stages === 20 ? marathon : circuit).find((s) => s.map === result.map),
       target,
     )
   page.innerHTML =
@@ -177,6 +179,7 @@ export function matchCard(player, result, source, from) {
       arenas[result.map].name +
         (result.race ? ', place ' + result.score + ' of ' : ', score ' + result.score + ' to ') +
         result.other +
+        (result.stages === 20 ? ', Marathon' : '') +
         (result.run ? ', time ' + watch(result.run) : '') +
         (named ? ', ' + player.name : ''),
     )

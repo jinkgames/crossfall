@@ -15,14 +15,30 @@ const courses = [
   [7, 10, 1, 100],
   [2, 12, 0, 100],
 ]
-export const circuit = courses.map(([map, players, diff, health]) => ({
+export const circuit = courses.map(([map, players, diff, health], index) => ({
+  number: String(index + 1).padStart(2, '0'),
+  mode: 1,
+  record: map,
   map,
   size: players / 2,
   diff,
   health,
   id: slug(arenas[map]),
 }))
-export const today = () => circuit[Math.floor(Date.now() / 86400000) % circuit.length]
+// Older saves use the map ID as the record slot. Keep slots 0–9 and
+// the original URLs for Classic. A Marathon link can't start a Classic
+// challenge in an older browser, even when it contains a target time.
+export const marathon = circuit.map((stop) => ({
+  ...stop,
+  mode: 2,
+  record: 10 + stop.map,
+  id: stop.id + '-20',
+}))
+export const allStops = circuit.concat(marathon)
+export function today(stages) {
+  const route = stages === 20 ? marathon : circuit
+  return route[Math.floor(Date.now() / 86400000) % route.length]
+}
 
 // Centiseconds of active simulation. The game clock stops while paused.
 export function runTime(n) {
@@ -50,7 +66,7 @@ export function readTime(text) {
 }
 
 export function challenge(query) {
-  const stop = circuit.find((s) => s.id === query.get('circuit'))
+  const stop = allStops.find((s) => s.id === query.get('circuit'))
   if (!stop) return
   const beat = query.get('beat')
   return { stop, target: /^\d{1,7}$/.test(beat) ? runTime(Number(beat)) : 0 }

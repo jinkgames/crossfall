@@ -141,7 +141,7 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
           arenas[m.map].name +
           '</strong><small>' +
           (m.run
-            ? 'Circuit · ' + watch(m.run)
+            ? (m.stages === 20 ? 'Marathon · ' : 'Circuit · ') + watch(m.run)
             : (m.stages === 20 ? 'Gun Game · 20' : m.race ? 'Gun Game' : 'Elimination') +
               ' · ' +
               (m.friends ? 'Friends' : 'Bots')) +

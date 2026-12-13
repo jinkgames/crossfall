@@ -130,8 +130,9 @@ const maps = arenas.map((arena) => arena.name)
 const save = (result = false) => {
   if (result === true) {
     const run = circuitRun ? Math.max(1, Math.round(-time * 100)) : 0
-    if (run && me.k === race.classic.length && (!S.records[mapID] || run < S.records[mapID])) {
-      S.records[mapID] = run
+    if (run && me.k === stages.length) {
+      const { record } = circuitRun.stop
+      if (!S.records[record] || run < S.records[record]) S.records[record] = run
     }
     S.history.unshift({
       ...(run ? { run } : {}),
@@ -157,7 +158,7 @@ const welcome = titleScene(S, releaseMesh, reduced, storyLink)
 let wardrobe
 function refresh() {
   wardrobe?.identity()
-  $('daily').classList.toggle('cleared', !!S.records[today().map])
+  $('daily').classList.toggle('cleared', !!S.records[currentStop().record])
   $('newMode').hidden = !!S.mode
   const storyLabel = complete(S) ? 'Night train' : 'Chapter ' + (1 + delivered(S)) + ' / ' + stops.length
   if (welcome.storyFirst) {
@@ -666,14 +667,14 @@ function warmMenu() {
   let area = S.map
   if (modal === 'duet') area = skyMap
   else if (modal === 'journal' || (!modal && welcome.storyFirst)) area = book.map
-  else if (daily) area = previewCourse ?? S.map
+  else if (daily) area = previewCourse?.map ?? S.map
   do {
     if (warmWorld(area)) continue
     if (mobile || !match) return
     // Warm one model per frame, and only for the selected course.
     if (performance.now() - start >= 1 || !modelWarmup.next().done) break
     if (!daily && !S.mode) return
-    const stage = race.course(daily ? 1 : S.mode).find((i) => !models[i])
+    const stage = race.course(daily ? previewCourse?.mode : S.mode).find((i) => !models[i])
     if (stage === undefined) return
     models[stage] = gun(stage)
     break
@@ -870,7 +871,11 @@ function pause() {
           : ' · Free roam'
         : ' · ' +
           (gunGame
-            ? (circuitRun ? 'Circuit · ' : 'Gun Game · ') + (room ? '1v1' : people.length + ' players')
+            ? (circuitRun ? 'Circuit' : 'Gun Game') +
+              ' · ' +
+              stages.length +
+              ' · ' +
+              (room ? '1v1' : people.length + ' players')
             : (room
                 ? 'Friend duel'
                 : party
@@ -1494,8 +1499,8 @@ const book = journal({
   refresh,
 })
 const circuit = tour({
-  warm(map) {
-    previewCourse = map
+  warm(stop) {
+    previewCourse = stop
     warmTrip()
   },
   panel,
@@ -1510,7 +1515,10 @@ const circuit = tour({
     start()
   },
 })
-function openCircuit(stop = today(), target = 0) {
+function currentStop() {
+  return today(S.history.find((m) => m.run)?.stages)
+}
+function openCircuit(stop = currentStop(), target = 0) {
   openProgress('circuit', 'Daily Circuit', () => circuit.open(stop, target))
 }
 $('daily').onclick = () => openCircuit()
@@ -2356,7 +2364,7 @@ function start(event, explore = false) {
       ? 'Sky Mail   /   Saffron'
       : '0' + (story.chapter + 1) + '  /  ' + stops[story.chapter].place
     : circuitRun
-      ? 'Daily Circuit'
+      ? 'Daily Circuit · ' + (circuitRun.stop.mode === 2 ? 'Marathon' : 'Classic')
       : 'Loading arena'
   $('entryName').textContent = story?.title ?? maps[destination]
   $('entryArt').src = postcards[destination]
@@ -2379,7 +2387,7 @@ function enterMatch(explore) {
   setScenic(false)
   roaming = explore
   const mode = circuitRun
-    ? 1
+    ? circuitRun.stop.mode
     : room
       ? room.marathon
         ? 2
@@ -2387,7 +2395,7 @@ function enterMatch(explore) {
       : (party?.rules.mode ?? S.mode)
   gunGame = !roaming && !!mode
   stages = race.course(mode)
-  if (circuitRun) circuitRun.best = S.records[circuitRun.stop.map]
+  if (circuitRun) circuitRun.best = S.records[circuitRun.stop.record]
   try {
     init()
   } catch (e) {

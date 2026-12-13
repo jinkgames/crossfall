@@ -498,7 +498,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .standings tbody tr:first-child{color:#ffae62}
 .standings .mine{color:var(--cyan);background:#61d4f915}
 #panel:has(.standings){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:clamp(14px,2.5vh,28px);column-gap:8px}
-#panel:has(.standings)>:is(.row,.standings,.primary),#panel:has(.standings):not(:has(#nextArena)) .opt{grid-column:span 2}
+#panel:has(.standings)>:is(.row,.standings,.primary),#panel:has(.standings):not(:has(#nextArena,#toTour)) .opt{grid-column:span 2}
 #panel:has(.standings)>.row{margin-bottom:7px}
 #panel:has(.standings) .primary{margin-top:8px;height:46px}
 #panel:has(.standings) .opt{font-size:17px;padding:10px;justify-content:center}
@@ -1451,7 +1451,12 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .travel span{letter-spacing:.04em;font-size:clamp(15px,2.5vh,21px)}
 .travel em{align-self:flex-start;font:normal clamp(31px,min(8vh,13vw),86px)/1 Anton,sans-serif;transform:skew(-6deg);color:#ffffffa1;mix-blend-mode:screen}
 .routeHead,.routeGrid,.timings,.startLine,.finishSlip{display:flex;justify-content:space-between;align-items:center}
-.routeHead{padding:clamp(11px,2.2vh,20px) 0 9px}
+.routeHead{padding:clamp(8px,1.5vh,14px) 0 10px}
+.distances{display:flex;gap:3px;background:#09171e;padding:3px;border:1px solid #ffffff26}
+.distances button{padding:6px clamp(5px,1.45vw,13px);font-size:clamp(13px,3.62vw,17px);white-space:nowrap;color:#c5d7df}
+.distances button[aria-pressed=true]{background:#ffc182;color:#131d24}
+@media(hover:hover){.distances button[aria-pressed=false]:hover{background:#325161;color:#fff}}
+@media(max-height:460px) and (orientation:landscape){.distances button{font-size:14px;padding:5px 8px}}
 .routeHead small{font-size:clamp(9px,2.7vw,12px)}
 .routeHead small:last-child{color:var(--cyan)}
 .routeGrid{display:grid;grid-template-columns:repeat(10,1fr);gap:min(.7vw,6px)}
@@ -1482,8 +1487,31 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  @keyframes ink{from{opacity:.1;transform:translateX(-8px)}}
 }
 #panel .finishSlip{grid-column:1/-1;border-left:3px solid var(--cyan);padding:8px 12px;margin-bottom:7px;background:#132f38;gap:10px;flex-wrap:wrap}
-.finishSlip strong{color:var(--cyan)}
+.finishSlip strong{color:var(--cyan);font-variant-numeric:tabular-nums}
 .finishSlip small{letter-spacing:.04em}
+@media(max-height:750px) and (min-height:541px){
+ #panel:has(.finishSlip) .standings table :is(td,th){font-size:clamp(13px,2.47vh,17px);padding-block:clamp(1px,1.4vh - 7px,3px)}
+}
+@media(max-width:480px),(max-height:540px) and (orientation:landscape){
+ #panel .finishSlip{display:grid;grid-template-columns:1fr auto;gap:1px 8px;padding:6px 9px;font-size:16px}
+ #panel .finishSlip strong{grid-area:1/2/3;justify-self:end}
+ #panel .finishSlip small{grid-column:1;font-size:11px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #panel:has(.finishSlip)>.standings{grid-row:1/6}
+ #panel .finishSlip{grid-column:2;grid-row:2;margin:0}
+ #panel:has(.standings){align-content:safe center}
+ #panel:has(.standings)>.primary{font-size:clamp(17px,3.25vw,22px);padding-inline:6px}
+ #panel .finishSlip small{font-size:10px;letter-spacing:.01em}
+ #panel:has(.standings) .standings .row{gap:3px}
+}
+@media(max-height:540px) and (max-width:900px) and (orientation:landscape){
+ #panel:has(.standings) #printResult{padding:5px}
+ #panel:has(.standings) #printResult span{display:none}
+ #panel:has(.standings) h2{font-size:clamp(19px,3.7vw,29px)}
+ #panel:has(.standings) .standings .row small{font-size:11px}
+ #panel:has(.standings) .standings .row strong{font-size:15px}
+}
 @media(max-width:550px){#panel .timings #paceTime{text-align:left}.timings div{align-items:flex-start;flex-direction:column;gap:2px}.travel em{position:absolute;top:11px;right:12px}.travel small{font-size:10px;max-width:70%}.routeGrid{grid-template-columns:repeat(5,1fr);gap:6px}.routeGrid button{font-size:15px;height:37px}}
 @media(max-height:460px) and (orientation:landscape){#panel:has(.travel){width:min(780px,96vw);display:grid;grid-template-columns:2fr 3fr;gap:6px 13px;padding:10px 13px}#panel:has(.travel)>.row{grid-column:1/-1;margin-bottom:0}.travel{grid-row:2/5;min-height:100%;padding:10px}.travel em{position:absolute;right:10px;top:8px}.travel small{font-size:10px;max-width:75%}.travel strong{font-size:min(5vw,28px)}.routeHead,.timings,.startLine,.routeGrid,.routeNote{grid-column:2/-1;margin:0;padding:0}.routeGrid button{height:30px;font-size:12px}.timings div{flex-direction:column;gap:2px;padding:3px}#panel .timings #paceTime{text-align:center}#panel .routeNote{margin:0;font-size:14px;grid-column:1/2;grid-row:5}#panel .startLine button.opt,#panel .startLine button.primary{font-size:16px;min-width:0;padding:0 3px}.routeGrid{grid-template-columns:repeat(10,1fr);gap:2px}#runLink{grid-column:1/-1}}
 /* Results can open a private PNG preview without leaving the room. */

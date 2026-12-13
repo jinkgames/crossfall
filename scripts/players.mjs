@@ -17,6 +17,15 @@ assert.equal(
   'https://test.invalid/arena/?circuit=night-line&beat=6530',
 )
 assert.equal(courseLink('file:///Private/Crossfall.html', target.stop, 6530), '')
+const longRun = challenge(new URLSearchParams('circuit=night-line-20&beat=9641'))
+assert.equal(longRun.stop.map, 3)
+assert.equal(longRun.stop.mode, 2)
+assert.equal(target.stop.mode, 1)
+assert.equal(longRun.target, 9641)
+assert.equal(
+  courseLink('https://test.invalid/arena/?party=private#details', longRun.stop, 9641),
+  'https://test.invalid/arena/?circuit=night-line-20&beat=9641',
+)
 
 // Both devices started with three wins. A later win in each match
 // brings that to five. A shared result must not appear twice.
@@ -30,7 +39,7 @@ const tablet = profile({
   keepsakes: 1,
   whale: 1,
   coat: 2,
-  records: [8535, 9880, 0, 5502],
+  records: [8535, 9880, 0, 5502, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9641],
   kills: 24,
   history: [{ when: 40, map: 0, kills: 3, score: 4, other: 0 }, earlier],
 })
@@ -59,6 +68,8 @@ assert.equal(merged.wins, 5)
 assert.equal(merged.kills, 34)
 // Keep each course's fastest finish, also when just one device has a time.
 assert.deepEqual(merged.records.slice(0, 4), [8535, 8328, 5091, 5502])
+// A device with a Classic-only save improved a different stop.
+assert.equal(merged.records[longRun.stop.record], 9641)
 assert.deepEqual(
   merged.history.map((m) => [m.map, m.kills]),
   [
@@ -68,16 +79,33 @@ assert.deepEqual(
   ],
 )
 
-// A Marathon must survive the same trip without becoming a Circuit entry.
+// Offline transfers distinguish a timed solo run from a regular party race.
 const marathon = readPlayerFile(
   playerFile({
     mode: 2,
-    history: [{ when: 50, map: 6, race: true, stages: 20, run: 7130, kills: 20, score: 1, other: 6 }],
+    records: merged.records,
+    history: [
+      { when: 50, map: 3, race: true, stages: 20, run: 9641, kills: 20, score: 1, other: 10 },
+      {
+        when: 45,
+        map: 6,
+        race: true,
+        stages: 20,
+        friends: true,
+        run: 7130,
+        kills: 20,
+        score: 1,
+        other: 6,
+      },
+    ],
   }),
 )
 assert.equal(marathon.mode, 2)
 assert.equal(marathon.history[0].stages, 20)
-assert.equal(marathon.history[0].run, undefined)
+assert.equal(marathon.history[0].run, 9641)
+assert.equal(marathon.history[1].run, undefined)
+assert.equal(marathon.records[target.stop.record], 5502)
+assert.equal(marathon.records[longRun.stop.record], 9641)
 
 const portable = profile({ ...merged, rate: 240, vol: 35, quality: 1, fov: 91, lens: 2, touch: 1 })
 assert.deepEqual(portable, merged)

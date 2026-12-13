@@ -1,4 +1,4 @@
-// A score counts completed stages. Classic also defines the timed Circuit.
+// A score counts completed stages. Both courses can be timed.
 export const classic = [2, 4, 6, 5, 7, 3, 8, 9, 1, 0]
 export const marathon = [10, 2, 11, 4, 12, 6, 14, 5, 16, 7, 15, 3, 18, 8, 17, 9, 13, 1, 19, 20]
 export const course = (mode) => (mode === 2 ? marathon : classic)
