@@ -1,4 +1,4 @@
-# Crossfall opens three new arenas
+# Crossfall opens the gates to Saffron and Vesper
 
 **Challenge a friend in a rainstorm, at a sawmill or on a sunlit quay. All you need is a browser and a room link.**
 
@@ -10,7 +10,19 @@
 
 We built Crossfall for the kind of match you could squeeze in between classes. By the third round, you know exactly which friend keeps taking the stairs.
 
-## Three new places to play
+## From noon to nightfall
+
+This branch adds two arenas to the original five. Try them in **Match setup** or invite a friend. The public link above still points to the launch build.
+
+**Saffron** follows an aqueduct over a market. Climb the steps beside the rugs for a long view across town, or slip through the arches between fountains. Walk toward the wheel and you can hear each paddle catch the water.
+
+![Woven rugs and a tiled fountain in Saffron](screens/saffron.jpg)
+
+**Vesper** opens at dusk. Two planets turn above the courtyard. Listen to the clock chime as you pass beneath the galleries, then climb to the telescope for a view of the crescent moon.
+
+![A brass orrery between the galleries on Vesper](screens/vesper.jpg)
+
+## From the launch lineup
 
 **Night Line** puts you on the late shift at Central Station. Follow the glow of the ticket booths through the rain or climb to the platform as the last train rolls past. The signs, sky and players reflect in the wet street below. In Cinema mode, raindrops catch the light at the edges of your view.
 
