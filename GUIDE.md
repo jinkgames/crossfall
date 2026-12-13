@@ -75,15 +75,17 @@ Open **Account & saves → Manage passkeys** while signed in. Crossfall accepts 
 
 Select the stopwatch on the home screen. Every day at midnight UTC, the orange marker moves to another arena. All ten stops stay open. Each has its own fixed bot count, difficulty and starting health. Your usual Match setup stays intact.
 
-Win all ten stages of Classic Gun Game before another player finishes. Circuit always uses Classic, even when you last played Marathon. The clock measures active play, including respawns. Pauses stop it. The fastest win on each stop becomes your personal best. A blue underline marks each win. The bots play each match live, so different runs can unfold differently.
+Choose **Classic · 10** to finish with Edge or **Marathon · 20** to finish with Crown. Beat the bots through every stage. Each course has separate records. The stopwatch opens the course from your most recent Circuit result in Recent matches, or Classic if you have none. The clock measures active play, including respawns. Pauses stop it. The fastest win on each stop becomes your personal best. A blue underline marks each win. The bots play each match live, so different runs can unfold differently.
 
-- To chase a friend's score, open their challenge link or pick the same stop and enter a **Time to beat**. Both `1:05.30` and `65.3` mean 65.30 seconds. Leave the field empty to race your own best.
-- **Copy link** includes the stop. **Copy time link** adds the target, using your best time if you left the field empty. Anybody with access to the same site can try it. A localhost link works only on that machine. For the standalone file, send a card and enter the target by hand.
+- To chase a friend's score, open their challenge link or choose the same course and stop, then enter a **Time to beat**. Both `1:05.30` and `65.3` mean 65.30 seconds. Leave the field empty to race your own best.
+- **Copy link** includes the course and stop. **Copy time link** adds the target, using your best time if you left the field empty. Anybody with access to the same site can try it. A localhost link works only on that machine. For the standalone file, send a card and enter the target by hand.
 - Use **Retry course** for another run or **All stops** to change arenas. A slower win keeps your faster time. When signed-in devices save different wins, the faster one on each stop survives.
+
+After your first win, select **Card** beside the course selector. Each win lights up a stop. Clear all ten stops on one course to earn a gold card with the sum of your best times. Records stay on your profile after the match leaves Recent matches. You can improve a single stop without replaying the others.
 
 ## Match cards
 
-Select **Match card** after a game or open your profile and pick a result in **Recent matches**. **Save PNG** downloads a 1440 × 900 ticket with your current insignia, the arena, your result and the match date in UTC. Select **Add name** to include your current callsign. Each new card starts with it hidden. Room codes and other players’ names stay out of the image.
+Select **Match card** after a game or open your profile and pick a result in **Recent matches**. **Save PNG** downloads a 1440 × 900 ticket with your current insignia, the arena, your result and the match date in UTC. Select **Add name** to include your current callsign. Each new card starts with it hidden. Room codes and other players’ names stay out of the image. On browsers that support file sharing, **Share** opens the device share sheet with the PNG alone. **Save PNG** works on Circuit cards too.
 
 On a winning Circuit card, **Copy time link** uses that specific finish time. After a loss, **Copy course link** shares the settings alone. These are friendly challenges with player-supplied times.
 

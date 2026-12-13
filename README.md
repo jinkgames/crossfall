@@ -17,6 +17,7 @@ Save [Crossfall.html](play/Crossfall.html) with GitHub’s **Download raw file**
 | --- | --- |
 | **Play now** | Jump into 5v5 Elimination against bots. First team to four rounds wins. |
 | **Match setup → Gun Game** | Choose **Marathon · 20** or **Classic · 10**. Try Vesper at dusk with Rookie bots. |
+| **Daily Circuit** | Race the clock on either course. Collect ten wins to turn your [Circuit card](#race-a-friend) gold. |
 | **Story → The Lost Hours** | Dress your courier, meet Pip and find the letter you wrote thirteen years ago. |
 | **Story → Sky Mail** | Sing a flying whale home, alone or with a friend on a shared server. |
 | **Match setup → Free roam** | Explore ten arenas, try every item in Supply and save a photo with **H**. |
@@ -38,17 +39,28 @@ The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is the ear
 Each elimination advances you one stage. Respawn with your progress intact. **Marathon** opens with Firefly and finishes with Crown. **Classic** ends with a single Edge tag. See [both courses in order](GUIDE.md#gun-game).
 
 <details>
-<summary><strong>The new gear and a time to beat</strong></summary>
+<summary><strong>See the new gear</strong></summary>
 
 ![Firefly on the first stage of Marathon in Vesper](screens/marathon.jpg)
 
 Press **B** in Free roam or solo Elimination to open Supply. Try 14 primaries, six sidearms, five utilities, seven optics and twelve upgrades. Watch the lights on Firefly count down. Refill instantly tops up your current item, Slipstream adds five seconds of extra sprint speed and Beacon puts a gold ammo dial in view.
 
+</details>
+
+## Race a friend
+
+Can you beat **31.58 seconds**? Open [Daily Circuit](GUIDE.md#daily-circuit), choose **Classic · 10** and pick **01 Vesper**. Enter `31.58` in **Time to beat**. A simulated controller set that time.
+
+For a longer race, choose **Marathon · 20**. Each course has its own records. Win one stop to start a Circuit card, then win all ten to turn it gold. On the shared server, choose **Copy time link** to give a friend the same challenge. Offline, send them the card and they can enter your time.
+
+<details>
+<summary><strong>See a completed Marathon card and a Classic result</strong></summary>
+
+![A completed Marathon Circuit with a best time for each of the ten arenas](screens/marathon-circuit.png)
+
+The game exported this card after ten scripted browser wins. The total adds the fastest win at each stop.
+
 ![A Vesper win on a Daily Circuit match card](screens/circuit.jpg)
-
-Can you beat **31.58 seconds**? Open [Daily Circuit](GUIDE.md#daily-circuit), select stop 01 and enter `31.58` as your target. That's a controller playtest time from a simulated pad. The featured arena changes every day. All ten stay open.
-
-Keep a card from any match, add your callsign if you like, and give a friend a time to chase. The game remembers your fastest win at every stop.
 
 </details>
 
