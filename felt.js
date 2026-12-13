@@ -49,9 +49,27 @@ export function curve(g, r, c, ...pts) {
 }
 // Build each moving piece around its pivot before joining it to its parent.
 // A finished piece is a single draw, including all buttons, seams and edging.
+// A soft bounce from the courier’s lantern keeps eyes and embossed
+// details legible under the bridge. Only the sewn pieces use this shader.
+function lamplit(s) {
+  s.fragmentShader = s.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `
+    float fold = 1. - clamp(dot(normal, normalize(vViewPosition)),0.,1.);
+    float lambert = max(0.,dot(normal, vec3(-.42,.49,.76)));
+    vec3 wick = vec3(.52,.371,.223);
+    float rim = fold*fold*(.17+.27*max(0.,normal.y));
+    float lightLevel = dot(outgoingLight,vec3(.27,.66,.07));
+    outgoingLight += wick*(diffuseColor.rgb*(.22+.86*lambert)/(1.+1.77*lightLevel) + rim*(diffuseColor.rgb+.113));
+    #include <opaque_fragment>`,
+  )
+}
 export function join(g, parent, x = 0, y = 0, z = 0) {
   bake(g, false)
-  for (const part of g.children) part.receiveShadow = true
+  for (const part of g.children) {
+    part.receiveShadow = true
+    if (part.material.isMeshStandardMaterial) part.material.onBeforeCompile = lamplit
+  }
   g.position.set(x, y, z)
   parent?.add(g)
   return g

@@ -44,6 +44,9 @@ export function fireflies(parent) {
     }
   }
   return {
+    visible(on) {
+      flock.visible = on
+    },
     spray,
     draw({ dt, t, at, path, guide, quiet, player, trail, secret, pulse, cast, steady, full }) {
       flock.count = 0

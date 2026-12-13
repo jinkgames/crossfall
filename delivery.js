@@ -14,7 +14,19 @@ import * as fx from './audio.js'
 const { smoothstep, clamp } = T.MathUtils
 const pi = Math.PI
 const greetingTime = 4.7
-export function delivery({ chapter, replay, S, save, wall, route, walkable, reduced, read }) {
+export function delivery({
+  chapter,
+  replay,
+  S,
+  save,
+  wall,
+  route,
+  walkable,
+  reduced,
+  read,
+  panel,
+  resume,
+}) {
   const { title, map } = stops[chapter]
   const job = dispatches[chapter]
   const light = lamplight()
@@ -52,7 +64,34 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     until = time + 0.28
     guide.release()
   }
+  let puzzle,
+    elapsed = 0
+  function inspect(target) {
+    const exit = () => {
+      puzzle.close?.()
+      puzzle = null
+      elapsed = 0
+      document.getElementById('hud').hidden = false
+      until = time + 0.32
+      resume()
+    }
+    const done = () => {
+      collect(target)
+      refresh(0)
+    }
+    panel('puzzle', task.goal, '<div id="riddle"></div>', exit)
+    guide.release()
+    document.getElementById('hud').hidden = true
+    puzzle = task.play({
+      actor: target.actor,
+      root: document.getElementById('riddle'),
+      done,
+      exit,
+      reduced,
+    })
+  }
   function shot(cam) {
+    if (puzzle) return puzzle.camera(cam)
     // Face the resident from the open side of their hiding place. A
     // gentle arc turns the wave of light into a travelling backdrop.
     const at = keeper.root.position
@@ -107,7 +146,7 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     guide = postRoute(me, route, wall, walkable)
     bird = pip(root, S)
     keeper = job.resident(root)
-    scenery = job.scenery?.(root)
+    scenery = job.scenery?.(root, job.home)
     keeper.root.position.set(...job.home)
     keeper.root.rotation.y = job.angle
     footShadow(root).position.copy(keeper.root.position).y += 0.018
@@ -208,7 +247,8 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
   function collect(obj) {
     const { kind, actor, at } = obj
     flock.spray(at, kind === 'moth' ? 24 : 55, 2.16)
-    if (step !== 4 || obj === secret) fx.letter(kind, task.points ? task.points.length - active : 0)
+    if (kind === 'echo') fx.songbell(obj.index)
+    else if (step !== 4 || obj === secret) fx.letter(kind, task.points ? task.points.length - active : 0)
     if (obj === secret) {
       S.keepsakes |= 1 << chapter
       save()
@@ -253,6 +293,10 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     tending = false
     if ((press || (hold && step !== 4)) && !pulse && time > until) {
       if (focus) {
+        if (task.play && focus !== secret) {
+          if (press) inspect(focus)
+          return
+        }
         cast.copy(focus.at)
         if (task.hold && focus !== secret) {
           const prev = focus.growth
@@ -279,7 +323,7 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
   }
   function paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic }) {
     const quiet = reduced.matches
-    if (dt && !document.hidden) fx.score(chapter, step)
+    if (dt && !puzzle && !document.hidden) fx.score(chapter, step)
     const { yaw } = me
     const fire = tending ? 0.61 + 0.069 * Math.sin(tick * 8) : pulse / 0.674
     const opening = step === 4 ? (quiet ? 1 : smoothstep(ripple, 0, 1.19)) : 0
@@ -295,7 +339,8 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
       light.spread(from, lead, progress, glow[step], 1.39 * (1 - smoothstep(ripple, 1.1, 2.82)))
     } else light.spread(p, pulse ? (1 - fire) * 12 : -4, glow[step], 0, quiet ? 0 : fire * 0.852)
     const guidePos = bird.root.position
-    bird.root.visible = !cut && (step > 0 || chapter > 0) && guide.bird.distanceTo(cam.position) > 0.571
+    bird.root.visible =
+      !cut && !puzzle && (step > 0 || chapter > 0) && guide.bird.distanceTo(cam.position) > 0.571
     if (bird.root.visible) {
       guidePos.copy(guide.bird)
       guidePos.y += Math.sin(tick * 3.76) * 0.131 + 0.169
@@ -319,6 +364,12 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
         keeper.root.rotation.y +=
           Math.atan2(Math.sin(change), Math.cos(change)) * (quiet ? 1 : 1 - Math.exp(-dt * 5.91))
     }
+    if (puzzle) {
+      flock.visible(false)
+      wrist.hand.visible = false
+      return
+    }
+    flock.visible(true)
     flock.draw({
       dt,
       t: tick,
@@ -364,13 +415,22 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     paint,
     shot,
     get cut() {
-      return cut
+      return !!puzzle || cut
+    },
+    inspect(dt) {
+      if (!puzzle || document.hidden) return false
+      elapsed += dt
+      if (elapsed < 0.03) return false
+      puzzle.update(elapsed)
+      elapsed = 0
+      return true
     },
     releaseLook: () => guide.release(),
     get clock() {
       return step === 4 && !reduced.matches ? age * smoothstep(age, 0, 1) : 0
     },
     hud(cam, ctx, mobile) {
+      if (puzzle) return
       hud.draw({
         cut,
         cam,

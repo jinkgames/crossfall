@@ -1,3 +1,5 @@
+import { laurel } from './laurel.js'
+import { carillon, echoBell, playBells, bluebells } from './carillon.js'
 import { fig } from './fig.js'
 import { dew, lily, moonbee, garlands } from './garden.js'
 import { bram } from './bram.js'
@@ -141,5 +143,70 @@ export const dispatches = [
     greeting: 'My bees! Oh, that hum. For a while I thought I’d gone deaf.',
     message:
       'The little passenger planted that seed. Wore my big boots and filled them with rain. I found a bell in the left one. Will you ring it for Laurel in the woods? She knows the tune.',
+  },
+  {
+    resident: laurel,
+    scenery: bluebells,
+    name: 'Laurel',
+    home: [-4.53, 0, -11.34],
+    angle: Math.PI,
+    portrait: 0.856,
+    secret: [13.95, 0, -20.633],
+    note: 'The listening game',
+    keepsake:
+      'Close your eyes. Count the things that sing. I got to thirty-one, counting my knees, the crickets and the string of a kite.',
+    steps: [
+      {
+        start: [-2.84, 0, 25.17, 0.026, -0.105],
+        goal: 'Ring the little bell',
+        action: 'Ring',
+        kind: 'echo',
+        build: echoBell,
+        range: 4.29,
+        points: [[-2.91, 0, 20.69]],
+        line: 'Her boot was full of rain. Your boots used to do that too.',
+        hint: 'Try the little bell Fig gave us.',
+      },
+      {
+        start: [-2.81, 0, 21.85, -0.461, -0.079],
+        goal: 'Find the three echoes',
+        action: 'Sound an echo',
+        kind: 'echo',
+        build: echoBell,
+        range: 4.222,
+        points: [
+          [1.26, 0, 16.583],
+          [11.67, 0, 15.22],
+          [8.25, 1.929, 4.152],
+        ],
+        line: 'That woke three echoes. Shall we see where they landed?',
+        hint: 'Each echo has its own pitch. Take them up to the covered bridge.',
+      },
+      {
+        start: [7.77, 3, 1.651, 1.36, -0.054],
+        goal: 'Play the mill bells',
+        action: 'Play',
+        kind: 'carillon',
+        build: carillon,
+        play: playBells,
+        keep: true,
+        range: 4.07,
+        points: [[0, 3, -1.46]],
+        line: 'I know that song! It was on your music box. You used to sing it backwards.',
+        hint: 'Stand by the three bells on the bridge. Watch the order, then answer.',
+      },
+      {
+        start: [-1.044, 3, 0.347, 1.54, -0.068],
+        goal: 'Find Laurel',
+        action: 'Sing to Laurel',
+        kind: 'keeper',
+        range: 3.41,
+        line: 'Something rang near the woodpile. I think it was on an antler.',
+        hint: 'Across the bridge and down the other side. Look just past the trees.',
+      },
+    ],
+    greeting: 'You still do that little pause before the last note.',
+    message:
+      'I taught you that song the night you lost a tooth. You said the sea had swallowed it. Moss fished it out with a net and hid it in a shell. Find him at the quay. Ask what else he caught.',
   },
 ]

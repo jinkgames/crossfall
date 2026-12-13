@@ -1270,6 +1270,8 @@ function beginStory(chapter, replay = false) {
     walkable,
     reduced,
     read: book.reply,
+    panel,
+    resume,
   })
   start(null, true)
 }
@@ -1299,6 +1301,7 @@ document.addEventListener(
       !el ||
       el.disabled ||
       el.closest('#touch') ||
+      el.dataset.note ||
       el.id === 'sound' ||
       el.id === 'audioTest' ||
       el.id === 'camera'
@@ -1515,6 +1518,20 @@ addEventListener('keydown', (e) => {
     return
   }
   if (modal) {
+    if (
+      modal === 'puzzle' &&
+      !e.repeat &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      /^(Digit|Numpad)[1-9]$/.test(k)
+    ) {
+      e.preventDefault()
+      $('riddle')
+        .querySelector('[data-note="' + k.slice(-1) + '"]')
+        ?.click()
+      return
+    }
     if (
       !entering &&
       !e.repeat &&
@@ -4911,6 +4928,8 @@ function frame(t) {
       dt -= part
     }
     render()
+  } else if (modal === 'puzzle' && !recovery.open) {
+    if (story?.inspect(dt) || repaint) paint(0)
   } else if (repaint && focus?.anim && !recovery.open) paint(0)
   repaint = false
   if (room && duelMatch) publishState()
