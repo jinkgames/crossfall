@@ -1,5 +1,5 @@
 import { arenas } from './arenas.js'
-import { stops, wishes } from './journey.js'
+import { hatCount, stops, wishes } from './journey.js'
 
 export const callsign = (s) =>
   (typeof s === 'string' &&
@@ -34,15 +34,17 @@ function match(m) {
 export function profile(raw = {}) {
   if (!raw || typeof raw !== 'object') raw = {}
   const between = (x, min, max, fallback) => (Number.isInteger(x) && x >= min && x <= max ? x : fallback)
+  const post = between(raw.post, 0, 4 * stops.length, 0)
+  const keepsakes = between(raw.keepsakes, 0, (1 << stops.length) - 1, 0)
   return {
     name: callsign(raw.name),
     emblem: between(raw.emblem, 0, 5, 0),
     tint: between(raw.tint, 0, 5, 0),
-    wish: between(raw.wish, 0, wishes.length - 1, 0),
-    post: between(raw.post, 0, 4 * stops.length, 0),
-    keepsakes: between(raw.keepsakes, 0, (1 << stops.length) - 1, 0),
+    wish: between(raw.wish, 1, wishes.length - 1, post ? 1 : 0),
+    post,
+    keepsakes,
     coat: between(raw.coat, 0, 5, 0),
-    hat: between(raw.hat, 0, 8, 1),
+    hat: between(raw.hat, 0, hatCount({ post, keepsakes }) - 1, 1),
     hair: between(raw.hair, 0, 3, 0),
     dye: between(raw.dye, 0, 5, 0),
     skin: between(raw.skin, 0, 5, 2),

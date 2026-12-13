@@ -20,6 +20,7 @@ export const dispatches = [
     angle: Math.PI,
     secret: [-14, 0, -20.78],
     note: 'Bram’s timetable',
+    clue: 'Go past the bookcases. My timetable slipped out of my pocket near the lift marked B.',
     keepsake:
       '4.10  Dry the stamps.   4.12  Pack two buns.   4.15  Leave the last seat by the window for the small person in the paper hat.',
     steps: [
@@ -81,6 +82,7 @@ export const dispatches = [
     portrait: 0.834,
     secret: [-18.41, 4.05, -1.32],
     note: 'A seed packet',
+    clue: 'I kept my seeds on the high wooden walk. Look for the windows marked W2.',
     keepsake:
       'Plant one in the morning. Tell it a secret. The fruit tastes of the very first summer you can remember. Mine tastes of blackberries on my sleeves.',
     steps: [
@@ -159,6 +161,7 @@ export const dispatches = [
     portrait: 0.856,
     secret: [13.95, 0, -20.633],
     note: 'The listening game',
+    clue: 'At the far end of the woods, listen for the wind in the rungs of a yellow ladder.',
     keepsake:
       'Close your eyes. Count the things that sing. I got to thirty-one, counting my knees, the crickets and the string of a kite.',
     steps: [
@@ -224,6 +227,7 @@ export const dispatches = [
     angle: 0,
     secret: [-10.011, 3, 0.964],
     note: 'A page from the log',
+    clue: 'The wind took a page out of my log. Try the bridge with the green railings.',
     keepsake:
       'Monday. Found one tooth and half a crown. Tuesday. Found the other half. Wednesday. Swallowed a whistle. Thursday. Still whistling.',
     steps: [
@@ -303,6 +307,7 @@ export const dispatches = [
     angle: 1.985,
     secret: [-7.093, 0, -1.066],
     note: 'Ione’s night sky',
+    clue: 'Look downstairs where the tiles are full of little gold suns. I left a scrap of night sky.',
     keepsake:
       'Some stars take years to arrive. When you see one that’s only just come out, look up and wave. Somebody might have waved first.',
     steps: [
@@ -371,6 +376,7 @@ export const dispatches = [
     angle: -Math.PI * 0.5,
     secret: [-9.04, 0, -17.829],
     note: 'The other half of the ticket',
+    clue: 'My half of the ticket is under the far awning. I put it there to keep it dry.',
     keepsake:
       'Valid on any night train. A small person may bring one grown-up. There is no extra charge for late arrivals, folded animals or second thoughts.',
     steps: [

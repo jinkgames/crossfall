@@ -132,7 +132,7 @@ export function postHUD(title, chapter, job) {
         marker(cam, ctx, secret.at, scale, tick, 'secret', false, '', '#a4f9f4')
       const color = highlighted.kind === 'secret' ? '#b9fffd' : '#ffdc81'
       const pos = guide.visible || focus ? highlighted.at : guide.turn
-      if (!cut)
+      if (!cut && (highlighted !== secret || distance <= 8 || guide.guiding > 0))
         marker(
           cam,
           ctx,

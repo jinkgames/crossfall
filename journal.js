@@ -1,8 +1,8 @@
 import { ride } from './epilogue.js'
 import { keepsake } from './keepsake.js'
-import { complete, delivered, stops, wishes } from './journey.js'
+import { complete, delivered, stops, wishes, hasGift, hatCount } from './journey.js'
 import { dispatches } from './dispatches.js'
-import { hats, hatCount, styles, coats, fabrics, skins, dyes } from './tailor.js'
+import { hats, styles, coats, fabrics, skins, dyes } from './tailor.js'
 import { engraving, twilight } from './twilight.js'
 import * as fx from './audio.js'
 import { turntable } from './turntable.js'
@@ -60,7 +60,7 @@ export function journal({
         { duration: 186 },
       )
   }
-  function open(index) {
+  function open(index, mail = false) {
     panel(
       'journal',
       'The Lost Hours',
@@ -88,7 +88,7 @@ export function journal({
       if (to === 'letters') letters()
       if (to === 'route') journey()
     }
-    if (Number.isInteger(index) && S.post >= 4 * (index + 1)) address(index)
+    if (Number.isInteger(index) && S.post >= 4 * (index + 1)) address(index, mail)
     else journey()
     stage = turntable($('stand'), S, releaseMesh, reduced)
   }
@@ -172,7 +172,7 @@ export function journal({
     const fields = [
       ['coat', 'Coat', coats],
       ['tint', 'Scarf', fabrics],
-      ['hat', 'Hat', hats.slice(0, hatCount(delivered(S)))],
+      ['hat', 'Hat', hats.slice(0, hatCount(S))],
       ['skin', 'Skin', skins],
       ['hair', 'Style', styles],
       ['dye', 'Hair', dyes],
@@ -223,33 +223,65 @@ export function journal({
   }
   function letters() {
     const count = delivered(S)
+    const picked = stops.filter((_, i) => found(i)).length
     const shelf = stops
       .map(({ place }, i) => {
         const job = dispatches[i]
-        const ready = job && (found(i) || count > i)
+        const ready = found(i) || count > i
         return `<button class="routeRow" data-mail="${i}" ${ready ? '' : 'disabled'}>
-       <span class="seal">${engraving(i)}</span><span>${job && count > i ? 'From ' + job.name : place}
-       <small>${job && found(i) ? job.note : 'Hidden letter'} · ${found(i) ? 'found' : 'missing'}</small></span>
+       <span class="seal">${engraving(i)}</span><span>${count > i ? 'From ' + job.name : place}
+       <small>${found(i) ? job.note : 'Blue envelope'} · ${found(i) ? 'found' : 'missing'}</small></span>
        <small>${ready ? '→' : number(i)}</small></button>`
       })
       .join('')
     turn(
       'letters',
-      front('An envelope in every chapter', 'Postbag') + '<div id="shelf">' + shelf + '</div>',
-      S.wish
-        ? '<button id="firstLetter">My first letter</button>'
-        : '<button id="firstLetter">Choose a wish</button>',
+      front('Blue letters · ' + picked + ' / ' + stops.length, 'Postbag') +
+        '<div id="shelf">' +
+        shelf +
+        '</div>',
+      '<button id="firstLetter">' +
+        (S.wish ? 'My first letter' : 'Choose a wish') +
+        '</button>' +
+        (hasGift(S) ? '<button id="fromPip" class="redInk">From Pip</button>' : ''),
     )
+    if (hasGift(S)) $('fromPip').onclick = gift
     $('shelf').onclick = (e) => {
       const btn = e.target.closest('button')
       if (btn && !btn.disabled) address(+btn.dataset.mail, true)
     }
     $('firstLetter').onclick = () => intro(!!S.wish)
   }
+  function gift() {
+    turn(
+      'letters',
+      front('Six blue letters · From Pip', 'Dear both of you,') +
+        '<p>You made me out of a railway timetable. There was a bit left over. I kept it under my wing in case you ever came back.</p>' +
+        '<p>Well, here you are.</p><p>I made you a hat to match. I folded it a little looser this time.</p>' +
+        '<p class="signature">Your conductor, Pip</p>',
+      '<button id="outfit">Dress up</button><button id="paperHat" class="redInk"></button>',
+    )
+    $('outfit').onclick = dress
+    const wear = $('paperHat')
+    const hat = hats.length - 1
+    const update = () => {
+      wear.textContent = S.hat === hat ? 'Board the train →' : 'Wear paper hat'
+    }
+    wear.onclick = () => {
+      if (S.hat === hat) return depart()
+      fx.page()
+      S.hat = hat
+      stage?.dress()
+      save()
+      update()
+    }
+    update()
+  }
   function address(i, mail = false) {
     const { title, place, map } = stops[i]
     const job = dispatches[i]
     const read = i < delivered(S)
+    const search = mail && read && !found(i)
     turn(
       mail ? 'letters' : 'route',
       '<img class="cutout" alt="" src="' +
@@ -271,14 +303,14 @@ export function journal({
             '</small><p>' +
             job.keepsake +
             '</p></div>'
-          : '<p class="clue">Look for a blue envelope in ' + place + '.</p>'),
+          : '<p class="clue">' + job.clue + '</p>'),
       (read ? '<button id="repeatPost">Replay</button>' : '') +
         '<button id="visit" class="redInk">' +
-        (read ? 'Visit' : 'Continue') +
+        (search ? 'Find letter' : read ? 'Visit' : 'Continue') +
         ' <span>→</span></button>',
     )
-    $('visit').onclick = () => beginStory(i)
-    if (read) $('repeatPost').onclick = () => beginStory(i, true)
+    $('visit').onclick = () => beginStory(i, search ? 'find' : 'continue')
+    if (read) $('repeatPost').onclick = () => beginStory(i, 'replay')
   }
   function showPostcard(print) {
     panel('journal', 'Dear little me', '<div id="lastLetter"></div>', () => open())
@@ -292,7 +324,35 @@ export function journal({
     page = 'train'
     stage = ride({ host: $('nightRide'), S, release: releaseMesh, reduced, finish: showPostcard })
   }
-  function reply(i) {
+  function blueLetter(i) {
+    const { note, keepsake } = dispatches[i]
+    const count = stops.filter((_, j) => found(j)).length
+    const next = stops.findIndex((_, j) => j < delivered(S) && !found(j))
+    panel(
+      'reply',
+      note,
+      `<div class="vellum" id="replyPost">
+      <div class="seal">${engraving(i)}</div>
+      ${front('Blue letters · ' + count + ' / ' + stops.length, note)}
+      <p>${keepsake}</p>
+      <button id="nextLetter" class="redInk">${hasGift(S) ? 'A note from Pip' : next < 0 ? 'Journal' : 'Next clue'} <span>→</span></button>
+      <div class="replyFoot"><button id="listen">Stay here</button><button id="openJournal">Postbag</button></div>
+    </div>`,
+    )
+    $('listen').onclick = resume
+    $('openJournal').onclick = () => {
+      home()
+      open()
+      letters()
+    }
+    $('nextLetter').onclick = () => {
+      home()
+      open(next < 0 ? undefined : next, true)
+      if (hasGift(S)) gift()
+    }
+  }
+  function reply(i, blue = false) {
+    if (blue) return blueLetter(i)
     const { name, message } = dispatches[i]
     const hasNext = !!dispatches[i + 1]
     panel(
@@ -303,11 +363,18 @@ export function journal({
       ${front('04.17 · ' + stops[i].place, 'From ' + name)}
       <p>${message}</p>
       <div class="foundNote"><small class="locator">In the fitting room</small><span>${prize(i)}</span></div>
+      ${!hasNext && hasGift(S) ? '<button id="notePip">✉ &nbsp; A letter from Pip</button>' : ''}
       <button id="nextLetter" class="redInk">${next(i)} <span>→</span></button>
       <div class="replyFoot"><button id="listen">Stay here</button><button id="openJournal">Journal</button></div>
     </div>`,
     )
     $('listen').onclick = resume
+    if ($('notePip'))
+      $('notePip').onclick = () => {
+        home()
+        open()
+        gift()
+      }
     $('openJournal').onclick = () => {
       home()
       open(i)

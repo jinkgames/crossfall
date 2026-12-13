@@ -1258,11 +1258,11 @@ function openStory() {
     roster.loading.then(ready, ready)
   } else book.open()
 }
-function beginStory(chapter, replay = false) {
+function beginStory(chapter, entry = 'continue') {
   if (entering || phase !== 'menu') return
   story = delivery({
     chapter,
-    replay,
+    entry,
     S,
     save,
     wall,

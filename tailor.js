@@ -1,4 +1,4 @@
-import { group, rod, vec } from './world.js'
+import { box, group, rod, vec } from './world.js'
 import { loft, oval } from './models.js'
 import { portrait } from './portrait.js'
 import { circle, pin, hoop, curve, join, brass, gold, parchment } from './felt.js'
@@ -46,10 +46,8 @@ export const hats = [
   'Sea captain',
   'Star reader',
   'Crown',
+  'Paper hat',
 ]
-export function hatCount(n) {
-  return Math.min(hats.length, 3 + n)
-}
 const warm = 0xb45533,
   leaf = 0x338e60
 function hairdo(g, hair, tone, short) {
@@ -164,6 +162,7 @@ function headwear(g, s) {
   const [, base, dark] = coats[s.coat]
   const [, accent] = fabrics[s.tint]
   hat.position.set(0, 0.39, 0.008)
+  if (style === 9) return paperHat(hat, accent)
   if (style === 1 || style === 6) {
     const top = style === 6 ? parchment : base
     hat.rotation.z = 0.052
@@ -291,4 +290,65 @@ function headwear(g, s) {
     pin(hat, 0.241, 0.367, 0.055, 0.057, gold)
     pin(hat, -0.053, 0.183, -0.154, 0.052, parchment)
   }
+}
+
+function paperHat(cap, accent) {
+  // Folded newsprint. A band rolls up, hiding the bottom of the triangle.
+  const crown = group(cap)
+  for (const s of [-1, 1]) {
+    const side = group(crown)
+    side.position.x = s * 0.109
+    loft(
+      side,
+      [
+        [-0.034, 0, 0, 0.17, 0.166],
+        [0.051, 0, 0, 0.148, 0.129],
+        [0.238, -s * 0.088, 0, 0.022, 0.014],
+      ],
+      s === 1 ? 0xffefc2 : 0xffdbae,
+      4,
+    )
+    const corner = group(cap)
+    corner.position.set(0.267 * s, 0, 0)
+    corner.rotation.z = -s * 0.847
+    loft(
+      corner,
+      [
+        [-0.057, 0, 0, 0.037, 0.127],
+        [0.01, 0, 0, 0.037, 0.148],
+        [0.072, 0, 0, 0.009, 0.043],
+      ],
+      0xffcb77,
+      4,
+    )
+  }
+  loft(
+    cap,
+    [
+      [-0.064, 0, 0, 0.259, 0.241],
+      [0.037, 0, 0, 0.297, 0.246],
+      [0.047, 0, 0, 0.291, 0.234],
+    ],
+    parchment,
+    12,
+  )
+  hoop(cap, 0, -0.047, 0, 0.263, 0.006, accent, true, 12).scale.y = 0.944
+  for (let i = 0; i < 5; i++) {
+    box(
+      cap,
+      -0.126,
+      0.019 - i * 0.009,
+      -0.214,
+      0.072 - (i % 3) * 0.011,
+      0.003,
+      0.006,
+      0x513237,
+    ).rotation.y = 0.427
+  }
+  const badge = group(cap)
+  badge.position.set(0.045, 0.013, -0.244)
+  oval(badge, 0, 0, 0, 0.05, 0.05, 0.009, 0xe53c39)
+  pin(badge, 0, 0, -0.012, 0.04, gold)
+  cap.position.set(0, 0.401, -0.008)
+  cap.rotation.z = -0.116
 }

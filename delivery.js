@@ -16,7 +16,7 @@ const pi = Math.PI
 const greetingTime = 4.7
 export function delivery({
   chapter,
-  replay,
+  entry,
   S,
   save,
   wall,
@@ -41,7 +41,7 @@ export function delivery({
     tick = 0,
     age = 0,
     pulse = 0,
-    step = replay ? 0 : clamp(S.post - 4 * chapter, 0, 4)
+    step = entry === 'replay' ? 0 : clamp(S.post - 4 * chapter, 0, 4)
   let task,
     objects = [],
     target,
@@ -131,6 +131,13 @@ export function delivery({
   }
   function begin() {
     age = 0
+    if (step === 4 && entry === 'find' && secret) {
+      task = { goal: 'Find the blue envelope', action: 'Read', hint: job.clue, narrator: job.name }
+      objects = [secret]
+      active = 1
+      say(job.clue, job.name, 6.5)
+      return
+    }
     task = job.steps[step] ?? { goal: 'Read the reply', kind: 'keeper', action: 'Read', range: 3.5 }
     objects = (task.points || [job.home]).map((point, i) =>
       placed(task.kind, point, task.range, i, task.build),
@@ -185,7 +192,7 @@ export function delivery({
       at.x += 0.862 * Math.sin(phase)
       at.z += 0.634 * Math.cos(phase * 0.742)
     } else if (kind === 'letter' || kind === 'secret')
-      at.y = floor.y + 1.222 + 0.147 * Math.sin(tick * 2.45)
+      at.y = floor.y + (kind === 'secret' ? 1.592 : 1.222) + 0.147 * Math.sin(tick * 2.45)
     const v = direction.subVectors(at, origin)
     obj.d = v.length()
     v.normalize()
@@ -231,7 +238,7 @@ export function delivery({
         score = rank
       }
     }
-    if (secret) {
+    if (secret && target !== secret) {
       check(secret)
       if (secret.ready && !focus) focus = secret
     }
@@ -243,7 +250,8 @@ export function delivery({
     guide.guide(reduced.matches)
     if (time - lastHint < 1.3) return
     lastHint = time
-    if (task.hint && (!subtitle || (spoken === 'Pip' && age > greetingTime))) say(task.hint)
+    if (task.hint && (!subtitle || (spoken === 'Pip' && age > greetingTime)))
+      say(task.hint, task.narrator)
     fx.guide()
   }
   function collect(obj) {
@@ -256,7 +264,10 @@ export function delivery({
       save()
       hide(secret.actor.root)
       secret = null
-      say(job.note + ' · Added to your journal', 'Hidden letter', 4)
+      if (entry === 'find' && step === 4) {
+        begin()
+        read(chapter, true)
+      } else say(job.note + ' · Added to your journal', 'Hidden letter', 4)
       return
     }
     if (step === 4) {
@@ -323,7 +334,7 @@ export function delivery({
         if (!guide.guiding) guide.guide(true)
       }
     }
-    if (task.hint && age - dt < 10 && age >= 10 && !subtitle) say(task.hint)
+    if (task.hint && age - dt < 10 && age >= 10 && !subtitle) say(task.hint, task.narrator)
     me.pulse = tending ? 0.92 : Math.sin((pi * pulse) / 0.674) ** 4
   }
   function paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic }) {

@@ -1,3 +1,4 @@
+import { fullPostbag } from './journey.js'
 import { wishPlate } from './wish-plate.js'
 import { motifs } from './twilight.js'
 import * as fx from './audio.js'
@@ -124,7 +125,7 @@ export function keepsake(host, S, photo) {
     const next = line(memory, 1006, 425)
     text(lines[index], 1005, next + 29, '43px Georgia', ink, 589)
     text('Love, bigger me', 1005, 727, 'italic 49px Georgia', wine)
-    const sealed = S.keepsakes === 63
+    const sealed = fullPostbag(S)
     rule(1006, 782, 1588, 782, '#b18b60')
     for (let i = 0; i < 6; i++) {
       c.save()

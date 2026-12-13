@@ -6,67 +6,6 @@ import { face, fabrics, coats, skins } from './tailor.js'
 const leather = 0x532738,
   heel = 0x301c2a,
   seal = 0xe53c39
-function paperHat(parent, accent) {
-  const cap = group()
-  // Folded newsprint. A band rolls up, hiding the bottom of the triangle.
-  const crown = group(cap)
-  for (const s of [-1, 1]) {
-    const side = group(crown)
-    side.position.x = s * 0.109
-    loft(
-      side,
-      [
-        [-0.034, 0, 0, 0.17, 0.166],
-        [0.051, 0, 0, 0.148, 0.129],
-        [0.238, -s * 0.088, 0, 0.022, 0.014],
-      ],
-      s === 1 ? 0xffefc2 : 0xffdbae,
-      4,
-    )
-    const corner = group(cap)
-    corner.position.set(0.267 * s, 0, 0)
-    corner.rotation.z = -s * 0.847
-    loft(
-      corner,
-      [
-        [-0.057, 0, 0, 0.037, 0.127],
-        [0.01, 0, 0, 0.037, 0.148],
-        [0.072, 0, 0, 0.009, 0.043],
-      ],
-      0xffcb77,
-      4,
-    )
-  }
-  loft(
-    cap,
-    [
-      [-0.064, 0, 0, 0.259, 0.241],
-      [0.037, 0, 0, 0.297, 0.246],
-      [0.047, 0, 0, 0.291, 0.234],
-    ],
-    parchment,
-    12,
-  )
-  hoop(cap, 0, -0.047, 0, 0.263, 0.006, accent, true, 12).scale.y = 0.944
-  for (let i = 0; i < 5; i++) {
-    box(
-      cap,
-      -0.126,
-      0.019 - i * 0.009,
-      -0.214,
-      0.072 - (i % 3) * 0.011,
-      0.003,
-      0.006,
-      0x513237,
-    ).rotation.y = 0.427
-  }
-  const badge = group(cap)
-  badge.position.set(0.045, 0.013, -0.244)
-  oval(badge, 0, 0, 0, 0.05, 0.05, 0.009, seal)
-  pin(badge, 0, 0, -0.012, 0.04, gold)
-  join(cap, parent, 0, 0.401, -0.008)
-  cap.rotation.z = -0.116
-}
 function legs(root, dark, trim) {
   const pair = group()
   for (const s of [-1, 1]) {
@@ -154,11 +93,10 @@ function cape(root, s) {
 }
 export function little(parent, s) {
   const root = group(parent)
-  const [, color, thread] = fabrics[s.tint]
+  const [, , thread] = fabrics[s.tint]
   const { coat, sleeves } = cape(root, s)
   legs(root, coats[s.coat][2], thread)
-  const { head, gaze } = face(coat, { ...s, hat: 0 }, true)
-  paperHat(head, color)
+  const { head, gaze } = face(coat, { ...s, hat: 9 }, true)
   head.position.set(0, 0.713, -0.013)
   head.scale.setScalar(1.106)
   const letter = group()

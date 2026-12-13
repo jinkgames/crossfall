@@ -26,8 +26,8 @@ function glaze(o, red = 0.079, green = 0.044, blue = 0.019) {
 }
 export function envelope(parent, hidden = false) {
   const g = group()
-  const ink = hidden ? 0x346a7d : wax,
-    trim = hidden ? 0xb0f2f5 : parchment
+  const ink = hidden ? 0x04346a : wax,
+    trim = hidden ? 0x239fe8 : parchment
   box(g, 0, 0, 0, 0.674, 0.413, 0.031, trim, true)
   for (let s of [-1, 1]) {
     for (let j = 0; j < 12; j++) {
@@ -63,7 +63,8 @@ export function envelope(parent, hidden = false) {
     box(g, -0.027, 0.043 - j * 0.058, 0.019, 0.239 - j * 0.043, 0.01, 0.012, 0xa56750)
   box(g, 0.239, 0.086, 0.016, 0.1, 0.127, 0.009, ink)
   pin(g, 0.239, 0.086, 0.023, 0.051, gold)
-  return glaze(join(g, parent), 0.16, 0.084, 0.029)
+  join(g, parent)
+  return hidden ? glaze(g, 0.006, 0.132, 0.472) : glaze(g, 0.16, 0.084, 0.029)
 }
 // Pip's spine and wings use the folds of the paper birds in the atrium.
 // The two hinges follow different beats when the bird turns.

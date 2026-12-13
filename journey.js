@@ -11,6 +11,10 @@ export const stops = [
 export const delivered = (player) => Math.floor(player.post / 4)
 export const complete = (player) => delivered(player) === stops.length
 
+export const fullPostbag = (player) => player.keepsakes === (1 << stops.length) - 1
+export const hasGift = (player) => complete(player) && fullPostbag(player)
+export const hatCount = (player) => 3 + delivered(player) + Number(hasGift(player))
+
 export const wishes = ['', 'Fly with the geese', 'Grow a forest', 'Catch a falling star']
 
 export function stamp(player, chapter, step) {
