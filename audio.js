@@ -1065,6 +1065,32 @@ function glass(key, v, delay = 0, pan = 0) {
     true,
   )
 }
+// A rising hum and the lower answer from above the aqueduct. The same
+// breath and overtones carry the six notes the couriers play together.
+export function whaleCall(n, mother = false) {
+  const pitch = [7, 0, 9, 4, 12, 0][n]
+  const pan = n % 2 ? 0.283 : -0.283
+  play(
+    'skyCall',
+    [
+      [0, 1.48, 423, 639, 0.169, 2, 0.123],
+      [0.021, 0.381, 184, 296, 0.484, 0, 0.143],
+      [0.131, 0.476, 390, 583, 0.213, 0, 0.134],
+      [0.278, 1.64, 294, 288, 0.493, 0, 0.161],
+      [0.281, 1.44, 296, 293, 0.214, 0, 0.169],
+      [0.296, 1.21, 588, 576, 0.181, 0, 0.198],
+      [0.341, 0.984, 886, 859, 0.088, 0, 0.167],
+      [0.56, 1.279, 706, 182, 0.122, 1, 0.171],
+    ],
+    mother ? 0.663 : 0.516,
+    pan,
+    2 ** (pitch / 12) * (mother ? 0.517 : 1),
+    0,
+    true,
+  )
+  glass(pitch, mother ? 0.059 : 0.098, 0.018, pan)
+  glass(pitch + 12, 0.047, 0.488, -pan)
+}
 export function songbell(n, wait = 0) {
   const pitch = [0, 4, 7][n]
   glass(pitch, 0.207, wait, (n - 1) * 0.372)

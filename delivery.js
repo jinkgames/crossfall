@@ -16,6 +16,7 @@ const greetingTime = 4.7
 export function delivery({
   chapter,
   entry,
+  duet,
   S,
   save,
   wall,
@@ -26,8 +27,8 @@ export function delivery({
   panel,
   resume,
 }) {
-  const { title, map } = stops[chapter]
-  const job = dispatches[chapter]
+  const { title, map } = duet ?? stops[chapter]
+  const job = duet ?? dispatches[chapter]
   const p = vec(),
     origin = vec(),
     direction = vec(),
@@ -54,12 +55,16 @@ export function delivery({
   let tending = false,
     scenery
   const glow = [0.015, 0.105, 0.24, 0.43, 1]
-  const runningTime = 3.84
+  let runningTime = 3.84
   let cut = false
   function endShot() {
     cut = false
     ripple = Math.max(ripple, runningTime)
     until = time + 0.28
+    if (duet) {
+      say(step === 4 ? job.greeting : task.line)
+      age = 0
+    }
     guide.release()
   }
   let puzzle,
@@ -92,6 +97,7 @@ export function delivery({
   }
   function shot(cam) {
     if (puzzle) return puzzle.camera(cam)
+    if (duet) return keeper.shot(cam, step, ripple)
     // Face the resident from the open side of their hiding place. A
     // gentle arc turns the wave of light into a travelling backdrop.
     const at = keeper.root.position
@@ -124,7 +130,7 @@ export function delivery({
     else if (kind === 'moth') actor = moth(root, index)
     else if (kind === 'box') actor = { root: letterbox(root) }
     else actor = { root: envelope(root, kind === 'secret') }
-    at.y += kind === 'keeper' ? 0.81 : 1.19
+    at.y += kind === 'keeper' ? (duet ? 1.38 : 0.81) : 1.19
     return { kind, range, index, floor, at, actor, growth: 0, good: false, angle: 0, d: 0, ready: false }
   }
   function begin() {
@@ -136,7 +142,12 @@ export function delivery({
       say(job.clue, job.name, 6.5)
       return
     }
-    task = job.steps[step] ?? { goal: 'Read the reply', kind: 'keeper', action: 'Read', range: 3.5 }
+    task = job.steps[step] ?? {
+      goal: 'Read the reply',
+      kind: 'keeper',
+      action: 'Read',
+      range: duet ? 5.1 : 3.5,
+    }
     objects = (task.points || [job.home]).map((point, i) =>
       placed(task.kind, point, task.range, i, task.build),
     )
@@ -157,8 +168,8 @@ export function delivery({
     scenery = job.scenery?.(root, job.home, job.angle)
     keeper.root.position.set(...job.home)
     keeper.root.rotation.y = job.angle
-    footShadow(root).position.copy(keeper.root.position).y += 0.018
-    if (!(S.keepsakes & (1 << chapter))) secret = placed('secret', job.secret, 3.35, 0)
+    if (!duet) footShadow(root).position.copy(keeper.root.position).y += 0.018
+    if (job.secret && !(S.keepsakes & (1 << chapter))) secret = placed('secret', job.secret, 3.35, 0)
     for (const finished of job.steps.slice(0, step)) {
       if (!finished.keep) continue
       for (const [i, point] of finished.points.entries()) {
@@ -257,7 +268,8 @@ export function delivery({
     const { kind, actor, at } = obj
     flock.spray(at, kind === 'moth' ? 24 : 55, 2.16)
     if (kind === 'echo') fx.songbell(obj.index)
-    else if (step !== 4 || obj === secret) fx.letter(kind, task.points ? task.points.length - active : 0)
+    else if (kind !== 'tune' && kind !== 'call' && (step !== 4 || obj === secret))
+      fx.letter(kind, task.points ? task.points.length - active : 0)
     if (obj === secret) {
       S.keepsakes |= 1 << chapter
       save()
@@ -273,6 +285,11 @@ export function delivery({
       read(chapter)
       return
     }
+    if (duet?.touch(step, active)) return
+    finish(obj)
+  }
+  function finish(obj) {
+    const { actor, at } = obj
     if (task.keep) garden.push(actor)
     else if (actor !== keeper) hide(actor.root)
     objects.splice(objects.indexOf(obj), 1)
@@ -282,11 +299,19 @@ export function delivery({
     }
     from.copy(at)
     ripple = 0
-    if (stamp(S, chapter, ++step)) save()
-    cut = step === 4 && !reduced.matches
+    step++
+    if (duet) {
+      runningTime = duet.duration[step]
+      if (step === 4 && !S.whale) {
+        S.whale = 1
+        save()
+      }
+    } else if (stamp(S, chapter, step)) save()
+    cut = (duet ? runningTime > 0 : step === 4) && !reduced.matches
     until = time + (cut ? runningTime : step === 4 ? 0.87 : 0.78)
     begin()
     if (step === 4) {
+      if (duet && cut) say('Wait. Can you hear it too?', 'Pip', 3.72)
       guide.release()
       flock.spray(at, 75, 4.32)
     }
@@ -306,6 +331,17 @@ export function delivery({
       return
     }
     tending = false
+    if (duet) {
+      if (duet.update(step, dt, say)) {
+        finish(objects[0])
+        refresh(0)
+        return
+      }
+      if (duet.waiting || (step === 2 && duet.listening)) {
+        me.pulse = Math.sin((pi * pulse) / 0.674) ** 4
+        return
+      }
+    }
     if ((press || (hold && step !== 4)) && !pulse && time > until) {
       if (focus) {
         if (task.play && focus !== secret) {
@@ -338,7 +374,7 @@ export function delivery({
   }
   function paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic }) {
     const quiet = reduced.matches
-    if (dt && !puzzle && !document.hidden) fx.score(chapter, step)
+    if (dt && !puzzle && !document.hidden) fx.score(duet ? 9 : chapter, step)
     const { yaw } = me
     const fire = tending ? 0.61 + 0.069 * Math.sin(tick * 8) : pulse / 0.674
     const opening = step === 4 ? (quiet ? 1 : smoothstep(ripple, 0, 1.19)) : 0
@@ -369,8 +405,9 @@ export function delivery({
       bird.root.scale.setScalar(step === 1 && ripple < 0.5 ? smoothstep(ripple, 0.02, 0.49) : 1)
     }
     scenery?.(tick, opening)
-    keeper.wake(cut ? 0.871 + ripple : tick, opening)
-    if (step === 4) {
+    if (duet) keeper.animate(step, tick, cut, ripple, guide, me, flock, quiet, dt, duet.echo)
+    else keeper.wake(cut ? 0.871 + ripple : tick, opening)
+    if (!duet && step === 4) {
       const v = direction.subVectors(keeper.root.position, me.p)
       const next = Math.atan2(v.x, v.z)
       const change = next - keeper.root.rotation.y
@@ -424,6 +461,7 @@ export function delivery({
     map,
     title,
     chapter,
+    duet,
     open,
     guide: guidePlayer,
     update,
@@ -469,11 +507,13 @@ export function delivery({
         guide,
         secret,
         fire: pulse / 0.674,
-        cool: time < until,
+        cool: time < until || (duet && step === 2 && duet.listening && focus),
+        waiting: duet?.waitingFor(step),
       })
     },
     close() {
       puzzle?.close?.()
+      duet?.link?.close()
       hud?.close()
       if (root) hide(root)
       if (wrist) hide(wrist.hand)

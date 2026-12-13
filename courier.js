@@ -125,7 +125,15 @@ function satchel(g, s) {
   for (let i = 0; i < 14; i++) box(bag, -0.156 + i * 0.024, 0.007, 0.116, 0.014, 0.003, 0.004, stitch)
   rod(bag, vec(0, 0.048, 0.115), vec(0, 0.048, 0.12), 0.055, brass, 0.051, 22)
   rod(bag, vec(0, 0.048, 0.12), vec(0, 0.048, 0.124), 0.044, accent, 0.044, 22)
-  pin(bag, 0, 0.048, 0.13, 0.042, parchment)
+  if (s.whale) {
+    // Enamel brooch from Saffron. Baked into the existing satchel mesh.
+    oval(bag, -0.008, 0.049, 0.128, 0.031, 0.023, 0.008, 0x82ede1)
+    oval(bag, -0.011, 0.043, 0.132, 0.027, 0.015, 0.007, parchment)
+    oval(bag, -0.008, 0.052, 0.135, 0.03, 0.017, 0.008, 0x2e97b6)
+    oval(bag, -0.022, 0.052, 0.143, 0.004, 0.004, 0.002, ink)
+    for (const k of [-1, 1])
+      oval(bag, 0.028, 0.06 + k * 0.009, 0.128, 0.006, 0.015, 0.005, 0x7de4e1).rotation.z = k * 0.72
+  } else pin(bag, 0, 0.048, 0.13, 0.042, parchment)
 }
 function jacket(parent, s) {
   const g = group()

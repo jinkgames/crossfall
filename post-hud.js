@@ -19,7 +19,7 @@ export function postHUD(title, chapter, job) {
   const heads = $('hud')
   const header = $('assignment')
   set(post.lastElementChild, title)
-  set(header.querySelector('small'), '0' + (chapter + 1) + '   /   ' + title)
+  set(header.querySelector('small'), (job.place ? 'Sky Mail' : '0' + (chapter + 1)) + '   /   ' + title)
   const goal = header.querySelector('b')
   const bars = header.querySelectorAll('i')
   const prompt = $('letterPrompt')
@@ -116,24 +116,26 @@ export function postHUD(title, chapter, job) {
       secret,
       fire,
       cool,
+      waiting,
     }) {
       const w = ctx.canvas.width,
         h = ctx.canvas.height
       ctx.clearRect(0, 0, w, h)
       heads.classList.toggle('inLetter', cut)
+      if (cut) set(post.firstElementChild, step === 4 ? 'Delivery complete' : 'Special delivery')
       const compact = w < 620 || h < 435
       const scale = clamp(Math.min(w / 470, h / 506), 0.782, 1.258)
       const highlighted = focus || target
       const distance = Math.ceil(highlighted.d)
       const many = task.points?.length > 1
       const count = many ? '  ' + (task.points.length - active) + ' / ' + task.points.length : ''
-      set(goal, task.goal + count)
+      set(goal, waiting || task.goal + count)
       bars.forEach((s, i) => s.classList.toggle('earned', i < step))
       if (!cut && secret && secret !== highlighted && secret.d < 8 && secret.good)
         marker(cam, ctx, secret.at, scale, tick, 'secret', false, '', '#a4f9f4')
       const color = highlighted.kind === 'secret' ? '#b9fffd' : '#ffdc81'
       const pos = guide.visible || focus ? highlighted.at : guide.turn
-      if (!cut && (highlighted !== secret || distance <= 8 || guide.guiding > 0))
+      if (!cut && !waiting && (highlighted !== secret || distance <= 8 || guide.guiding > 0))
         marker(
           cam,
           ctx,
@@ -150,7 +152,7 @@ export function postHUD(title, chapter, job) {
         : distance < target.range && target.good
           ? 'Turn to face'
           : 'Follow Pip'
-      prompt.hidden = !!cool
+      prompt.hidden = !!(cool || waiting)
       if (!prompt.hidden) {
         const key = pad ? (focus ? 'RT' : 'LT') : focus ? (mobile ? '✦' : 'E') : mobile ? '◇' : 'Q'
         const hint = focus ? (focus.kind === 'secret' ? 'Hidden letter' : task.action) : approach

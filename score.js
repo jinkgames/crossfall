@@ -60,6 +60,16 @@ const chords = [
   [-5, 2, 7],
   [0, 4, 7],
 ]
+const lullaby = [
+  [7, , 0, 9, , 4],
+  [12, , , 0],
+  [9, 7, , 4, 0],
+  [2, , , 7],
+  [7, , 0, 9, , 4],
+  [12, , , 0],
+  [4, , 7, 2, , 4],
+  [0],
+]
 // [tempo, transposition, melody]. The book and the first room
 // introduce the tune in the same key.
 const arrangements = [
@@ -72,6 +82,7 @@ const arrangements = [
   [73, 0, journal],
   [109, 5, train],
   [80, 0, train],
+  [61, 0, lullaby],
 ]
 
 // Let the audio device sustain the two string voices. Only the short

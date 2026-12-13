@@ -45,6 +45,7 @@ export function profile(raw = {}) {
     wish: between(raw.wish, 1, wishes.length - 1, post ? 1 : 0),
     post,
     keepsakes,
+    whale: raw.whale === 1 ? 1 : 0,
     coat: between(raw.coat, 0, 5, 0),
     hat: between(raw.hat, 0, hatCount({ post, keepsakes }) - 1, 1),
     hair: between(raw.hair, 0, 3, 0),
@@ -91,9 +92,11 @@ export function readPlayerFile(text) {
   // Reject incomplete or damaged saves instead of quietly importing a fresh Rookie.
   // Always return a new allowlisted profile, even if the file has extra fields.
   const clean = profile(file.player)
-  for (const [key, value] of Object.entries(clean))
+  for (const [key, value] of Object.entries(clean)) {
+    if (key === 'whale' && file.player?.whale === undefined) continue // Before Sky Mail.
     if (JSON.stringify(file.player?.[key]) !== JSON.stringify(value))
       throw new Error('That player file is incomplete or damaged. Try a fresh copy.')
+  }
   return clean
 }
 
@@ -105,7 +108,7 @@ export function reconcile(base, local, remote) {
     if (key === 'history' || key === 'records') continue
     if (key === 'wins' || key === 'kills') next[key] += Math.max(0, local[key] - base[key])
     // Checkpoints are ordered, while found letters can arrive in any order.
-    else if (key === 'post') next.post = Math.max(local.post, remote.post)
+    else if (key === 'post' || key === 'whale') next[key] = Math.max(local[key], remote[key])
     else if (key === 'keepsakes') next.keepsakes |= local.keepsakes
     else if (local[key] !== base[key]) next[key] = local[key]
   }

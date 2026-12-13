@@ -1,3 +1,4 @@
+import { skyTitle, skyMail } from './sky-mail.js'
 import { ride } from './epilogue.js'
 import { keepsake } from './keepsake.js'
 import { complete, delivered, stops, wishes, hasGift, hatCount } from './journey.js'
@@ -40,6 +41,7 @@ export function journal({
   resume,
   home,
   beginStory,
+  mailParty,
   postcards,
   refresh,
 }) {
@@ -72,7 +74,7 @@ export function journal({
       </div>
       <div class="vellum">
        <nav id="chapters" aria-label="Story journal">
-        <button data-page="route">Journey</button><button data-page="dress">Dress up</button><button data-page="letters">Letters</button>
+        <button data-page="route">Journey</button><button data-page="dress">Dress up</button><button data-page="letters">Letters</button><button data-page="sky">Sky Mail</button>
        </nav>
        <div id="spread"></div>
       </div>
@@ -87,8 +89,10 @@ export function journal({
       if (to === 'dress') dress()
       if (to === 'letters') letters()
       if (to === 'route') journey()
+      if (to === 'sky') skyPage()
     }
-    if (Number.isInteger(index) && S.post >= 4 * (index + 1)) address(index, mail)
+    if (index === 'sky') skyPage()
+    else if (Number.isInteger(index) && S.post >= 4 * (index + 1)) address(index, mail)
     else journey()
     stage = turntable($('stand'), S, releaseMesh, reduced)
   }
@@ -264,6 +268,69 @@ export function journal({
     }
     $('firstLetter').onclick = () => intro(!!S.wish)
   }
+  function skyPage() {
+    const withFriend = !!mailParty
+    turn(
+      'sky',
+      front('Sky Mail · Saffron', skyTitle) +
+        `<svg id="whaleStamp" viewBox="0 0 340 110" aria-hidden="true">
+  <defs><linearGradient id="whaleBlue" x2=".3" y2="1"><stop stop-color="#197688"/><stop offset="1" stop-color="#143854"/></linearGradient></defs>
+  <g fill="none" stroke="#92643c" stroke-width="1.3" stroke-linecap="round" opacity=".56">
+    <path d="M12 73q45-22 82 5T199 93T322 57M49 89q32-9 71 8m104-1q46-15 74-12M28 46q27-11 38-3m217-10q22-13 38-6"/>
+    <circle cx="168" cy="55" r="50" stroke-dasharray="1 4"/><circle cx="168" cy="55" r="45"/>
+  </g>
+  <g fill="#c58529"><path d="m66 16 3 9 7 2-7 3-3 10-3-10-8-3 8-2zm165 46 3 9 7 2-7 3-3 10-3-10-8-3 8-2zM279 48l2 6 6 2-6 2-2 7-2-7-6-2 6-2zM33 54l2 6 6 2-6 2-2 7-2-7-6-2 6-2z"/></g>
+  <g transform="rotate(-9 172 51)">
+    <path fill="#fff6dd" stroke="#183956" stroke-width="2" d="M101 61q8 29 60 24 29-4 49-26L148 37Z"/>
+    <path fill="url(#whaleBlue)" d="M100 61q-1-40 51-34c28 1 43 28 65 21q13-5 16-15-20 2-25-20 19 1 28 14 4-18 24-20-3 18-18 24-8 41-70 42-54-2-71-12"/>
+    <path stroke="#d34729" fill="none" stroke-width="7" d="M166 32q1 35-15 53"/>
+    <path fill="#184b64" d="M147 58q33 5 38 34-32-5-38-34"/>
+    <path fill="none" stroke="#479ca1" stroke-linecap="round" stroke-width="3" d="M135 27q-3-20-16-13m16 13q5-21 15-13"/>
+    <circle cx="125" cy="51" r="5" fill="#fdefc5"/><circle cx="124" cy="50" r="3.2" fill="#142541"/>
+    <path stroke="#162e4e" fill="none" stroke-linecap="round" stroke-width="2" d="M100 60q13 9 25 2"/>
+    <path fill="#fdd67e" d="m186 46 3 6 6 2-6 2-3 7-2-7-6-2 6-2z"/>
+  </g>
+</svg>` +
+        '<p>A wet envelope arrived this morning. I put it by the fire to dry. It sneezed.</p>' +
+        '<p>Help a lost calf sing to her family. You carry the high notes. ' +
+        (withFriend ? 'Pip or a friend can sing the low ones.' : 'Pip will sing the low ones.') +
+        '</p>' +
+        (S.whale ? '<small class="fineprint">Enamel pin · On your satchel</small>' : ''),
+      (withFriend
+        ? '<button id="skyFriends">Invite a friend</button>'
+        : '<button id="skyOutfit">Dress up</button>') +
+        '<button id="skySolo" class="redInk">Play with Pip →</button>',
+    )
+    $('skySolo').onclick = () => beginStory(6, 'replay', skyMail())
+    if (withFriend) $('skyFriends').onclick = () => mailParty()
+    else $('skyOutfit').onclick = dress
+  }
+  function whaleReply() {
+    panel(
+      'reply',
+      'Sky Mail',
+      `<div class="vellum" id="replyPost">
+ <div class="seal">${engraving(7)}</div>
+ ${front('Saffron · Return post', 'Dear little lights,')}
+ <p>I can hear my daughter sing from the other side of winter. But today she came home with three new voices.</p>
+ <p>Two were yours. The other one, I think, was her laugh.</p>
+ <p class="signature">Her mother</p>
+ <div class="foundNote"><small class="locator">On your satchel</small><span>Sky whale · Enamel pin</span></div>
+ <button id="nextLetter" class="redInk">Back to Sky Mail →</button>
+ <div class="replyFoot"><button id="listen">Stay here</button><button id="openJournal">Dress up</button></div>
+ </div>`,
+    )
+    $('listen').onclick = resume
+    $('nextLetter').onclick = () => {
+      home()
+      open('sky')
+    }
+    $('openJournal').onclick = () => {
+      home()
+      open()
+      dress()
+    }
+  }
   function gift() {
     turn(
       'letters',
@@ -370,6 +437,7 @@ export function journal({
     }
   }
   function reply(i, blue = false) {
+    if (i === 6) return whaleReply()
     if (blue) return blueLetter(i)
     const { name, message } = dispatches[i]
     const hasNext = !!dispatches[i + 1]

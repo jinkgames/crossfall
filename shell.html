@@ -920,6 +920,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #hud.inLetter #postmark{display:flex;flex-direction:column;position:absolute;top:4%;left:50%;transform:translateX(-50%);text-align:center;background:linear-gradient(0deg,#09182bed,#081324);border:1px solid #efd89c75;border-top:none;padding:1.2vh 3vw 2vh;min-width:min(49vw,340px);white-space:nowrap}
 #hud.inLetter #postmark span{font-size:clamp(19px,3.63vh,35px);color:#ffe8bb;line-height:1.15}
 #hud.inLetter #postmark small{margin-top:4px;color:#fff4e0}
+#hud.inLetter:not(.mobile) #speech{bottom:max(33px,6.4%,env(safe-area-inset-bottom))}
 #hud.inLetter.mobile #speech{bottom:max(6.2%,calc(52px + env(safe-area-inset-bottom)));top:auto}
 @media (orientation:landscape) and (max-height:490px){
  #hud.inLetter #postmark span{font-size:17px}
@@ -966,7 +967,8 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .vellum button:disabled{opacity:.65}
 .vellum .locator,#chapters button,.vellum .fineprint,.pageFoot button,.replyFoot button,.vellum .redInk{font:500 clamp(10px,1.32vw,13px)/1.4 Plex,monospace;letter-spacing:.1em;text-transform:uppercase}
 .vellum .locator{display:block;color:var(--red);letter-spacing:.126em;margin:0 0 .65em}
-#chapters{display:flex;align-items:stretch;gap:min(2.59vw,34px);height:clamp(53px,9vh,77px);margin:0 var(--gutter);border-bottom:1px solid var(--rule);padding-right:27px;flex:none}
+#whaleStamp{display:block;width:100%;height:clamp(62px,14vh,137px);margin-top:.5em}
+#chapters{display:flex;align-items:stretch;justify-content:space-between;gap:5px;height:clamp(53px,9vh,77px);margin:0 var(--gutter);border-bottom:1px solid var(--rule);padding-right:27px;flex:none}
 #chapters button{height:100%;white-space:nowrap;color:var(--quill);border-bottom:3px solid transparent;padding-top:4px}
 #chapters [aria-pressed=true]{border-bottom-color:var(--rust);color:var(--red)}
 #spread{display:flex;flex-direction:column;flex:auto;min-height:0}
@@ -1076,7 +1078,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #courierName{margin-bottom:7cqw;font-size:10px}
  #stand{top:21%;bottom:15%}
  #panel:has(#notebook)>.row{top:8px;right:10px}
- #chapters{height:39px;gap:3vw}
+ #chapters{height:39px;gap:4px}
  .pageFoot{padding-block:4px 11px}
  .vellum{--gutter:18px;font-size:15px;line-height:1.25}
  .vellum .inscription{font-size:24px}
@@ -1113,6 +1115,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #notebook #shelf .routeRow{padding:.36em 0}
 }
 @media (max-height:769px) and (orientation:portrait),(max-height:473px){
+ #notebook #chapters button{font-size:clamp(9px,1.3vw,12px);letter-spacing:.043em}
  #notebook .writing:has(.thread) :is(.locator,.inscription),#notebook .writing:has(#shelf) .inscription{display:none}
  #notebook .thread{padding:.32em 0}
  #notebook .writing{padding-top:11px}

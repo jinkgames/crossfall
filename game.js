@@ -921,8 +921,9 @@ function pause() {
   if (party) $('connections').onclick = () => connections(party, { panel, action, option, back: pause })
   $('leave').onclick = story
     ? () => {
+        const sky = story.duet
         home()
-        openStory()
+        openStory(sky ? 'sky' : undefined)
       }
     : home
 }
@@ -1496,10 +1497,10 @@ function openCircuit(stop = today(), target = 0) {
   openProgress('circuit', 'Daily Circuit', () => circuit.open(stop, target))
 }
 $('daily').onclick = () => openCircuit()
-function openStory() {
+function openStory(page) {
   welcome.preview(true)
   if (!warming) warming = requestAnimationFrame(warmMenu)
-  openProgress('journal', 'The Lost Hours', book.open)
+  openProgress('journal', 'The Lost Hours', () => book.open(page === 'sky' ? 'sky' : undefined))
 }
 function openProgress(id, title, show) {
   if (roster.loading) {
@@ -1514,9 +1515,10 @@ function openProgress(id, title, show) {
     roster.loading.then(ready, ready)
   } else show()
 }
-function beginStory(chapter, entry = 'continue') {
+function beginStory(chapter, entry = 'continue', duet) {
   if (entering || phase !== 'menu') return
   story = delivery({
+    duet,
     chapter,
     entry,
     S,
@@ -2330,9 +2332,11 @@ function start(event, explore = false) {
     return enterMatch(explore)
   entering = true
   $('entry').classList.toggle('onRoute', !!story)
-  $('entryMark').innerHTML = story ? engraving(story.chapter) : ''
+  $('entryMark').innerHTML = story ? engraving(story.duet ? 7 : story.chapter) : ''
   $('entry').querySelector('small').textContent = story
-    ? '0' + (story.chapter + 1) + '  /  ' + stops[story.chapter].place
+    ? story.duet
+      ? 'Sky Mail   /   Saffron'
+      : '0' + (story.chapter + 1) + '  /  ' + stops[story.chapter].place
     : circuitRun
       ? 'Daily Circuit'
       : 'Loading arena'
@@ -5339,6 +5343,7 @@ async function openLink(seat) {
   await roster.restore()
   if (phase !== 'menu' || modal || entering) return
   if (!invitation) {
+    if (query.has('sky')) return openStory('sky')
     const request = challenge(query)
     if (request) openCircuit(request.stop, request.target)
     return

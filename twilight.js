@@ -8,6 +8,7 @@ export const motifs = [
   'M3 24Q11 19 22 9 M6 28Q15 22 23 11 M23 3l1.9 5L30 10l-5.1 2-1.9 5-2-5-5-2 5-2z M9 6v6M6 9h6',
   'M7 22V9Q7 4 16 4t9 5v13z M8 15h16M16 5v10M11 19h1m8 0h1M11 23l-4 5m14-5 4 5m-15-2h12',
   'M3 21Q8 16 14 15L5 6q8 1 12 7l4-1 4-6 5 5-4-1-6 10-15 4 6-4z',
+  'M3 18q2-11 12-6c5 2 9 6 12-1-4 1-6-4-6-4q6 0 6 4 1-6 4-6-1 7-4 6-4 21-22 11z M8 16h.5 M3 19q5 3 7 1 M11 11Q10 5 7 7m4 4q0-6 4-5',
 ]
 export function engraving(i) {
   return '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="' + motifs[i] + '"/></svg>'
