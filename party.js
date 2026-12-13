@@ -38,14 +38,22 @@ export class Party {
     for (const c of this.links) if (c.direct) direct++
     return !direct ? 'RELAY' : direct === this.links.length ? 'DIRECT' : 'MIXED'
   }
-  async open() {
+  async open(seat) {
     if (this.host) {
       await roomRequest({ id: this.id, key: this.key, action: 'party-create', map: this.rules.map })
       if (this.closed) return this.removeLobby()
       this.discover()
-    } else await this.connect(roomID())
+    } else {
+      if (seat) {
+        this.returning = seat
+        this.match = seat.match - 1
+        this.ready = true
+        this.revision = seat.revision
+      }
+      await this.connect(seat?.id ?? roomID(), seat)
+    }
   }
-  connect(id) {
+  connect(id, seat) {
     const c = new Room(
       this.host ? null : id,
       this.rules.map,
@@ -63,7 +71,7 @@ export class Party {
     }
     c.source = () => (this.host ? this.toGuest(c) : this.toHost())
     this.links.push(c)
-    return c.open()
+    return c.open(seat)
   }
   // Poll only while the lobby is open. The game uses the individual
   // connections and needs no additional service calls for a roster.
@@ -191,6 +199,8 @@ export class Party {
       match: this.match,
       revision: this.revision,
       ready: this.ready,
+      returning: this.returning?.match,
+      generation: this.returning?.seq,
       body: this.phase === 'game' ? this.events.read() : undefined,
     }
   }
@@ -206,11 +216,20 @@ export class Party {
       }
       return
     }
+    if (
+      s.returning === this.match &&
+      Number.isSafeInteger(s.generation) &&
+      s.generation > (c.generation || 0) &&
+      s.generation <= s.seq
+    )
+      c.connect(s.generation).catch(() => {})
     if (s.mode === 'game' && s.match === this.match) this.events.write(c.seat, s.body, false)
   }
   fromHost(s) {
     if (!Number.isSafeInteger(s.match) || s.match < this.match) return
     if (this.phase === 'lobby') {
+      if (this.returning && (s.mode !== 'game' || s.match !== this.returning.match))
+        return this.events.fail('This match finished. Open the invitation again to play the next one.')
       if (s.mode === 'end' || (s.mode === 'game' && (s.match !== this.match + 1 || !this.ready))) return
       if (
         !Array.isArray(s.members) ||
@@ -222,6 +241,13 @@ export class Party {
       )
         return
       if (!Number.isInteger(s.rules?.map) || !arenas[s.rules.map]) return this.events.fail(arenaMismatch)
+      if (
+        this.returning &&
+        (this.returning.map !== s.rules.map ||
+          this.returning.mode !== s.rules.mode ||
+          this.revision !== s.revision)
+      )
+        return this.events.fail('The host changed the match.')
       this.members = s.members.map((p) => member(p, p?.ready, p?.route))
       this.you = s.you
       if (this.revision !== s.revision) this.ready = false

@@ -1,6 +1,7 @@
 import { arenas } from './arenas.js'
 import { snapshotLimit } from './party-rules.js'
 
+export const seatWindow = 20000
 export const arenaMismatch =
   'The room and game disagree on the arena. Refresh both games and create a new invite.'
 
@@ -60,11 +61,33 @@ export class Room {
   get direct() {
     return this.dc?.readyState === 'open' && Date.now() - (this.directTime || 0) < 1300
   }
-  async post(data) {
-    return roomRequest({ id: this.id, key: this.key, host: this.host, party: this.party, ...data })
+  suspend(match) {
+    // Advance both sequence numbers once. A keepalive that arrives after
+    // the next document's first sync cannot overwrite its newer position.
+    this.source = () => ({ mode: 'lobby', match: match - 1, returning: match, generation: this.seq + 1 })
+    const state = this.packet()
+    this.post({ action: 'sync', state, seq: ++this.pollSeq, signaled: true }, true).catch(() => {})
+    if (this.dc?.readyState === 'open') {
+      try {
+        this.dc.send(state)
+      } catch {}
+    }
+    this.detach()
   }
-  async open() {
-    if (!this.party || !this.host) {
+  async post(data, keepalive) {
+    return roomRequest(
+      { id: this.id, key: this.key, host: this.host, party: this.party, ...data },
+      keepalive,
+    )
+  }
+  async open(seat) {
+    if (seat) {
+      this.key = seat.key
+      this.seq = seat.seq
+      this.pollSeq = seat.pollSeq
+      this.last = seat.last
+      this.generation = seat.seq
+    } else if (!this.party || !this.host) {
       const info = await this.post({ action: this.host ? 'create' : 'join', map: this.map })
       if (this.closed) {
         this.post({ action: 'leave' }).catch(() => {})
@@ -91,7 +114,11 @@ export class Room {
         this.sleeping = false
         this.poll()
       }
-      if (this.seen && Date.now() - this.seen > 35000) this.fail('Your friend disconnected.')
+      if (
+        this.seen &&
+        Date.now() - this.seen > (this.party && this.host && this.peer?.returning ? seatWindow : 35000)
+      )
+        this.fail('Your friend disconnected.')
     }, 33)
   }
   packet() {
@@ -179,9 +206,8 @@ export class Room {
         seq: ++this.pollSeq,
       })
       if (this.closed) return
-      if (offer) this.localSignal = null
+      if (offer === this.localSignal) this.localSignal = null
       if (response.signal && !this.remoteSignal) {
-        this.remoteSignal = response.signal
         this.signal(response.signal).catch(() => {})
       }
       if (response.age < 10000) this.consume(response.state)
@@ -210,7 +236,15 @@ export class Room {
       }, delay)
     }
   }
-  async connect() {
+  async connect(generation) {
+    if (generation) {
+      // The relay can still hold the previous tab's ICE negotiation.
+      // Tag a new pair with the outgoing tab's last packet number.
+      this.generation = generation
+      this.localSignal = this.remoteSignal = null
+      this.dc?.close()
+      this.pc?.close()
+    }
     if (!window.RTCPeerConnection) return
     let pc = (this.pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
@@ -225,11 +259,11 @@ export class Room {
     pc.ondatachannel = (e) => attach(e.channel)
     if (this.host) {
       attach(pc.createDataChannel('match', { ordered: false, maxRetransmits: 0 }))
-      await this.describe(await pc.createOffer())
+      await this.describe(pc, await pc.createOffer())
     }
   }
-  async describe(sdp) {
-    let pc = this.pc
+  async describe(pc, sdp) {
+    if (pc !== this.pc || this.closed) return
     await pc.setLocalDescription(sdp)
     if (pc.iceGatheringState !== 'complete')
       await new Promise((r) => {
@@ -241,27 +275,36 @@ export class Room {
           }
         }
       })
-    if (!this.closed) this.localSignal = JSON.stringify(pc.localDescription)
+    if (!this.closed && pc === this.pc) {
+      const { type, sdp } = pc.localDescription
+      this.localSignal = JSON.stringify({ type, sdp, generation: this.generation })
+    }
   }
   async signal(text) {
-    if (!this.pc) return
+    const pc = this.pc
     let s = parse(text)
+    if (s?.generation !== this.generation) return
+    this.remoteSignal = text
+    if (!pc) return
     if (s?.type !== (this.host ? 'answer' : 'offer') || typeof s.sdp != 'string') return
-    await this.pc.setRemoteDescription(s)
-    if (!this.host) await this.describe(await this.pc.createAnswer())
+    await pc.setRemoteDescription(s)
+    if (!this.host) await this.describe(pc, await pc.createAnswer())
   }
-  close(localOnly = false) {
-    if (this.closed) return
+  detach() {
     this.closed = true
     clearTimeout(this.timer)
     clearInterval(this.tick)
+    this.dc?.close()
+    this.pc?.close()
+  }
+  close(localOnly = false) {
+    if (this.closed) return
     if (this.party && this.dc?.readyState === 'open') {
       try {
         this.dc.send(JSON.stringify({ mode: 'left', all: localOnly }))
       } catch {}
     }
-    this.dc?.close()
-    this.pc?.close()
+    this.detach()
     if (this.manual || localOnly) return
     roomRequest({ id: this.id, key: this.key, party: this.party, action: 'leave' }, true).catch(() => {})
   }

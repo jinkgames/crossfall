@@ -55,6 +55,11 @@ assert.equal((await send(amy, 'sync', { seq: 2, state: 'Amy' })).state, world)
 assert.equal((await send(sam, 'sync', { seq: 2, state: 'Sam' })).signal, null)
 
 await list(2, false)
+// A new document resumes the same seat in a locked match. Even if the
+// old document's keepalive arrives later, play must stay live.
+await send(amy, 'sync', { seq: 4, state: 'playing again' })
+await send(amy, 'sync', { seq: 3, state: 'waiting' }, 410)
+assert.equal((await send(link, 'sync', { host: true, seq: 2, state: world })).state, 'playing again')
 await send(amy, 'leave')
 await send(seat(), 'join', {}, 409)
 assert.equal((await list(3, true)).seats.length, 4)

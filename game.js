@@ -13,8 +13,9 @@ import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
-import { Room } from './link.js'
+import { Room, seatWindow } from './link.js'
 import { Party } from './party.js'
+import { reserve, takeSeat, rejoin } from './return.js'
 import * as wire from './party-state.js'
 import { inviteButtons, formation, lounge, connections } from './friends.js'
 import * as T from 'three'
@@ -34,7 +35,13 @@ function html(id, t) {
   if (el.lastValue === t) return
   el.innerHTML = t
   el.lastValue = t
-  if (!t || reduced.matches || !el.animate) return
+  if (
+    !t ||
+    reduced.matches ||
+    !el.animate ||
+    (id === 'message' && el.firstElementChild?.classList.contains('heldSeat'))
+  )
+    return
   if (id === 'award' || id === 'message')
     el.animate(
       [
@@ -1662,10 +1669,12 @@ function doReload() {
   let w = weapons[slot]
   if (reload > 0 || !slot || !stock[slot] || ammo[slot] >= w.cap || !me.hp) return
   me.kit.charge = me.kit.burst = 0
-  reload = w.duration || (w.side ? 1.22 : 1.67)
-  if (perk[1]) reload *= 0.67
+  reload = reloadDuration(w)
   me.duration = reload
   fx.click(1)
+}
+function reloadDuration(w) {
+  return (w.duration || (w.side ? 1.22 : 1.67)) * (perk[1] ? 0.67 : 1)
 }
 function equip(i) {
   if (gunGame || !me.hp || phase !== 'active' || slot === i) return
@@ -2305,6 +2314,14 @@ function enterMatch(explore) {
   primary = 2
   perk = mods.map(() => 0)
   round = 0
+  if (party?.returning) {
+    const { k, d, prior } = party.returning.progress
+    me.k = k
+    me.d = d
+    me.results = prior.slice()
+    round = prior.length
+    for (const result of prior) if (result.team >= 0) side[result.team]++
+  }
   $('home').hidden = true
   $('hud').hidden = false
   $('touch').hidden = !mobile
@@ -4518,7 +4535,7 @@ function duelMenu(invite, many = false) {
 
 let party = null,
   refreshParty
-async function openParty(invite, teams) {
+async function openParty(invite, teams, seat) {
   const p = (party = new Party(invite, S, teams, {
     start() {
       if (p !== party) return
@@ -4546,7 +4563,7 @@ async function openParty(invite, teams) {
   }))
   panel('loading', 'Connecting', '<p>Opening your party…</p>', exitRoom)
   try {
-    await p.open()
+    await p.open(seat)
   } catch (error) {
     if (p === party)
       roomError(
@@ -4554,7 +4571,7 @@ async function openParty(invite, teams) {
       )
     return
   }
-  if (p === party) showParty()
+  if (p === party && !seat) showParty()
 }
 function showParty() {
   const p = party
@@ -4813,15 +4830,31 @@ function holdReason() {
   if (modal && modal !== 'end') return 0
   for (const c of party.links) {
     const a = partyActors[c.seat]
-    if (Date.now() - c.seen > 3200) return -3
+    if (c.peer?.returning === party.match || Date.now() - c.seen > 3200) return -3
     if (!a.synced) return -2
     if (a.waiting) return c.seat
   }
   return -1
 }
+function heldSeat() {
+  if (!party.host) return party.held
+  const link = party.links.find((c) => c.peer?.returning === party.match)
+  if (link) return [link.seat, Math.max(1, Math.ceil((link.seen + seatWindow - Date.now()) / 1000))]
+}
 function partyNote() {
   const hold = holdReason()
-  if (hold === -3) return 'RECONNECTING'
+  if (hold === -3) {
+    const held = heldSeat()
+    if (!held) return 'RECONNECTING'
+    const [index, seconds] = held
+    return (
+      'RECONNECTING<small class="heldSeat">' +
+      partyActors[index].name.toUpperCase() +
+      ' · SEAT HELD FOR ' +
+      seconds +
+      's</small>'
+    )
+  }
   if (hold === -2) return 'SYNCING PARTY'
   if (hold >= 0) return partyActors[hold].name.toUpperCase() + ' PAUSED'
   if (!gunGame && countdown > 0)
@@ -4840,11 +4873,13 @@ function partyFrame() {
       pose: wire.pose(me, slot, time),
       hits: party.hits,
     }
+  const hold = holdReason()
   return {
     round,
     clock,
     count: round2(countdown),
-    hold: holdReason(),
+    hold,
+    held: hold === -3 ? heldSeat() : undefined,
     result: duelRoundEnd,
     previous: me.results.at(-1)?.team ?? -2,
     actors: partyActors.map((a) =>
@@ -4917,6 +4952,8 @@ function readParty(index, s, final) {
     return
   const incoming = s.actors.map((row) => wire.decodeState(row, s.clock, maxHP()))
   if (incoming.some((a) => !a)) return
+  const saved = party.returning?.progress
+  party.returning = null
   const own = party.players[party.you].team
   const relative = (winner) => (winner < 0 ? winner : +(winner !== own))
   if (s.round !== round) {
@@ -4926,6 +4963,15 @@ function readParty(index, s, final) {
   }
   time = clamp(s.clock, gunGame ? -86400 : 0, gunGame ? 0 : 90)
   party.hold = s.hold
+  const [seat, seconds] = Array.isArray(s.held) ? s.held : []
+  party.held =
+    Number.isInteger(seat) &&
+    partyActors[seat] &&
+    Number.isInteger(seconds) &&
+    seconds > 0 &&
+    seconds <= seatWindow / 1000
+      ? s.held
+      : null
   countIn(s.count)
   const advanced = []
   const before = me.k
@@ -4935,7 +4981,8 @@ function readParty(index, s, final) {
     const was = a.hp,
       fallen = r.d > a.d
     const from = partyActors[r.from]
-    if (r.k > a.k) advanced.push(a)
+    if (saved) a.actions = r.pose.actions
+    if (gunGame && r.k > a.k && (!saved || a === me || r.k === race.stages.length)) advanced.push(a)
     a.k = r.k
     a.d = r.d
     if (a.bot !== r.bot && r.bot === true) {
@@ -4956,9 +5003,28 @@ function readParty(index, s, final) {
     a.hp = r.hp
     a.shield = clamp(r.shield, 0, 1.25)
     a.returnIn = clamp(r.respawn, 0, 2)
-    if (from && (was > a.hp || fallen)) {
+    if (saved) {
+      if (!a.hp) a.killer = from?.name || ''
+    } else if (from && (was > a.hp || fallen)) {
       hitFeedback(from, a, r.head === true)
       if (fallen && !r.hp) knockout(from, a, r.head === true)
+    }
+  }
+  if (saved && saved.k === me.k && saved.d === me.d && round === saved.prior.length + 1 && me.hp) {
+    if (!gunGame && [0, 1, 2].includes(saved.slot)) slot = saved.slot
+    for (const [name, values] of [
+      ['ammo', ammo],
+      ['stock', stock],
+    ]) {
+      const previous = saved[name]
+      if (Array.isArray(previous))
+        values.forEach((cap, i) => {
+          if (Number.isInteger(previous[i])) values[i] = clamp(previous[i], 0, cap)
+        })
+    }
+    if (Number.isFinite(saved.reload) && saved.reload > 0) {
+      me.duration = reloadDuration(weapons[slot])
+      reload = Math.min(saved.reload, me.duration)
     }
   }
   if (me.k > before) {
@@ -4981,7 +5047,11 @@ function countIn(value) {
 function waitingForParty() {
   if (party.host) {
     for (const c of party.links) {
-      if (!partyActors[c.seat].synced && Date.now() - party.started > 16000) {
+      if (
+        c.peer?.returning !== party.match &&
+        !partyActors[c.seat].synced &&
+        Date.now() - party.started > 16000
+      ) {
         party.drop(c)
         break
       }
@@ -5160,21 +5230,51 @@ function rematch() {
 $('duel').onclick = () => duelMenu(null)
 addEventListener('pagehide', () => {
   room?.close()
+  if (
+    party &&
+    !party.host &&
+    party.phase === 'game' &&
+    !over &&
+    reserve(party, roster, {
+      k: me.k,
+      d: me.d,
+      prior: me.results.slice(0, round - 1),
+      slot,
+      ammo,
+      stock,
+      reload,
+    })
+  )
+    return
   party?.close()
+})
+addEventListener('pageshow', (event) => {
+  if (event.persisted && (party || room || modal === 'return')) location.reload()
 })
 const query = new URLSearchParams(location.search)
 const invitation = query.get('party') || query.get('duel')
-const restored = roster.restore()
-if (invitation && /^[a-f0-9]{32}$/.test(invitation))
-  restored.then(() => {
-    if (phase === 'menu' && !modal && !entering) duelMenu(invitation, query.has('party'))
+openLink(takeSeat(query.get('party')))
+async function openLink(seat) {
+  await roster.restore()
+  if (phase !== 'menu' || modal || entering) return
+  if (!invitation) {
+    const request = challenge(query)
+    if (request) openCircuit(request.stop, request.target)
+    return
+  }
+  if (!/^[a-f0-9]{32}$/.test(invitation)) return
+  if (!seat) return duelMenu(invitation, query.has('party'))
+  rejoin(seat, roster, {
+    panel,
+    action,
+    option,
+    leave: exitRoom,
+    postcards,
+    join(value) {
+      enableAudio()
+      openParty(invitation, null, value)
+    },
   })
-else if (!invitation) {
-  const request = challenge(query)
-  if (request)
-    restored.then(() => {
-      if (phase === 'menu' && !modal && !entering) openCircuit(request.stop, request.target)
-    })
 }
 
 let clock,
