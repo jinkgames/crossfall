@@ -1,4 +1,8 @@
+import { arenas } from './arenas.js'
 import { snapshotLimit } from './party-rules.js'
+
+export const arenaMismatch =
+  'The room and game disagree on the arena. Refresh both games and create a new invite.'
 
 export const roomID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
@@ -66,7 +70,11 @@ export class Room {
         this.post({ action: 'leave' }).catch(() => {})
         return
       }
-      if (!this.host) this.map = info.map
+      if (!this.host) {
+        if (!this.party && (!Number.isInteger(info.map) || !arenas[info.map]))
+          throw Object.assign(new Error(arenaMismatch), { final: true })
+        this.map = info.map
+      }
     }
     this.seen = this.host && !this.party ? 0 : Date.now()
     this.connect().catch(() => {})
@@ -96,6 +104,9 @@ export class Room {
       at,
       echo: this.replyAt,
       dwell: this.readAt === undefined ? undefined : at - this.readAt,
+      // A duel keeps one arena. Party rules include their own revision
+      // because a host can change arenas between games.
+      arena: this.party ? undefined : this.map,
       maxHP: this.hp,
       gunGame: this.gunGame,
       name: this.name,
@@ -130,6 +141,10 @@ export class Room {
       !['lobby', 'game', 'end'].includes(s.mode)
     )
       return
+    if (!this.party && s.arena !== undefined && s.arena !== this.map) {
+      this.fail(arenaMismatch)
+      return
+    }
     const now = Math.round(performance.now())
     if (Number.isFinite(s.at)) {
       this.readAt = now

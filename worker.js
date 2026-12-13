@@ -58,7 +58,7 @@ async function party(run, msg, now, expired) {
       lobby,
       key,
       now,
-      Number.isInteger(msg.map) && arenas[msg.map] ? msg.map : 0,
+      msg.map ?? 0,
       now,
     ).run()
     return reply({ ok: true })
@@ -117,6 +117,18 @@ async function match(request, db, msg) {
     now = Date.now()
   if (msg.party !== undefined && (!valid(msg.party) || !['join', 'sync', 'leave'].includes(action)))
     return reply({ error: 'Invalid party' }, 400)
+  if (
+    (action === 'create' || action === 'party-create') &&
+    msg.map !== undefined &&
+    (!Number.isInteger(msg.map) || !arenas[msg.map])
+  )
+    return reply(
+      {
+        error:
+          'This arena is unavailable on the room server. Choose another arena or update the server.',
+      },
+      409,
+    )
   const id = msg.party ? 'p:' + msg.party + ':' + msg.id : msg.id
   const run = (sql, ...params) => db.prepare(sql).bind(...params)
   const expired = () =>
@@ -137,7 +149,7 @@ async function match(request, db, msg) {
       id,
       key,
       now,
-      Number.isInteger(msg.map) && arenas[msg.map] ? msg.map : 0,
+      msg.map ?? 0,
       now,
     ).run()
     return reply({ ok: true })

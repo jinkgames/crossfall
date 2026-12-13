@@ -1,4 +1,4 @@
-import { Room, roomID, roomRequest } from './link.js'
+import { arenaMismatch, Room, roomID, roomRequest } from './link.js'
 import { lineup, member, partySize, rules } from './party-rules.js'
 import { arenas } from './arenas.js'
 
@@ -221,6 +221,7 @@ export class Party {
         !Number.isSafeInteger(s.revision)
       )
         return
+      if (!Number.isInteger(s.rules?.map) || !arenas[s.rules.map]) return this.events.fail(arenaMismatch)
       this.members = s.members.map((p) => member(p, p?.ready, p?.route))
       this.you = s.you
       if (this.revision !== s.revision) this.ready = false

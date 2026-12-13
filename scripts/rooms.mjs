@@ -17,6 +17,7 @@ async function call(action, who, body = {}, expect = 200) {
   assert.equal(resp.status, expect)
   return resp.json()
 }
+await call('create', key, { map: 999 }, 409)
 for (let map of arenas.keys()) {
   id = h()
   await call('create', key, { map })

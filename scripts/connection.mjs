@@ -58,4 +58,10 @@ for (const [hp, gunGame] of [
   assert.equal(guest.hp, hp)
   assert.equal(guest.gunGame, gunGame)
 }
+// A preview server can be older than its client bundle. A fallback to
+// Spillway must never start one side of a Foundry duel on the wrong map.
+const newer = new Room(null, 1, 'Blue', assert.fail, (error) => errors.push(error))
+const fallback = new Room(newer.id, 0, 'Red', assert.fail, assert.fail)
+newer.consume(fallback.packet())
+assert.match(errors.at(-1), /arena/)
 console.log('PASS • room health and game mode stay locked to the host')
