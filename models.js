@@ -738,7 +738,13 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
       yaw,
       toe,
     )
-    if (contact && !far && !a.p.y && (plant === s || plant === 'both')) {
+    // A remote player's interpolated height only approaches zero.
+    if (
+      contact &&
+      !far &&
+      (a.surface === 'grass' || a.surface === 'wet') &&
+      (plant === s || plant === 'both')
+    ) {
       const force = plant === 'both' ? 1.3 : Math.min(1.11, 0.36 + 0.126 * a.speed)
       contact(boot.localToWorld(vec(0, -0.117, -0.046)), force)
     }

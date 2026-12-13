@@ -1556,6 +1556,18 @@ function route(p, x, z) {
 function tread({ p, surface }) {
   return surface === 'grass' && pathDistance(p.x, p.z) < 1.2 ? 'dirt' : surface
 }
+function land(a, speed) {
+  if (speed <= 3.8) return
+  if (a.anim) {
+    a.anim.heelRate -= Math.min(3.3, speed * 0.41)
+    a.anim.plant = 'both'
+  }
+  // Start a new support phase on contact, even after a standing jump.
+  a.walk = (Math.round(a.walk / PI) % 2) * PI
+  if (room && a === me)
+    a.impact = { at: round2(time), y: round2(a.p.y), speed: round2(speed), surface: a.surface }
+  footSound(a, 0, speed)
+}
 function move(a, dt, x, z) {
   const p = a.p,
     startY = p.y,
@@ -1598,16 +1610,8 @@ function move(a, dt, x, z) {
     }
   if (p.y <= floor + 0.001) {
     a.surface = floor === 0 && mapID === 2 ? 'grass' : floor === 0 && mapID === 3 ? 'wet' : surface
-    if (a.vy < -3.8 && !stepping) {
-      if (a.anim) {
-        a.anim.heelRate -= Math.min(3.3, -a.vy * 0.41)
-        a.anim.plant = 'both'
-      }
-      // Start a new support phase on contact, even after a standing jump.
-      a.walk = (Math.round(a.walk / PI) % 2) * PI
-      if (a === me) fx.land(tread(a), -a.vy)
-    }
     p.y = floor
+    if (!stepping) land(a, -a.vy)
     a.ground = 0.115
     a.vy = 0
   } else {
@@ -1784,6 +1788,7 @@ function nextRound() {
       anim: null,
       rise: 0,
       riseRate: 0,
+      impact: null,
       lookLift: 0,
       speed: 0,
       energy: 100,
@@ -2165,6 +2170,25 @@ function soundPan(offset, distance) {
   const yaw = focus === me ? me.yaw : (focus.anim?.yaw ?? focus.yaw)
   return distance ? (offset.x * cos(yaw) - offset.z * sin(yaw)) / distance : 0
 }
+// The observed teammate gets the same left/right cadence as the player.
+// Other steps and landings share distance, panning and wall muffling.
+function footSound(a, foot, speed = 0) {
+  const material = tread(a)
+  if (a === focus) {
+    if (speed) fx.land(material, speed)
+    else fx.step(0.72, 0, material, foot)
+    return
+  }
+  const offset = a.p.clone().sub(focus.p)
+  const distance = offset.length(),
+    reach = room ? 16 : 12
+  if (distance >= reach) return
+  const level = (room ? 0.68 : 0.58) * (1 - distance / reach)
+  const pan = soundPan(offset, distance),
+    blocked = !canSee(focus, a)
+  if (speed) fx.land(material, speed, level, pan, blocked)
+  else fx.step(level * (1 - 0.55 * a.low), pan, material, 0, blocked)
+}
 function bot(a, dt) {
   a.think -= dt
   a.wait -= dt
@@ -2270,11 +2294,8 @@ function bot(a, dt) {
     lastZ = p.z
   move(a, dt, x, z)
   a.speed = Math.hypot(p.x - lastX, p.z - lastZ) / dt
-  if (footfall(a, a.speed * dt, dt)) {
-    let v = p.clone().sub(focus.p),
-      d = v.length()
-    if (d < 12) fx.step(0.58 * (1 - d / 12), soundPan(v, d), tread(a), false, !canSee(focus, a))
-  }
+  const foot = footfall(a, a.speed * dt, dt)
+  if (foot) footSound(a, foot)
 }
 // Exact critically damped spring, invariant across 30, 60 and 120 Hz.
 function spring(m, name, rate, target, w, dt) {
@@ -2577,6 +2598,7 @@ function render() {
     }
     if (a.blob.visible) {
       a.blob.position.copy(a.root.position)
+      if (room && a !== me && a.surface !== 'air') a.blob.position.y -= a.rise
       if (a.surface === 'air') {
         const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
         a.blob.position.y += 0.04 - depth
@@ -3094,6 +3116,7 @@ let room = null,
   lastShot = 0,
   critical = false,
   opponentGoal = vec(),
+  opponentSurface,
   duelRoundEnd = -2,
   previousResult = -2,
   partnerPause = false
@@ -3388,11 +3411,13 @@ function prepareDuel() {
     if (i) a.name = room.peer.name
   })
   opponentGoal.copy(people[1].p)
+  opponentSurface = people[1].surface
 }
+const round2 = (x) => Math.round(x * 100) / 100
+const groundTypes = ['stone', 'wood', 'metal', 'grass', 'wet']
 function publishState() {
   if (!room || !duelMatch || !me || modal == 'end') return
-  let a = me,
-    round2 = (x) => Math.round(x * 100) / 100
+  const a = me
   room.state = {
     mode: 'game',
     match: duelMatch,
@@ -3408,6 +3433,9 @@ function publishState() {
     low: round2(a.low),
     speed: round2(a.speed),
     surface: a.surface,
+    // A fast second jump can hide the entire grounded interval between
+    // two packets. Repeat the contact briefly, keyed by the round clock.
+    impact: a.impact && a.impact.at - time < 0.45 ? a.impact : undefined,
     slot,
     shots,
     dealt,
@@ -3470,9 +3498,21 @@ function receiveFriend(s) {
   if (s.round !== round) return
   let other = people[1]
   opponentGoal.set(clamp(s.pos[0], -21, 21), clamp(s.pos[1], 0, 13), clamp(s.pos[2], -28, 28))
-  other.surface = ['stone', 'wood', 'metal', 'grass', 'wet', 'air'].includes(s.surface)
-    ? s.surface
-    : 'stone'
+  opponentSurface = s.surface === 'air' || groundTypes.includes(s.surface) ? s.surface : 'stone'
+  if (s.impact && s.impact.at !== other.impact?.at) {
+    const { at, speed, y, surface } = s.impact
+    if (
+      [at, speed, y].every(Number.isFinite) &&
+      groundTypes.includes(surface) &&
+      Math.abs(at - s.clock) < 0.5 &&
+      speed > 3.8 &&
+      speed <= 24 &&
+      y >= 0 &&
+      y <= 13 &&
+      Math.abs(opponentGoal.y - y) < 1.5
+    )
+      other.impact = { at, speed, y, surface, pending: true }
+  }
   other.yaw = s.yaw
   other.pitch = clamp(s.pitch, -1.4, 1.4)
   other.low = clamp(s.low, 0, 1)
@@ -3536,22 +3576,33 @@ function updateDuel(dt) {
     return
   }
   if (room.host) time -= dt
-  const x = b.p.x,
-    z = b.p.z
-  b.p.lerp(opponentGoal, 1 - Math.exp(-dt * (room.direct ? 32 : 16)))
-  const travel = Math.hypot(b.p.x - x, b.p.z - z)
-  if (footfall(b, Math.min(travel, 8 * dt), dt)) {
-    let v = b.p.clone().sub(me.p),
-      d = v.length()
-    if (d < 16)
-      fx.step(
-        0.68 * (1 - d / 16) * (1 - 0.55 * b.low),
-        v.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw))),
-        tread(b),
-        false,
-        !canSee(me, b),
-      )
+  const { x, y, z } = b.p
+  const blend = 1 - Math.exp(-dt * (room.direct ? 32 : 16))
+  const height = y - b.rise
+  b.p.lerp(opponentGoal, blend)
+  // Keep the network position unchanged. Let the visible soles finish
+  // the descent at the reported speed, then follow the next stride.
+  const impact = b.impact
+  if (impact?.pending) {
+    const gap = Math.max(0, height - impact.y - impact.speed * dt)
+    b.rise = b.p.y - impact.y - gap
+    b.surface = 'air'
+    b.vy = -impact.speed
+    if (!gap) {
+      b.surface = impact.surface
+      b.vy = 0
+      impact.pending = false
+      land(b, impact.speed)
+    }
+  } else if (b.anim?.plant === 'both') b.rise = b.p.y - height
+  else {
+    b.rise *= 1 - blend
+    b.surface = opponentSurface
+    b.vy = b.surface === 'air' ? (b.p.y - b.rise - height) / dt : 0
   }
+  const travel = Math.hypot(b.p.x - x, b.p.z - z)
+  const foot = footfall(b, Math.min(travel, 8 * dt), dt)
+  if (foot) footSound(b, foot)
   player(dt)
   if (room.host && (!me.hp || !b.hp || time <= 0)) finish(me.hp === b.hp ? -1 : me.hp > b.hp ? 0 : 1)
 }

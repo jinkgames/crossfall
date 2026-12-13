@@ -769,9 +769,10 @@ export function takeoff(surface) {
   step(0.51, 0, surface)
   play('lift', rustle, 0.77, -0.13, 1.21)
 }
-export function land(surface, speed) {
+export function land(surface, speed, level = 1, pan, blocked = false) {
   const weight = Math.min(1.18, speed / 7)
-  step(1.06 * weight, -0.09, surface)
+  step(1.06 * weight * level, pan ?? -0.09, surface, 0, blocked)
+  const impact = weight * level * (blocked ? 0.56 : 1)
   play(
     'land',
     [
@@ -780,11 +781,14 @@ export function land(surface, speed) {
       [0.056, 0.23, 130, 51, 0.12],
       [0.09, 0.19, 1850, 380, 0.23, 2],
     ],
-    0.91 * weight,
-    0.1,
+    0.91 * impact,
+    pan ?? 0.1,
     1.17 - 0.17 * weight,
+    0,
+    false,
+    blocked,
   )
-  play('settle', rustle, 0.82 * weight, 0.19, 0.77, 0.079)
+  play('settle', rustle, 0.82 * impact, pan ?? 0.19, 0.77, 0.079, false, blocked)
 }
 export function click(stage = 0) {
   play(
