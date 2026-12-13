@@ -338,6 +338,8 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #entry i:before{content:'';display:block;width:45%;height:100%;background:#ff8b41;animation:enterArena 1.18s infinite ease-in-out}
 @keyframes enterArena{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
 @media(prefers-reduced-motion:reduce){#entry i:before{animation:none;width:100%}}
+#hud.watching #touch>:not(#swap){display:none}
+#hud.watching #held{display:block;color:#9edeef}
 #hud.scenic:before,#hud.scenic>:not(#touch):not(#topBtns),#hud.scenic #topBtns>:not(#pause),#hud.scenic #touch>:not(#stick):not(#leap):not(#duck){display:none!important}
 #hud.scenic:not(.mobile) #topBtns{display:none}
 #hud.scenic.mobile #touch,#hud.scenic.mobile #pause{opacity:.52}

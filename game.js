@@ -321,7 +321,6 @@ let models = [],
   aim,
   hit,
   injury,
-  flashT,
   delay,
   jumpT,
   watch,
@@ -1323,6 +1322,11 @@ addEventListener('keydown', (e) => {
     return
   }
   if (scenic && k !== 'Space') return
+  if (!me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+    e.preventDefault()
+    watch += k === 'ArrowLeft' ? -1 : 1
+    return
+  }
   if (k == 'KeyV') changeView()
   if (k == 'Tab') score()
   if (k == 'KeyB') shop()
@@ -1471,7 +1475,7 @@ pad('duck', () => {
   $('duck').classList.toggle('active', (keys.KeyC = !keys.KeyC))
 })
 pad('reload', doReload)
-pad('swap', () => cycle(-1))
+pad('swap', () => cycle(me.hp ? -1 : 1))
 let grid
 function overlap(b, x, z, r) {
   return x > b.min.x - r && z > b.min.z - r && x < b.max.x + r && z < b.max.z + r
@@ -1741,7 +1745,7 @@ function nextRound() {
   bonus = ''
   hintT = 0
   noticeT = 0
-  hit = injury = flashT = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
+  hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
   me.kit ??= kit()
   Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
   slot = primary
@@ -1966,7 +1970,6 @@ function shoot() {
   delay = k.burst && !--k.burst ? w.pause : w.rate
   me.pulse = 1
   fx.shot(slot)
-  flashT = 0.055
   let spread =
     (0.004 + disp * 0.019 + me.speed * 0.0017) *
     (me.low > 0.5 ? 0.69 : 1) *
@@ -2145,6 +2148,10 @@ function player(dt) {
   }
   queued = false
 }
+function soundPan(offset, distance) {
+  const yaw = focus === me ? me.yaw : (focus.anim?.yaw ?? focus.yaw)
+  return distance ? (offset.x * cos(yaw) - offset.z * sin(yaw)) / distance : 0
+}
 function bot(a, dt) {
   a.think -= dt
   a.wait -= dt
@@ -2206,7 +2213,7 @@ function bot(a, dt) {
       if (good && dist >= length - 0.02) damage(a, b, b == me ? 14 + enemy * 2 : 19)
       let offset = source.clone().sub(focus.p),
         r = offset.length(),
-        pan = offset.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw)))
+        pan = soundPan(offset, r)
       fx.shot(2, (canSee(focus, a) ? 0.51 : 0.29) / (1 + r * 0.12), pan)
     }
   } else {
@@ -2253,14 +2260,7 @@ function bot(a, dt) {
   if (footfall(a, a.speed * dt, dt)) {
     let v = p.clone().sub(focus.p),
       d = v.length()
-    if (d < 12)
-      fx.step(
-        0.58 * (1 - d / 12),
-        v.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw))),
-        tread(a),
-        false,
-        !canSee(focus, a),
-      )
+    if (d < 12) fx.step(0.58 * (1 - d / 12), soundPan(v, d), tread(a), false, !canSee(focus, a))
   }
 }
 // Exact critically damped spring, invariant across 30, 60 and 120 Hz.
@@ -2281,7 +2281,6 @@ function update(dt) {
   }
   hit -= dt
   injury = Math.max(0, injury - dt * 1.9)
-  flashT -= dt
   delay -= dt
   noticeT -= dt
   hintT -= dt
@@ -2314,7 +2313,10 @@ function update(dt) {
     finish(margin === 0 ? -1 : margin > 0 ? 0 : 1)
   }
   if (!me.hp && blue.length) {
-    focus = blue[((watch % blue.length) + blue.length) % blue.length]
+    // Keep the same teammate when another player drops out of the roster.
+    const at = Math.max(0, blue.indexOf(focus))
+    focus = blue[(((at + watch) % blue.length) + blue.length) % blue.length]
+    watch = 0
   }
 }
 // Keep the camera on the visible side of nearby surfaces, with a margin for the near plane.
@@ -2327,8 +2329,9 @@ function shoulderView(actor, strength, narrow, dt) {
   const origin = cam.position.clone()
   const forward = cam.getWorldDirection(vec())
   let reach = wall(origin, forward, 60)
-  const down = T.MathUtils.smoothstep(-actor.pitch, 0.24, 1.18)
-  const up = T.MathUtils.smoothstep(actor.pitch, 0.54, 1.33)
+  const pitch = actor === me ? actor.pitch : rig.pitch
+  const down = T.MathUtils.smoothstep(-pitch, 0.24, 1.18)
+  const up = T.MathUtils.smoothstep(pitch, 0.54, 1.33)
   const hinge = vec(
     0.51 * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
     0.18 + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
@@ -2361,7 +2364,9 @@ function shoulderView(actor, strength, narrow, dt) {
     if (hit.y > 0 && hit.y < 1.88 && Math.hypot(hit.x, hit.z) < 0.4) reach = d
   }
   cam.position.copy(origin).addScaledVector(hinge, limit)
-  cam.lookAt(origin.addScaledVector(forward, Math.max(1, reach)))
+  // The player needs exact crosshair convergence. A spectator has no
+  // reticle, so keep the shot steady as passing posts cross the sightline.
+  cam.lookAt(origin.addScaledVector(forward, actor === me ? Math.max(1, reach) : 12))
   // Leave room for the helmet at the edge of a narrow screen. Lower
   // the foreground hands through the swap, never while fully zoomed.
   const threshold = distance * 0.77
@@ -2400,8 +2405,17 @@ function animateActor(a, dt) {
   const gap = Math.atan2(sin(a.yaw - m.yaw), cos(a.yaw - m.yaw))
   const alpha = 1 - Math.exp(-dt * 14)
   m.turn = lerp(m.turn, clamp(gap, -0.46, 0.46), alpha)
-  m.yaw += gap * (1 - Math.exp(-dt * (a === me ? 28 : 15)))
-  m.pitch = lerp(m.pitch, a.pitch, alpha)
+  // A new waypoint can reverse a bot's heading in one simulation tick.
+  // Turn the visible actor and its spectator camera together.
+  let turn = Infinity
+  if (a !== me && !room) {
+    // Keep the last pose for the brief flash even when the next target
+    // is selected in the same display frame.
+    const hold = a.pulse > 0.55 && (!a.target || a.wait > 0.3)
+    turn = hold ? 0 : dt * (a.target ? 8.1 : 4.4) * (0.31 + 1.5 * Math.abs(m.turn))
+  }
+  m.yaw += clamp(gap * (1 - Math.exp(-dt * (a === me ? 28 : 15))), -turn, turn)
+  m.pitch += clamp((a.pitch - m.pitch) * alpha, -turn, turn)
   m.low = lerp(m.low, a.low, 1 - Math.exp(-dt * 34))
   const dx = (a.p.x - m.x) / dt,
     dz = (a.p.z - m.z) / dt
@@ -2434,7 +2448,8 @@ function render() {
     level.animate?.(ticks, focus.p)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
-  fx.listen(focus.p, focus.yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
+  const { yaw, pitch } = focus === me ? me : focus.anim
+  fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
@@ -2452,8 +2467,8 @@ function render() {
   const lean = focus.anim.lean * speed * amount * (1 - aiming)
   const rig = focus.anim
   const lateral = motion * wave * 0.018
-  cam.position.x += lateral * cos(focus.yaw)
-  cam.position.z -= lateral * sin(focus.yaw)
+  cam.position.x += lateral * cos(yaw)
+  cam.position.z -= lateral * sin(yaw)
   cam.position.y +=
     (bounce * 0.012 + sin(stride * 4) * 0.0016) * motion +
     clamp((focus.low - rig.low) * 0.54, -0.1, 0.1) * (1 - aiming) +
@@ -2461,8 +2476,8 @@ function render() {
     focus.rise +
     breath
   cam.rotation.set(
-    focus.pitch + (self ? recoil : 0),
-    focus.yaw,
+    pitch + (self ? recoil : 0),
+    yaw,
     motion * wave * 0.005 - lean * 0.005 - rig.roll * amount * (1 - aiming) * 0.35,
     'YXZ',
   )
@@ -2489,11 +2504,11 @@ function render() {
         : 1024
   // Looking down puts the eyes a little ahead of the feet. Move only the
   // wearer's rig so the aim ray, collision capsule and camera stay put.
-  const lowerEdge = (cam.fov * PI) / 360 - focus.pitch
+  const lowerEdge = (cam.fov * PI) / 360 - pitch
   const close = 1 - smooth(rig.arm, 0.53, 1.06)
   const leanOver =
     self && !spy && !scenic && me.hp
-      ? lerp(smooth(-focus.pitch, 0.8, 1.34), smooth(lowerEdge, 0.97, 1.14), close)
+      ? lerp(smooth(-pitch, 0.8, 1.34), smooth(lowerEdge, 0.97, 1.14), close)
       : 0
   const boots = !shoulder && leanOver > 0 && lowerEdge > 1.14
   for (let a of people) {
@@ -2505,8 +2520,8 @@ function render() {
       if (axis.dot(a.p.clone().sub(cam.position)) < -2) a.root.visible = false
       else if (distance > 8) {
         // Skip only if both sides and both heights are fully behind a solid.
-        let dx = cos(focus.yaw) * 0.48,
-          dz = -sin(focus.yaw) * 0.48
+        let dx = cos(yaw) * 0.48,
+          dz = -sin(yaw) * 0.48
         a.root.visible = false
         for (let offset of [
           [dx, 1.88, dz],
@@ -2581,7 +2596,8 @@ function render() {
       )
       .multiplyScalar(reduced.matches ? 0 : 1)
     const settle = sin(progress * PI * 5) * tilt * 0.015
-    const draw = self ? Math.max(smooth(me.draw, 0, 0.19), rig.stow * (1 - aiming)) : 0
+    const draw = Math.max(self ? smooth(me.draw, 0, 0.19) : 0, rig.stow * (1 - aiming))
+    const kick = self ? recoil : focus.pulse * 0.023 * amount
     handCam.fov = 58 + (1 - narrow) * 14
     handCam.updateProjectionMatrix()
     hand.scale.setScalar(lerp(0.89, 1, aiming))
@@ -2589,7 +2605,7 @@ function render() {
       lerp(0.232 * narrow, 0, aiming) +
         (wave * 0.013 + sin(2 * stride) * 0.002) * motion +
         rig.roll * 0.24 * amount * (1 - aiming) +
-        mouseKick * amount -
+        (self ? mouseKick : 0) * amount -
         0.136 * run +
         0.09 * tilt -
         lean * 0.018 +
@@ -2604,10 +2620,10 @@ function render() {
         settle -
         0.064 * run -
         0.075 * tilt,
-      lerp(-0.505, -0.39, aiming) + recoil * 2 + 0.081 * run + (k ? 0 : Math.max(0, delay) * -0.55),
+      lerp(-0.505, -0.39, aiming) + kick * 2 + 0.081 * run + (k ? 0 : Math.max(0, delay) * -0.55),
     )
     hand.rotation.set(
-      0.118 * (1 - aiming) + recoil + tilt * 0.52 - draw * 0.6 + settle * 3,
+      0.118 * (1 - aiming) + kick + tilt * 0.52 - draw * 0.6 + settle * 3,
       0.18 * (1 - aiming) + run * 0.91 - 0.3 * tilt,
       rig.roll * amount * (1 - aiming) +
         0.034 * wave * motion -
@@ -2618,9 +2634,13 @@ function render() {
       'YXZ',
     )
     models.forEach((o, i) => (o.visible = i == k))
-    flash.visible = flashT > 0 && k > 0
+    // Use the same pulse as the actor animation. Rendering an extra frame
+    // or pulling the camera behind cover must not consume simulation draws.
+    const glow = Math.max(0, 2 * focus.pulse - 1)
+    flash.visible = k > 0 && glow > 0
     flash.position.set(0, 0.013, weapons[k].side ? -0.32 : -0.8)
-    flash.scale.setScalar(0.16 + rnd() * 0.14)
+    flash.scale.setScalar(0.16 + 0.14 * glow)
+    flash.material.opacity = (0.32 + 0.68 * glow) * (reduced.matches ? 0.45 : 1)
     // Match the foreground key light to the direction of the sun as the view turns.
     toEye.copy(cam.quaternion).invert()
     lamp.position.copy(sun.position).applyQuaternion(toEye)
@@ -2647,7 +2667,7 @@ function render() {
     const targetLight = (mapID === 3 ? 1.65 : mapID === 2 ? 4.2 : 3.65) * (shade ? 0.31 : 1)
     lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
     lamp.color.copy(sun.color)
-    if (flash.visible && !reduced.matches) lamp.color.r += flashT * 12
+    if (flash.visible && !reduced.matches) lamp.color.r += glow * 0.66
   }
   movingShade(people, sun, dynamicShadows)
   if (mapID === 3 && !reduced.matches && S.lens === 2) {
@@ -2852,7 +2872,7 @@ function hud(self, a) {
     ctx.fill()
     ctx.restore()
   }
-  if (hit > 0) {
+  if (self && hit > 0) {
     const r = 6 + 4 * (hit / 0.16) ** 2
     ctx.globalAlpha = Math.min(1, hit * 17)
     for (let i of [-1, 1])
@@ -2860,7 +2880,7 @@ function hud(self, a) {
         line(m + r * i, n + r * j, m + (r + 7) * i, n + (r + 7) * j, headshot ? '#ff842f' : '#fff', 2.6)
     ctx.globalAlpha = 1
   }
-  if (injury > 0 && me.from) {
+  if (self && injury > 0 && me.from) {
     let v = me.from.clone().sub(me.p),
       ang = Math.atan2(v.x, -v.z) + me.yaw - PI / 2
     ctx.beginPath()
@@ -2870,7 +2890,7 @@ function hud(self, a) {
     ctx.stroke()
   }
   ctx.shadowBlur = 0
-  $('hurt').style.opacity = injury * 0.7 + (me.hp && me.hp <= maxHP() * 0.25 ? 0.21 : 0)
+  $('hurt').style.opacity = self ? injury * 0.7 + (me.hp && me.hp <= maxHP() * 0.25 ? 0.21 : 0) : 0
   let s = Math.ceil(Math.max(0, time))
   html('timer', roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'))
   for (let j of [0, 1]) {
@@ -2888,7 +2908,8 @@ function hud(self, a) {
   $('ammo').classList.toggle('urgent', !!(self && slot && ammo[slot] <= weapons[slot].cap * 0.2))
   html('health', '+ ' + focus.hp)
   $('hp').style.width = (100 * focus.hp) / maxHP() + '%'
-  $('energy').style.width = me.energy + '%'
+  $('energy').style.width = focus.energy + '%'
+  $('hud').classList.toggle('watching', !self)
   html('funds', room ? 'DUEL' : roaming ? 'FREE' : '$' + money)
   $('utility').hidden = !!room || k.utility < 0 || !me.hp
   if (!$('utility').hidden) {
@@ -2905,9 +2926,11 @@ function hud(self, a) {
         : '—'
       : focus.name,
   )
+  const canCycle = !self && phase === 'active' && people.some((p) => !p.team && p.hp && p !== focus)
   if (mobile) {
     $('stick').classList.toggle('running', self && sprint > 0.52)
-    html('swap', weapons[slot].name + ' ' + icon('swap'))
+    $('swap').hidden = !self && !canCycle
+    html('swap', (self ? weapons[slot].name : 'Next') + ' ' + icon('swap'))
   }
   $('net').hidden = !room
   if (room) html('net', room.direct ? 'DIRECT' : 'RELAY')
@@ -2933,7 +2956,13 @@ function hud(self, a) {
         : phase == 'round'
           ? info
           : !me.hp
-            ? 'OUT · ' + me.killer + '<small>Watching ' + focus.name + ' · Tap to cycle</small>'
+            ? feed.some((f) => f.b === me && f.t > 2.3)
+              ? 'OUT · ' +
+                me.killer +
+                (canCycle
+                  ? '<small>' + (mobile ? 'Tap to switch' : 'Click or use ← → to switch') + '</small>'
+                  : '')
+              : ''
             : time > 88
               ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
               : '',
@@ -2946,7 +2975,7 @@ function hud(self, a) {
       ? 'RELOADING  ' + Math.ceil(reload * 10) / 10
       : noticeT > 0
         ? notice
-        : me.hp && slot && !ammo[slot]
+        : self && me.hp && slot && !ammo[slot]
           ? stock[slot]
             ? 'RELOAD'
             : 'OUT OF AMMO · SWITCH'
