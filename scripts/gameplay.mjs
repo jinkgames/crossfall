@@ -30,7 +30,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1,2,3,4,5,6]){
+for(let m of [0,1,2,3,4,5,6,7]){
  mapID=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
@@ -62,11 +62,18 @@ for(let m of [0,1,2,3,4,5,6]){
  assert.equal(me.kit.used,false)
  const run=(t)=>{for(let i=0;i<Math.round(t*90);i++)player(1/90)}
  keys={ShiftLeft:true};run(.5);assert.equal(me.energy,100)
- assert(w.blocks.some(b=>b.surface==='wood'));if(m===2) assert.equal(me.surface,'grass');else if(m<4)assert(w.blocks.some(b=>b.surface==='metal'))
+ if(m<7)assert(w.blocks.some(b=>b.surface==='wood'))
+ if(m===2) assert.equal(me.surface,'grass');else if(m<4)assert(w.blocks.some(b=>b.surface==='metal'))
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- if(m===6){
+ if(m===7){
+   // Both levels are passable at the same midscreen crossing.
+   me.p.set(9.4,0,18.1);run(1.6)
+   assert.equal(me.p.y,3.6);assert.equal(me.surface,'metal')
+   me.p.set(0,0,6.4);run(1.7)
+   assert(me.p.z < -3 && me.p.y===0);assert.equal(me.surface,'stone')
+ }else if(m===6){
    // Climb the gallery, turn east on the landing and follow the parapet north.
    me.p.set(7.5,0,19);run(1.65)
    assert.equal(me.p.y,3.6)

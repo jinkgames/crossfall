@@ -405,8 +405,25 @@ export function finish(material, style, marks) {
  outgoingLight+=diffuseColor.rgb*vec3(.17,.102,.052)*vertical*(.42+lower);
  outgoingLight+=vec3(.038,.02,.009)*lower*stain;
  `
-     : style === 'vesper'
+     : style === 'caldera'
        ? `
+ // The turbine's two ice-blue rails shine down onto the service deck.
+ // Under the span the warm end lights pick out the two exits.
+ vec2 q=abs(pp.xz);
+ float span=(1.-smoothstep(2.2,2.73,q.y))*(1.-smoothstep(7.2,8.1,q.x));
+ float decks=(1.-smoothstep(3.15,3.74,abs(q.x-11.)))*(1.-smoothstep(9.71,10.24,q.y));
+ float low=1.-smoothstep(2.98,3.52,pp.y);
+ vec3 base=vec3(1.171,.44,.065);
+ vec3 cool=vec3(.063,.756,1.412);
+ outgoingLight*=mix(vec3(1.),vec3(.51,.663,.787),low*max(span,decks));
+ vec3 lightbox=vec3(q,pp.y)-vec3(0.,1.885,2.89);
+ outgoingLight+=diffuseColor.rgb*(base*.74+cool*(1.-smoothstep(.0,2.5,q.x)))*span*low*exp(-.22*dot(lightbox.yz,lightbox.yz));
+ vec3 upper=vec3(max(q.x-2.89,0.),q.y-1.38,pp.y-6.66);
+ vec3 aisle=vec3(q.x-11.,min(abs(q.y-2.),abs(q.y-7.)),pp.y-3.21);
+ outgoingLight+=diffuseColor.rgb*cool*(.83*exp(-.157*dot(upper,upper))+low*exp(-.163*dot(aisle,aisle)));
+ `
+       : style === 'vesper'
+         ? `
  // The two enameled lanterns cast different colors across the same
  // mirrored plan. Fold both bookcases into one pair of warm wall lights.
  vec3 d=vec3(pp.xz*sign(pp.z),pp.y);

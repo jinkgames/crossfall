@@ -317,7 +317,85 @@ function observatory() {
     owl.place(p, yaw, -12 * tower, 8.7, 17 * tower)
   }
 }
+function drone(bus, hz, volume) {
+  const o = ctx.createOscillator()
+  o.frequency.value = hz
+  o.connect(gain(bus, volume))
+  o.start()
+  loops.push(o)
+}
+// The two decks hear the same turbine. Under the bridge the structure
+// carries the low harmonics, while the plate cuts out the blade noise.
+function geothermal() {
+  const rotor = emitter(10.6),
+    intake = gain(rotor.bus),
+    floor = gain(rotor.bus),
+    valve = emitter(10.4),
+    winch = emitter(14)
+  gust(bed, -0.57, 396, 244, 0.087, 0.076)
+  gust(bed, 0.67, 617, 417, 0.111, 0.071)
+  gust(floor, -0.04, 176, 43, 0.29, 0.148)
+  drone(floor, 58.22, 0.018)
+  drone(floor, 116.44, 0.0091)
+  drone(floor, 175.02, 0.0052)
+  gust(intake, 0, 561, 152, 0.28, 0.092)
+  gust(intake, 0.13, 1631, 523, 0.214, 0.036)
+  drone(intake, 349.41, 0.0039)
+  const pipes = [emitter(5.2), emitter(5.2)]
+  for (const vent of pipes) {
+    gust(vent.bus, 0.11, 3567, 1266, 0.217, 0.048)
+    gust(vent.bus, -0.22, 938, 551, 0.331, 0.059)
+  }
+  let lastValve, lastHoist
+  const tension = [
+    [0, 0.694, 143, 487, 0.153, 2, 0.013],
+    [0.05, 0.44, 122, 121, 0.052, 0, 0.008],
+    [0.048, 1.45, 367, 353, 0.071, 0, 0.005],
+    [0.055, 0.68, 1087, 1019, 0.027, 0, 0.006],
+    [0.204, 0.29, 617, 818, 0.116, 1, 0.017],
+    [0.208, 0.92, 464, 453, 0.033, 0, 0.004],
+    [0.544, 2.364, 236, 288, 0.038, 0, 0.227],
+    [0.558, 2.634, 470, 576, 0.024, 0, 0.171],
+    [0.574, 2.154, 730, 980, 0.078, 2, 0.192],
+    [1.056, 1.715, 270, 260, 0.042, 0, 0.163],
+    [1.304, 0.517, 2131, 549, 0.182, 2, 0.013],
+    [1.31, 2.863, 584, 577, 0.038, 0, 0.013],
+    [1.411, 2.134, 293, 286, 0.047, 0, 0.043],
+  ]
+  const release = [
+    [0, 0.164, 191, 114, 0.194, 2, 0.004],
+    [0.053, 0.621, 516, 518, 0.017, 0, 0.005],
+    [0.097, 0.72, 725, 211, 0.204, 1, 0.078],
+    [0.147, 1.53, 2930, 1211, 0.162, 2, 0.072],
+    [0.17, 2.43, 5391, 1936, 0.125, 1, 0.119],
+    [0.32, 2.57, 1071, 358, 0.118, 1, 0.238],
+    [0.606, 1.82, 732, 578, 0.022, 0, 0.247],
+    [0.087, 2.05, 302, 271, 0.04, 0, 0.073],
+  ]
+  return (p, yaw, { blade = 0, hoist, valve: step }) => {
+    const cover =
+      p.y < 2.6 &&
+      ((Math.abs(p.z) < 2.27 && Math.abs(p.x) < 7.5) ||
+        (Math.abs(Math.abs(p.x) - 11) < 3.5 && Math.abs(p.z) < 10))
+    rotor.place(p, yaw, 0, 6.291, 0)
+    const pulse = Math.sin(blade)
+    fade(floor, (cover ? 1.63 : 1) + pulse * 0.076, 0.094)
+    fade(intake, (cover ? 0.192 : 1) * (0.87 + 0.256 * pulse), 0.034)
+    pipes[0].place(p, yaw, 19.25, 4.24, 7.16)
+    pipes[1].place(p, yaw, -19.25, 4.24, -7.16)
+    winch.place(p, yaw, -10.63, 10.97, 0)
+    if (lastHoist !== undefined && hoist !== lastHoist)
+      playAmbient(winch.bus, 0, tension, 0.92 + random() * 0.142)
+    lastHoist = hoist
+    const side = step % 2 ? 1 : -1
+    valve.place(p, yaw, 19.25 * side, 4.24, 7.16 * side)
+    if (lastValve !== undefined && step !== lastValve)
+      playAmbient(valve.bus, 0, release, 0.87 + random() * 0.24)
+    lastValve = step
+  }
+}
 function atmosphere(map) {
+  if (map === 7) scenery = geothermal()
   if (map === 6) scenery = observatory()
   if (map === 5) scenery = market()
   if (map === 0 || map === 4) {
@@ -369,11 +447,7 @@ function atmosphere(map) {
       [120, 0.009, 0.14],
       [180.4, 0.003, -0.35],
     ]) {
-      const o = ctx.createOscillator()
-      o.frequency.value = hz
-      o.connect(gain(panTo(motor, pan), v))
-      o.start()
-      loops.push(o)
+      drone(panTo(motor, pan), hz, v)
     }
   }
   if (map === 3 || map === 4) {

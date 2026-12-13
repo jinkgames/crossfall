@@ -266,6 +266,9 @@ export function atmosphere(s) {
          }else if(district==5.){
            vec3 blue=mix(vec3(.998,.826,.661),vec3(.18,.54,.81),smoothstep(.0,.62,d.y));
            rgb=mix(blue,rgb,.15+.32*smoothstep(.71,.96,rgb.r)*smoothstep(0.,.65,d.y));
+         }else if(district==7.){
+           vec3 polar=mix(vec3(1.13,.858,.677),vec3(.057,.264,.48),smoothstep(.0,.47,d.y));
+           rgb=mix(polar,rgb,.131+.414*smoothstep(.574,.96,rgb.r)*smoothstep(.0,.42,d.y));
          }else if(district==4.){
            rgb=pow(rgb,vec3(1.54,1.,.81));
          }else if(district==2.){

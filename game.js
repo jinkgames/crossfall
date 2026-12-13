@@ -532,6 +532,14 @@ function init() {
       fill.intensity = 1.14
       horizon.intensity = 0.85
     }
+    if (arena === 7) {
+      scene.fog.color.set(0xb8d0d8)
+      scene.fog.density = 0.0089
+      sun.color.set(0xffefce)
+      sun.intensity = 4.45
+      horizon.intensity = 1.52
+      fill.groundColor.set(0x99b6bb)
+    }
     blocks = level.blocks
     composer.prepare(S.quality !== 1 && S.lens)
     composer.bake(blocks)
