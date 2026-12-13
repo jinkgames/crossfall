@@ -3,7 +3,6 @@ import { group, vec } from './world.js'
 import { footShadow } from './models.js'
 import { stops, stamp } from './journey.js'
 import { carry } from './courier.js'
-import { lamplight } from './lamplight.js'
 import { envelope, pip, moth, letterbox } from './letters.js'
 import { dispatches } from './dispatches.js'
 import { fireflies } from './fireflies.js'
@@ -29,14 +28,13 @@ export function delivery({
 }) {
   const { title, map } = stops[chapter]
   const job = dispatches[chapter]
-  const light = lamplight()
   const p = vec(),
     origin = vec(),
     direction = vec(),
     facing = vec(),
     from = vec(),
     cast = vec()
-  let me, root, wrist, release, guide, bird, keeper, secret, flock, hud
+  let me, root, light, wrist, release, guide, bird, keeper, secret, flock, hud
   let time = 0,
     tick = 0,
     age = 0,
@@ -148,6 +146,7 @@ export function delivery({
   }
   function open(o) {
     me = o.me
+    light = o.level.light
     release = o.releaseMesh
     root = group(o.scene)
     wrist = carry(o.weaponScene, S)
@@ -424,7 +423,6 @@ export function delivery({
   return {
     map,
     title,
-    light,
     chapter,
     open,
     guide: guidePlayer,
@@ -476,7 +474,6 @@ export function delivery({
     close() {
       puzzle?.close?.()
       hud?.close()
-      light.close()
       if (root) hide(root)
       if (wrist) hide(wrist.hand)
     },

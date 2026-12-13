@@ -3,11 +3,10 @@ import * as T from 'three'
 // The couriers' copy of a location shares its geometry with quick
 // matches. Only those materials draw the still hour. Normal matches
 // use the original shader, without an extra pass or texture sample.
-export function lamplight() {
+export function lamplight(root, enabled) {
   const wick = { value: new T.Vector4(0, 0, 0, 0) }
   const wave = { value: new T.Vector4(0, 0, 0, -10) }
   const ink = { value: new T.Vector4(0, 0, 0, 0) }
-  const surfaces = new Set()
   function shade(s) {
     Object.assign(s.uniforms, { wick, wave, ink })
     s.fragmentShader =
@@ -39,23 +38,15 @@ export function lamplight() {
   #include <opaque_fragment>`,
       )
   }
+  root.traverse(({ material: m }) => {
+    if (!m?.userData.landscape || !!m.userData.illumination === enabled) return
+    // needsUpdate alone can restore a program with an old uniform list.
+    m.dispose()
+    if (enabled) m.userData.illumination = shade
+    else delete m.userData.illumination
+  })
+  if (!enabled) return null
   return {
-    apply(root) {
-      root.traverse((o) => {
-        const m = o.material
-        if (!m?.isMeshStandardMaterial || !m.userData.landscape || surfaces.has(m)) return
-        m.userData.illumination = shade
-        m.needsUpdate = true
-        surfaces.add(m)
-      })
-    },
-    close() {
-      for (const m of surfaces) {
-        delete m.userData.illumination
-        m.needsUpdate = true
-      }
-      surfaces.clear()
-    },
     light(x, y, z, strength) {
       wick.value.set(x, y, z, strength)
     },

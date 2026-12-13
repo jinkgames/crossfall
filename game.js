@@ -20,6 +20,7 @@ import { courier } from './courier.js'
 import { complete, delivered, stops } from './journey.js'
 import { engraving } from './twilight.js'
 import { delivery } from './delivery.js'
+import { lamplight } from './lamplight.js'
 import { journal } from './journal.js'
 import * as fx from './audio.js'
 const $ = (id) => document.getElementById(id)
@@ -454,11 +455,6 @@ function init() {
       recovery.close()
     })
     size()
-    models = weapons.slice(0, 3).map((w, i) => {
-      let g = composer.model(gun(i))
-      hand.add(g)
-      return g
-    })
     let c = document.createElement('canvas')
     c.width = c.height = 128
     let a = c.getContext('2d'),
@@ -477,6 +473,7 @@ function init() {
     )
     hand.add(flash)
   }
+  if (!story && !models.length) for (let i = 0; i < 3; i++) loadModel(i)
   decals.count = 0
   // Include both teams in the loading pass, even if they spawn behind cover.
   for (let a of people) {
@@ -499,7 +496,8 @@ function init() {
   // The room owns the arena for this match. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
   const arena = room?.map ?? party?.rules.map ?? story?.map ?? S.map
-  if (mapID !== arena || level.cheap !== (mobile || S.quality === 1)) {
+  const rebuild = mapID !== arena || level.cheap !== (mobile || S.quality === 1)
+  if (rebuild) {
     if (level) {
       dispose(level.root)
       quality()
@@ -579,16 +577,23 @@ function init() {
       fill.groundColor.set(0x9d7163)
     }
     blocks = level.blocks
-    story?.light.apply(level.root)
-    composer.prepare(S.quality !== 1 && S.lens)
+  }
+  // A replay can reuse the scenery. Its shaders must keep reading the
+  // same uniforms. Set the lighting before queuing any shader links.
+  const relight = !!level.light !== !!story
+  if (relight) level.light = lamplight(level.root, !!story)
+  if (rebuild || relight) composer.prepare(S.quality !== 1 && S.lens)
+  if (rebuild) {
     composer.bake(blocks)
     level.animate?.(weatherTime)
     mapID = arena
+    navigation()
+  }
+  if (rebuild || relight) {
     movingShade(people, sun, 0)
     renderer.shadowMap.needsUpdate = true
-    navigation()
     if (scene.userData.skyReady) composer.capture(arena, people)
-  } else story?.light.apply(level.root)
+  }
 }
 // The menu can compare levels without building geometry or starting WebGL.
 const postcards = '@level_previews'.split(',').map((image) => 'data:image/jpeg;base64,' + image)
@@ -3055,7 +3060,7 @@ function shoulderView(actor, strength, narrow, dt) {
   const down = T.MathUtils.smoothstep(-pitch, 0.24, 1.18)
   const up = T.MathUtils.smoothstep(pitch, 0.54, 1.33)
   const hinge = vec(
-    (story ? 0.71 : 0.51) * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
+    (story ? 0.95 : 0.51) * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
     (story ? 0.41 : 0.18) + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
     (story ? 2.51 : 1.38) - 0.56 * down - 0.42 * up,
   ).applyQuaternion(cam.quaternion)
@@ -3083,7 +3088,7 @@ function shoulderView(actor, strength, narrow, dt) {
   const floor = forward.y < -0.4 && Math.abs(origin.y + forward.y * reach - actor.p.y) < 0.13
   const sightline = floor ? 1 : T.MathUtils.smoothstep(reach, 1.08, 1.62)
   const available = Math.min(safe, distance * Math.min(shoulderRoom, sightline))
-  const threshold = distance * (story ? 0.48 : 0.77)
+  const threshold = distance * (story ? 0.57 + 0.1 * (1 - narrow) : 0.77)
   const clear = floor || reach > 1.38
   // Settle into first person if the space cannot fit a complete third-person view.
   const goal = clear && available > threshold ? strength * available : 0
@@ -3105,7 +3110,7 @@ function shoulderView(actor, strength, narrow, dt) {
   cam.position.copy(origin).addScaledVector(hinge, limit)
   // The player needs exact crosshair convergence. A spectator has no
   // reticle, so keep the shot steady as passing posts cross the sightline.
-  cam.lookAt(origin.addScaledVector(forward, actor === me && !story ? Math.max(1, reach) : 12))
+  cam.lookAt(origin.addScaledVector(forward, story ? 5.5 : actor === me ? Math.max(1, reach) : 12))
   // Leave room for the helmet at the edge of a narrow screen. Lower
   // the foreground hands through the swap, never while fully zoomed.
   rig.stow = reduced.matches
@@ -3426,7 +3431,7 @@ function paint(dt) {
     )
   }
   let k = self ? slot : hasEdge(focus) ? 0 : 2
-  loadModel(k)
+  if (!story) loadModel(k)
   let hide =
     scenic ||
     story?.cut ||
