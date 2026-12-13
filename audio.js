@@ -16,7 +16,7 @@ let ctx,
 let rail,
   railPan,
   railTone,
-  nextRail = 0,
+  lastJoint,
   acousticTick = 0,
   screened,
   rain,
@@ -275,7 +275,7 @@ export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100)
   if (!train || zone !== 3) return
   const dx = train.x + 9.47 - p.x,
     dz = train.z - p.z
-  const distance = Math.hypot(dx, dz, 8 - p.y)
+  const distance = Math.hypot(dx, dz, train.y - p.y - 1.6)
   const pan = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance
   if (railPan.pan) railPan.pan.setTargetAtTime(0.91 * pan, ctx.currentTime, 0.074)
   const level = Math.max(0, 1 - distance / 43) ** 2
@@ -284,8 +284,12 @@ export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100)
   const covered = sheltered(p)
   fade(rain, covered ? 0.59 : 1, 0.15)
   rainFilter.frequency.setTargetAtTime(covered ? 1740 : 15500, ctx.currentTime, 0.11)
-  if (level > 0.024 && nextRail < ctx.currentTime && ambience && volumeLevel) {
-    nextRail = ctx.currentTime + 0.428
+  // Each carriage has two bogies. Their unequal spacing gives the rail
+  // joints a paired rhythm that stays in phase through a pause.
+  const joint = Math.floor((train.x - 2.9) / 9.47) + Math.floor((train.x + 2.9) / 9.47)
+  const crossed = lastJoint !== undefined && lastJoint !== joint
+  lastJoint = joint
+  if (level > 0.024 && crossed && ambience && volumeLevel) {
     if (!bank.has('wheel'))
       bank.set(
         'wheel',

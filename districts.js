@@ -185,8 +185,14 @@ export function district({
       if (night) lamp(15.11 * t, h - 0.26, z, 0.13, 0.086, 8.54, s * t > 0 ? cyan : amber, 3.6)
     }
     if (night) {
-      // Elevated commuter line. Two trains disappear into the terminal blocks.
+      // Elevated commuter line. Frame the portals in front of the window sills.
       for (let z of [-10, 10]) {
+        trim(s * 19.9, 9.77, z, 0.18, 3.46, 3.26, 0x030610)
+        trim(s * 20.34, 11.52, z, 2.3, 0.32, 3.8, steel)
+        for (const j of [-1, 1]) {
+          trim(s * 20, 9.76, z + j * 1.6, 1.4, 3.42, 0.32, ink)
+          lamp(s * 19.28, 10.73, z + j * 1.6, 0.06, 0.34, 0.12, amber, 0.96)
+        }
         trim(0, 8.12, z + s * 1.04, 44, 0.48, 0.37, ink)
         trim(0, 8.4, z + s * 0.7, 44, 0.12, 0.09, steel)
         for (let x of [-12, 12]) {
@@ -453,30 +459,126 @@ export function lightBatches(root, lit, glow) {
   })
   root.add(halos)
 }
+// A single lit carriage skin, including the cab at the right of the atlas.
+// Keep the windows luminous, with enough dark framing to survive bloom.
+function carriage() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1280
+  canvas.height = 256
+  const g = canvas.getContext('2d')
+  function gradient(y, h, ...colors) {
+    const ramp = g.createLinearGradient(0, y, 0, y + h)
+    colors.forEach((c, i) => ramp.addColorStop(i / (colors.length - 1), c))
+    return ramp
+  }
+  function rect(x, y, w, h, paint, r = 0) {
+    g.fillStyle = paint
+    if (!r || !g.roundRect) return g.fillRect(x, y, w, h)
+    g.beginPath()
+    g.roundRect(x, y, w, h, r)
+    g.fill()
+  }
+  rect(0, 0, 1280, 256, gradient(0, 256, '#142035', '#7394a2', '#475d73', '#8695a4', '#1a2d46'))
+  rect(0, 20, 1280, 5, '#9cbcc8')
+  rect(0, 33, 1280, 139, '#101a2c')
+  rect(0, 168, 1280, 6, '#ffd294')
+  rect(0, 174, 1280, 20, '#e55d24')
+  for (let y = 201; y < 231; y += 8) rect(0, y, 1280, 3, '#253a50')
+  rect(0, 235, 1280, 21, '#0f1826')
+  for (const x of [14, 382, 521, 662, 1007]) {
+    rect(x, 196, 2, 38, '#162338')
+    rect(x + 2, 196, 2, 38, '#718594')
+  }
+  const warm = gradient(50, 109, '#d98d52', '#fff5c8', '#dda875', '#7c5242')
+  const cool = gradient(50, 109, '#578b9b', '#d5fff5', '#73afb9', '#284555')
+  function glass(x, w, tint) {
+    rect(x - 6, 44, w + 12, 120, '#070f1d', 10)
+    rect(x, 50, w, 108, tint, 6)
+    rect(x + 3, 54, w - 6, 7, '#fff7dc')
+    rect(x, 79, w, 4, '#202e42')
+    rect(x + w * 0.65, 59, 4, 99, '#435461')
+    for (let j = 5; j < w - 25; j += 38) rect(x + j, 128 + (j % 9), 30, 24, '#26374cc9', 6)
+  }
+  glass(36, 97, cool)
+  glass(891, 97, cool)
+  for (let i = 0; i < 3; i++) glass(309 + 140 * i, 126, i === 0 ? cool : warm)
+  for (const x of [154, 734]) {
+    rect(x, 28, 136, 205, '#142338', 5)
+    for (const dx of [4, 70]) {
+      rect(x + dx, 32, 62, 197, '#606f80')
+      glass(x + dx + 9, 44, warm)
+      rect(x + dx, 174, 62, 20, '#c64a24')
+    }
+    rect(x, 230, 136, 5, '#b2bec3')
+  }
+  for (let x = 40; x < 1000; x += 88) rect(x, 23, 61, 4, '#152940')
+  rect(1030, 35, 244, 131, '#080f18')
+  rect(1046, 52, 212, 92, gradient(52, 92, '#85a2a4', '#29445b', '#172039'), 10)
+  rect(1147, 52, 10, 92, '#0f1826')
+  rect(1092, 16, 120, 30, '#090f19')
+  g.fillStyle = '#ffc565'
+  g.font = 'bold 20px monospace'
+  g.fillText('N2 CENTRAL', 1098, 39, 108)
+  g.fillText('M', 933, 222)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  // Round the sills and taper the nose without a high-poly bevel.
+  const geometry = new T.BoxGeometry(1, 1, 1, 3, 7, 3)
+  const { position: p, normal: n, uv } = geometry.attributes
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const edge = Math.abs(y) > 0.49
+    const end = n.getX(i)
+    const u = end ? 1152 - 242 * z * end : 512 + 1006 * x * n.getZ(i)
+    uv.setXY(i, u / 1280, 0.5 + y * 0.98)
+    p.setXYZ(i, x * (9.19 - 0.6 * Math.max(0, y + 0.1)), 0.24 + 2.22 * y, z * (edge ? 1.73 : 2.12))
+  }
+  return new T.InstancedMesh(
+    geometry,
+    new T.MeshBasicMaterial({ map, color: new T.Color(1.25, 1.25, 1.25) }),
+    3,
+  )
+}
 function train(root, updates) {
-  const body = new T.Group()
+  const body = new T.Group(),
+    cars = carriage()
   root.add(body)
+  body.add(cars)
   root.userData.train = body.position
-  const parts = []
+  const parts = [],
+    glow = []
+  const shift = new T.Matrix4()
   for (let i = 0; i < 3; i++) {
     const x = i * 9.47
+    cars.setMatrixAt(i, shift.makeTranslation(x, 0, 0))
     parts.push(
-      [x, 0, 0, 9.26, 2.34, 2.07, 0x49576a],
-      [x, -0.81, 0, 9.28, 0.23, 2.12, 0xfb6524],
-      [x, 1.23, 0, 8.6, 0.19, 1.8, 0x121923],
+      [x, -0.97, 0, 8.9, 0.2, 1.74, 0x0c101d],
+      [x, 1.39, 0, 6.8, 0.16, 1.47, 0x172132],
+      [x, 1.48, 0, 3.8, 0.09, 1.22, 0x314056],
     )
-    for (let j of [-1, 1]) {
-      for (let w = -3.8; w < 4; w += 1.05) {
-        parts.push([x + w, 0.23, j * 1.044, 0.86, 1.07, 0.027, w < -1 ? 0xfad48d : 0xb5eeee])
-        parts.push([x + w, 0.43, j * 1.066, 0.86, 0.05, 0.029, 0x213044])
-      }
-      parts.push([x - 4.64, -0.55, j * 0.71, 0.04, 0.27, 0.23, 0xffeddb])
+    if (i < 2) parts.push([x + 4.735, 0, 0, 0.74, 1.9, 1.7, 0x080c14])
+    for (const s of [-1, 1]) {
+      parts.push([x + 2.9 * s, -1.11, 0, 1.91, 0.42, 1.64, 0x090f1a])
+      for (const k of [-1, 1]) parts.push([x + 2.9 * s, -1.09, k * 0.832, 1.63, 0.16, 0.04, 0x263140])
     }
   }
-  lightBatches(body, parts, [[-4.78, -0.55, 0, 0xffd48a, 4]])
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? -4.6 : 23.54,
+      c = s < 0 ? 0xfff1c2 : 0xff3023
+    for (const j of [-1, 1]) {
+      parts.push([x, -0.44, j * 0.68, 0.07, 0.15, 0.34, c])
+      glow.push([x + s * 0.12, -0.44, j * 0.68, c, s < 0 ? 3.8 : 2.3])
+    }
+  }
+  lightBatches(body, parts, glow)
   updates.push((t) => {
     const p = (t * 0.082) % 1
     body.position.set(43 - 105 * p, 9.78, Math.floor(t * 0.082) % 2 ? 10 : -10)
+    // Once the last light clears the portal, both passes can skip the train.
+    body.visible = body.position.x < 24.6 && body.position.x > -43.5
   })
 }
 // Render the mirror before the main view. Interrupting a multisampled
@@ -509,6 +611,7 @@ function weather(root, cheap, updates, bridge) {
   mat.depthWrite = false
   root.userData.sheltered = (p) => p.y < bridge.y && Math.abs(p.x) < bridge.x && Math.abs(p.z) < bridge.z
   mat.uniforms.roof = { value: bridge }
+  mat.uniforms.train = { value: root.userData.train }
   mat.uniforms.grit = { value: noiseTexture() }
   mat.uniforms.clock = { value: 0 }
   if (!cheap) scatter(root, mat.uniforms.clock, mirror)
@@ -519,7 +622,7 @@ function weather(root, cheap, updates, bridge) {
    varying vec4 vUv;
    varying vec2 asphalt;
    uniform sampler2D tDiffuse,grit;
-   uniform vec3 roof;
+   uniform vec3 roof,train;
    uniform float clock;
    vec2 splashes(vec2 pt){
      vec2 id=floor(pt);
@@ -552,7 +655,11 @@ function weather(root, cheap, updates, bridge) {
      vec3 col=texture2D(tDiffuse,uv).rgb;
      col+=texture2D(tDiffuse,uv+bend*.54).rgb;
      col+=texture2D(tDiffuse,uv-bend*.54).rgb;
-     gl_FragColor=vec4(col*.31+local*abs(impact.y)*vec3(.095,.158,.22),.14+.39*wet);
+     // The cab lights reach the street just ahead of the leading car.
+     vec2 beam=vec2(asphalt.x-train.x+8.,-asphalt.y-train.z)*vec2(.24,.33);
+     float pool=openSky*max(0.,1.-.35*dot(beam,beam));
+     vec3 light=vec3(.29,.19,.083)*pool*pool;
+     gl_FragColor=vec4(col*.31+light+local*abs(impact.y)*vec3(.095,.158,.22),.14+.39*wet);
      #include <colorspace_fragment>
    }`
   const count = cheap ? 630 : 2000

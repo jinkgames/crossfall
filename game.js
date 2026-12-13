@@ -2609,7 +2609,15 @@ function render() {
       const x = Math.abs(cam.position.x),
         z = Math.abs(cam.position.z)
       const stop = Math.exp(-0.26 * (Math.max(0, x - 5.92) ** 2 + Math.max(0, z - 2.19) ** 2))
-      const pool = Math.exp(-0.111 * ((x - 4.68) ** 2 + Math.min((z - 6) ** 2, (z - 21) ** 2)))
+      const train = level.root.userData.train
+      const beam = Math.max(
+        0,
+        1 -
+          0.35 *
+            (((cam.position.x - train.x + 8) * 0.24) ** 2 + ((cam.position.z - train.z) * 0.33) ** 2),
+      )
+      const pool =
+        Math.exp(-0.111 * ((x - 4.68) ** 2 + Math.min((z - 6) ** 2, (z - 21) ** 2))) + 0.83 * beam * beam
       fill.color.setRGB(0.41 + pool * 1.4, 0.63 + pool * 0.39 + stop * 0.62, 1.04 + stop * 0.72)
       fill.groundColor.setRGB(0.21 + pool * 1.25, 0.28 + pool * 0.48 + stop * 0.74, 0.43 + stop)
     }

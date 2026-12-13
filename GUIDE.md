@@ -15,7 +15,7 @@ Keep the match in the foreground. Rooms expire after an hour. If disconnected, c
 
 ## Listen in stereo
 
-In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. On Night Line, follow the train in stereo as it crosses the station. The rain softens under the bridge. At Sunport, turn as you approach the sea wall to hear the surf shift between your ears. Listen for the buoy bell. When stamina runs low, you can hear your breathing. A wall between you and another player mutes the high frequencies of their footsteps.
+In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. On Night Line, follow the train in stereo as it crosses the station. Its headlights sweep the wet road, and each pair of wheels sets the rhythm over the rail joints. The rain softens under the bridge. At Sunport, turn as you approach the sea wall to hear the surf shift between your ears. Listen for the buoy bell. When stamina runs low, you can hear your breathing. A wall between you and another player mutes the high frequencies of their footsteps.
 
 ## Arena guide
 
