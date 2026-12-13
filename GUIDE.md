@@ -10,13 +10,15 @@ Select **Story** on the home screen. It shows your current chapter once you’ve
 - **Journey** keeps your place. Each of the four diamonds is a checkpoint. Finish a task before you leave to keep that diamond. A partly finished group of objects resets when you return. Select **Pause → Return to story** to change clothes, reread a reply or revisit a place.
 - **Letters** keeps the original wish and any blue envelopes you find. After a delivery, choose the corresponding letter for a clue and **Find letter**. A blue marker appears close to the hiding place. Use **Visit** on a finished chapter to explore it in color, or **Replay** to do the delivery again. Replaying keeps your progress.
 
-| Action | Keyboard and mouse | Touch |
-| --- | --- | --- |
-| Walk and look | WASD, mouse or arrow keys to look | Left stick, drag on the right |
-| Call Pip for a hint | Q or right click | Diamond |
-| Use the lantern or interact | E or left click | Star |
-| Switch between first and third person | V | Camera |
-| Take a photo | H | Pause, then photo mode |
+| Action | Keyboard and mouse | Touch | Controller |
+| --- | --- | --- | --- |
+| Walk and look | WASD, mouse or arrow keys to look | Left stick, drag on the right | Left and right sticks |
+| Call Pip for a hint | Q or right click | Diamond | LT |
+| Use the lantern or interact | E or left click | Star | RT or X |
+| Switch between first and third person | V | Camera | Click right stick |
+| Take a photo | H | Pause, then photo mode | Y |
+
+On a controller, the bells, clock rings and flight paths use **LB, X and RB** from left to right. The lighthouse has four mirrors, so use **LB, X, Y and RB**. You can also highlight a choice with the D-pad and press A.
 
 Look for the gold diamond. Walk up to it and turn to face it. Hold the lantern on a lily or tap it several times. At the bells, try **Listen again**. The **Hint** buttons also help at the lighthouse and observatory. On Pip’s flight, use the numbered keys, left and right arrows or tap a lane. **Wait for me** lets you steer at your own pace. The system’s reduced motion setting enables that assistance automatically and turns the train ride into still scenes.
 
@@ -30,7 +32,7 @@ Select your callsign on the home screen. Pick an insignia and color, then select
 
 - **Play locally.** You can start playing straight away. Open **Profiles & saves** to switch among three slots or to name a new player. Existing players keep their original save in the first slot. Each slot has its own controls, match setup, appearance, results and lifetime totals. A local slot is visible to anyone using the same browser profile.
 - **Keep a copy online.** On a server running this build, open **Profiles & saves → Create passkey**. The first save copies your active local player. Your original local slot stays separate. On another device open the **same site** and select **Sign in** with that passkey. Callsigns can repeat and can change.
-- **Check the save label.** Wait for **Synced** before closing the tab or leaving a shared computer. A disconnected tab retries when it comes back online. A pending change can survive a reload of the same tab. With an expired session, select **Account & saves → Sign in to save**. Display, audio and touch mode stay on this device.
+- **Check the save label.** Wait for **Synced** before closing the tab or leaving a shared computer. A disconnected tab retries when it comes back online. A pending change can survive a reload of the same tab. With an expired session, select **Account & saves → Sign in to save**. Display, audio, touch mode and controller calibration stay on this device.
 - **Leave a shared computer.** Select **Account & saves → Sign out**. A sign-in applies across tabs in the same browser. **Delete online profile** requires the passkey again and deletes the server save and its sessions. Remove the passkey separately from your device if you no longer need it. Both actions keep local profiles.
 
 Each account currently has one passkey. Choose one you can access from your other devices. Losing it can mean losing access. There’s no email reset. The offline file has local slots only. Clearing browser data can erase local progress. Browsers keep local saves separate for different addresses, including `127.0.0.1` and `localhost`.
@@ -86,6 +88,31 @@ At Alder Mill, listen for wrens in the trees and the change from soft grass to g
 | Foundry | The side galleries and central stairs sit beneath an open roof. | Machinery and longer echoes |
 
 Alder Mill is the default for new players. Saved arena choices carry over. In duels and parties, the host picks the map. At the end of a bot match, select **Next map** to rotate arenas. The results strip shows each round’s outcome and duration in seconds.
+
+## Play with a controller
+
+Connect a gamepad, bring the game to the front and press a button. The first press wakes the menu. If a browser asks for a keyboard or touch gesture for sound, press **Shift** or tap the prompt once. Use a keyboard or touch screen for typing, browser permissions and passkeys.
+
+The browser must report a [standard gamepad layout](https://www.w3.org/TR/gamepad/#remapping). A, B, X and Y mean the bottom, right, left and top face buttons. Open **Controls → Controller** for the current bindings.
+
+| Action | Gamepad |
+| --- | --- |
+| Move through a menu, choose, go back | Left stick or D-pad, A, B |
+| Read a long letter or settings list | Right stick |
+| Walk, look, sprint until you stop | Left stick, right stick, click left stick |
+| Jump, crouch, change camera | A, hold B, click right stick |
+| Pause or resume | Menu |
+| In a match, fire and zoom | RT, hold LT |
+| Switch equipment or spectate | LB and RB |
+| Reload, switch to the last item, check standings | X, Y, hold View |
+| Supply, utility, resupply, binoculars | D-pad up, left, right, hold down |
+| Photo mode in Free roam or Story | Y, then pause for **Save photo** |
+
+Open **Settings → Controller** to try the sticks. The white ring shows what the controller sends. The orange dot shows what the game uses. If your view moves at rest, increase the dead zone. Adjust turn speed or invert vertical look here. Use the D-pad while testing. These choices stay on this device.
+
+![Both sticks on the calibration screen with the dead zone set to 16 percent](screens/controller.jpg)
+
+Disconnecting a controller during solo play pauses the game. During a live match you can reconnect or switch to keyboard and mouse without pausing the other players.
 
 ## Adjust the view
 

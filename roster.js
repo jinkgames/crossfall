@@ -53,11 +53,27 @@ async function post(action, body = {}, keepalive = false) {
   return value
 }
 
-// Only display and sound settings stay on this device. Never write
+// Display, sound and controller calibration stay on this device. Never write
 // signed-in progress into a local player's save on the same computer.
+const devicePrefs = [
+  'vol',
+  'amb',
+  'cues',
+  'music',
+  'mute',
+  'quality',
+  'lens',
+  'touch',
+  'rate',
+  'fps',
+  'fov',
+  'fovVersion',
+  'padSpeed',
+  'padDead',
+  'padFlip',
+]
 function device(s) {
-  const { vol, amb, cues, music, mute, quality, lens, touch, rate, fps, fov, fovVersion } = s
-  return { vol, amb, cues, music, mute, quality, lens, touch, rate, fps, fov, fovVersion }
+  return Object.fromEntries(devicePrefs.map((k) => [k, s[k]]))
 }
 
 export class Roster {
@@ -77,6 +93,15 @@ export class Roster {
       mute: !!earlier.mute,
       fps: +!!earlier.fps,
       rate: earlier.rate,
+      padSpeed:
+        Number.isInteger(earlier.padSpeed) && earlier.padSpeed >= 30 && earlier.padSpeed <= 210
+          ? earlier.padSpeed
+          : 100,
+      padDead:
+        Number.isInteger(earlier.padDead) && earlier.padDead >= 4 && earlier.padDead <= 40
+          ? earlier.padDead
+          : 16,
+      padFlip: +!!earlier.padFlip,
       touch: earlier.touch,
       quality: [0, 1, 2].includes(earlier.quality) ? earlier.quality : 0,
       lens: [0, 1, 2].includes(earlier.lens) ? earlier.lens : 2,

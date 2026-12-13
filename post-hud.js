@@ -102,6 +102,7 @@ export function postHUD(title, chapter, job) {
       cam,
       ctx,
       mobile,
+      pad,
       focus,
       target,
       task,
@@ -151,7 +152,7 @@ export function postHUD(title, chapter, job) {
           : 'Follow Pip'
       prompt.hidden = !!cool
       if (!prompt.hidden) {
-        const key = focus ? (mobile ? '✦' : 'E') : mobile ? '◇' : 'Q'
+        const key = pad ? (focus ? 'RT' : 'LT') : focus ? (mobile ? '✦' : 'E') : mobile ? '◇' : 'Q'
         const hint = focus ? (focus.kind === 'secret' ? 'Hidden letter' : task.action) : approach
         set(prompt.firstElementChild, key)
         set(prompt.lastElementChild, hint)

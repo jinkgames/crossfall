@@ -860,18 +860,47 @@ function impulse(indoor) {
   }
   return b
 }
+export let awaitingInput = false
 export function init() {
   // Opening the audio device can block the first gesture on a cold browser.
-  if (!volumeLevel) return
+  if (!volumeLevel || awaitingInput) return
   if (ctx) {
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
     return
   }
+  let device
   try {
-    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })
+    device = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })
   } catch {
     return
   }
+  // A gamepad can start a match before the browser admits audio. Wait to
+  // connect the buses so earlier cues cannot pile up at audio time zero.
+  if (
+    device.state === 'suspended' &&
+    !navigator.userActivation?.hasBeenActive &&
+    !device.startRendering
+  ) {
+    awaitingInput = true
+    const gestures = ['keydown', 'pointerup', 'click']
+    const wake = (event) => {
+      if (event.isTrusted) device.resume().catch(() => {})
+    }
+    const ready = () => {
+      if (device.state !== 'running') return
+      awaitingInput = false
+      for (const type of gestures) removeEventListener(type, wake, true)
+      device.removeEventListener('statechange', ready)
+      connect(device)
+    }
+    device.addEventListener('statechange', ready)
+    for (const type of gestures) addEventListener(type, wake, true)
+    return
+  }
+  connect(device)
+}
+function connect(device) {
+  ctx = device
   const limiter = ctx.createDynamicsCompressor()
   limiter.threshold.value = -9
   limiter.knee.value = 8

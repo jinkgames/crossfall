@@ -449,13 +449,14 @@ export function delivery({
     get clock() {
       return step === 4 && !reduced.matches ? age * smoothstep(age, 0, 1) : 0
     },
-    hud(cam, ctx, mobile) {
+    hud(cam, ctx, mobile, pad) {
       if (puzzle) return
       hud.draw({
         cut,
         cam,
         ctx,
         mobile,
+        pad,
         focus,
         target,
         task,

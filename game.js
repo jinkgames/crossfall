@@ -3,6 +3,7 @@ import { callsign, historySize } from './progress.js'
 import { locker } from './locker.js'
 import { arenas } from './arenas.js'
 import * as race from './race.js'
+import { gamepad } from './gamepad.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
@@ -284,14 +285,14 @@ function activate() {
   say(utilities[k.utility].name.toUpperCase() + ' ACTIVE')
   fx.utility(k.utility)
 }
-function requestAim(down) {
+function requestAim(down, toggle = S.toggleAim) {
   if (story) {
     if (down && !paused()) story.guide()
     return
   }
   if (!me?.hp || !slot || phase !== 'active' || modal) return
-  if (!down && S.toggleAim) return
-  const next = S.toggleAim ? !ads : down
+  if (!down && toggle) return
+  const next = toggle ? !ads : down
   if (ads !== next) fx.zoom(next)
   ads = next
   $('scope').classList.toggle('active', ads)
@@ -371,6 +372,53 @@ let width,
   view = $('view')
 const recovery = $('recovery')
 const pointer = () => document.pointerLockElement === view
+const controller = gamepad(
+  S,
+  (disconnected) => {
+    if (paused()) return
+    resetInput()
+    if (disconnected && !room && !party) pause()
+  },
+  (i, down) => {
+    // Map to the same actions as keyboard and touch. In the story, the
+    // triggers become the lantern and Pip. Menu always pauses.
+    if (i === 6) return requestAim(down, false)
+    if (i === 4 || i === 5) {
+      if (down && !scenic) cycle(i === 4 ? -1 : 1)
+      return
+    }
+    const code =
+      i === 0 && story?.cut
+        ? 'KeyE'
+        : i === 2 && story
+          ? 'KeyE'
+          : i === 3 && roaming
+            ? 'KeyH'
+            : padKeys[i]
+    if (!code) return
+    if (down) pressKey(code)
+    else releaseKey(code)
+  },
+)
+const padKeys = [
+  'Space',
+  null,
+  'KeyR',
+  'KeyX',
+  null,
+  null,
+  null,
+  'Enter',
+  'Tab',
+  'KeyP',
+  null,
+  'KeyV',
+  'KeyB',
+  'KeyZ',
+  'Digit4',
+  'KeyE',
+]
+
 function size() {
   width = Math.max(1, innerWidth)
   height = Math.max(1, innerHeight)
@@ -640,6 +688,7 @@ $('sound').onclick = () => {
 }
 const touches = new Map()
 function resetInput() {
+  controller.reset()
   // A thumb can still be down when the second one opens a menu.
   for (const [el, id] of touches) {
     if (el.hasPointerCapture(id)) el.releasePointerCapture(id)
@@ -656,7 +705,7 @@ function resetInput() {
   document.querySelectorAll('#touch button').forEach((el) => el.classList.remove('active'))
 }
 function lock() {
-  if (mobile || pointer()) return
+  if (mobile || pointer() || controller.active) return
   try {
     view.requestPointerLock()?.catch(() => {})
   } catch {}
@@ -793,7 +842,11 @@ function pause() {
       '</p>' +
       (roaming
         ? (scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
-          option('scenic', (scenic ? 'Exit photo mode' : 'Photo mode') + (mobile ? '' : ' <b>H</b>'))
+          option(
+            'scenic',
+            (scenic ? 'Exit photo mode' : 'Photo mode') +
+              (controller.active ? ' <b>Y</b>' : mobile ? '' : ' <b>H</b>'),
+          )
         : '') +
       option('viewAngle', 'Field of view <b>' + fieldAngle() + '°</b>') +
       option('keys', 'Controls') +
@@ -812,7 +865,7 @@ function pause() {
   $('viewAngle').onclick = () => lens(pause)
   $('go').onclick = resume
   $('set').onclick = options
-  $('keys').onclick = controls
+  $('keys').onclick = () => controls()
   if (party) $('connections').onclick = () => connections(party, { panel, action, option, back: pause })
   $('leave').onclick = story
     ? () => {
@@ -988,7 +1041,7 @@ function back() {
   if (phase == 'menu') resume()
   else pause()
 }
-function controls() {
+function controls(pad = controller.active) {
   let list = mobile
     ? [
         ['Move / sprint', 'Left stick / push fully'],
@@ -1029,17 +1082,56 @@ function controls() {
       ['Photo mode', mobile ? 'Pause' : 'H'],
       ['Journal', 'Pause → Return to story'],
     ]
+  if (pad) {
+    list = [
+      ['Move / look', 'Left / right stick'],
+      ['Sprint until you stop', 'Click left stick'],
+      ['Jump / crouch', 'A / hold B'],
+      ...(story
+        ? [
+            ['Shine or interact', 'RT or X'],
+            ['Call Pip', 'LT'],
+            ['Skip a scene', 'A'],
+            ['Photo mode', 'Y'],
+          ]
+        : [
+            ['Fire / hold to zoom', 'RT / LT'],
+            ['Switch / spectate', 'LB / RB'],
+            ['Reload / ' + (roaming ? 'photo mode' : 'last item'), 'X / Y'],
+            ['Supply / utility', 'D-pad ↑ / ←'],
+            ['Resupply / binoculars', 'D-pad → / ↓'],
+            ['Scoreboard', 'Hold View'],
+          ]),
+      ['Change view', 'Click right stick'],
+      ['Pause', 'Menu'],
+    ]
+  }
   panel(
     'controls',
     'Controls',
-    (story
-      ? '<p>Follow the gold stars. Shine on a seal when it lights up. Keep an eye out for a blue letter in every chapter. Each new postmark saves your place.</p>'
-      : '<p>Win by eliminations or survivors at time. Remaining team health breaks ties. Sprinting and jumping use stamina. Crouch to steady your view.</p>') +
+    '<div class="pair"><button class="choice' +
+      (pad ? '' : ' on') +
+      '" aria-pressed="' +
+      !pad +
+      '" id="nativeKeys">' +
+      (mobile ? 'Touch' : 'Keyboard') +
+      '</button><button class="choice' +
+      (pad ? ' on' : '') +
+      '" aria-pressed="' +
+      pad +
+      '" id="padKeys">Controller</button></div>' +
+      (pad
+        ? '<p>Press any button to connect. Use the D-pad to move, A to choose, B to go back and the right stick to scroll.</p>'
+        : story
+          ? '<p>Follow the gold stars. Shine on a seal when it lights up. Keep an eye out for a blue letter in every chapter. Each new postmark saves your place.</p>'
+          : '<p>Win by eliminations or survivors at time. Remaining team health breaks ties. Sprinting and jumping use stamina. Crouch to steady your view.</p>') +
       list.map((a) => '<div class="row keyRow">' + a[0] + '<b>' + a[1] + '</b></div>').join('') +
       action('go', 'Done'),
     back,
   )
   $('go').onclick = back
+  $('nativeKeys').onclick = () => controls(false)
+  $('padKeys').onclick = () => controls(true)
 }
 function autoAngle() {
   return Math.round(76 + 12 * clamp((1.24 - width / height) / 0.69, 0, 1))
@@ -1088,17 +1180,8 @@ function lens(close) {
   $('go').onclick = resume
   bindFov()
 }
-function options() {
-  S.touch = Number(mobile)
-  let body = [
-    ['sens', 'Look sensitivity', 15, 250],
-    ['zoom', 'Aim sensitivity', 15, 125],
-    ['bob', 'View motion', 0, 120],
-    ['vol', 'Master volume', 0, 100],
-    ['amb', 'Ambience', 0, 100],
-    ['cues', 'UI and cues', 0, 100],
-    ['music', 'Story music', 0, 100],
-  ]
+function slidersHTML(sliders) {
+  return sliders
     .map(
       ([k, n, min, max]) =>
         (k === 'vol' ? '<h3>Sound</h3>' : '') +
@@ -1119,6 +1202,87 @@ function options() {
         '"></label>',
     )
     .join('')
+}
+function bindSliders(sliders) {
+  for (const [k] of sliders)
+    $('i' + k).oninput = (e) => {
+      S[k] = +e.target.value
+      $('v' + k).textContent = S[k]
+      if (k == 'vol') {
+        S.mute = false
+        $('audioTest').innerHTML = 'Test sound <b>Left · Right · Center</b>'
+      }
+      save()
+      refresh()
+      if (k === 'vol') fx.init()
+    }
+}
+function calibrate() {
+  const dial = (name, title) =>
+    `<div id="${name}Dial"><div class="dial"><i></i><b></b></div><span>${title}</span> <output id="${name}Value"></output></div>`
+  const sliders = [
+    ['padDead', 'Dead zone %', 4, 40],
+    ['padSpeed', 'Turn speed %', 30, 210],
+  ]
+  const close = () => {
+    options()
+    if (controller.active) $('padSetup').focus()
+  }
+  panel(
+    'calibrate',
+    'Controller',
+    '<div id="tuning"><div><div id="padSignal" class="mono" role="status"></div><div id="dials">' +
+      dial('move', 'Move') +
+      dial('look', 'Turn') +
+      '</div>' +
+      '<p class="settingNote">Try both sticks. The white ring shows the input. Raise the dead zone until the orange dot stays still when you let go.</p></div><div>' +
+      slidersHTML(sliders) +
+      '<h3>Vertical look</h3>' +
+      opts('padFlip', [
+        [0, 'Normal'],
+        [1, 'Inverted'],
+      ]) +
+      '<p class="settingNote">Adjust with the D-pad. These settings stay on this device.</p>' +
+      action('go', 'Done') +
+      '</div></div>',
+    close,
+  )
+  bindSliders(sliders)
+  buttons()
+  $('go').onclick = close
+  drawSticks()
+}
+
+function drawSticks() {
+  const { connected, move, look } = controller
+  html('padSignal', connected ? '● &nbsp; Connected' : 'Press a button on your controller')
+  $('dials').style.setProperty('--dead', S.padDead + '%')
+  for (const [name, axis] of [
+    ['move', move],
+    ['look', look],
+  ]) {
+    const ring = $(name + 'Dial').firstChild
+    const pos = (x, y) => 'left:' + (50 + x * 50) + '%;top:' + (50 + y * 50) + '%'
+    ring.firstChild.style.cssText = pos(axis.rawX, axis.rawY)
+    ring.lastChild.style.cssText = pos(axis.x, name === 'look' && S.padFlip ? -axis.y : axis.y)
+  }
+  html('moveValue', Math.round(Math.hypot(move.x, move.y) * 100) + '%')
+  html('lookValue', Math.round((Math.abs(look.x) * controller.speed * 180) / Math.PI) + '°/s')
+}
+
+function options() {
+  S.touch = Number(mobile)
+  const sliders = [
+    ['sens', 'Look sensitivity', 15, 250],
+    ['zoom', 'Aim sensitivity', 15, 125],
+    ['bob', 'View motion', 0, 120],
+    ['vol', 'Master volume', 0, 100],
+    ['amb', 'Ambience', 0, 100],
+    ['cues', 'UI and cues', 0, 100],
+    ['music', 'Story music', 0, 100],
+  ]
+
+  const body = slidersHTML(sliders)
   panel(
     'settings',
     'Settings',
@@ -1134,6 +1298,7 @@ function options() {
         [0, 'Mouse'],
         [1, 'Touch'],
       ]) +
+      option('padSetup', 'Controller <b>Calibrate sticks</b>') +
       '<h3>Zoom input</h3>' +
       opts('toggleAim', [
         [1, 'Toggle'],
@@ -1191,6 +1356,7 @@ function options() {
     back,
   )
   bindFov()
+  $('padSetup').onclick = calibrate
   if ($('liveFov')) $('liveFov').onclick = () => lens(options)
   $('audioTest').onclick = () => {
     enableAudio()
@@ -1200,18 +1366,7 @@ function options() {
     }
     fx.test(room?.map ?? party?.rules.map ?? S.map)
   }
-  for (let k of ['sens', 'zoom', 'bob', 'vol', 'amb', 'cues', 'music'])
-    $('i' + k).oninput = (e) => {
-      S[k] = +e.target.value
-      $('v' + k).textContent = S[k]
-      if (k == 'vol') {
-        S.mute = false
-        $('audioTest').innerHTML = 'Test sound <b>Left · Right · Center</b>'
-      }
-      save()
-      refresh()
-      if (k === 'vol') fx.init()
-    }
+  bindSliders(sliders)
   buttons()
   $('restore').onclick = () => {
     Object.assign(S, {
@@ -1220,6 +1375,9 @@ function options() {
       cues: 80,
       music: 65,
       sens: 100,
+      padSpeed: 100,
+      padDead: 16,
+      padFlip: 0,
       zoom: 65,
       toggleAim: 1,
       reticle: 0,
@@ -1242,7 +1400,7 @@ function options() {
   $('go').onclick = back
 }
 $('setup').onclick = $('mapCard').onclick = setup
-$('controls').onclick = controls
+$('controls').onclick = () => controls()
 $('settings').onclick = options
 $('pause').onclick = pause
 $('play').onclick = start
@@ -1354,7 +1512,8 @@ function shop(tab = 0, keepScroll = false) {
     : !atStart && tab <= 2
       ? 'Gear opens at base for the first 10s of each round.'
       : tab === 2
-        ? 'Use once each round with ' + (mobile ? 'the utility button.' : '4.')
+        ? 'Use once each round with ' +
+          (controller.active ? 'D-pad left.' : mobile ? 'the utility button.' : '4.')
         : tab === 3
           ? 'Equip a lens on your current loadout at any time.'
           : tab === 4
@@ -1509,10 +1668,12 @@ function changeView() {
   if (!story) say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
 }
 $('camera').onclick = changeView
-function lookBy(dx, dy) {
+function lookBy(dx, dy, stick = false) {
   if (phase != 'active' || modal || !me.hp || story?.cut) return
   story?.releaseLook()
-  const k = (mobile ? 0.0047 : 0.00215) * S.sens * 0.01 * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
+  const speed = stick ? controller.speed : (mobile ? 0.0047 : 0.00215) * S.sens * 0.01
+  if (stick && S.padFlip) dy = -dy
+  const k = speed * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
   me.lookLift = clamp(me.lookLift + dy * 0.00014, -0.029, 0.029)
   me.yaw -= dx * k
   me.pitch = clamp(me.pitch - dy * k, -1.37, 1.37)
@@ -1562,8 +1723,11 @@ addEventListener('keydown', (e) => {
   if (k == 'KeyF' && !e.repeat) fullscreen()
   if (paused()) return
   if (['Enter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault()
+  if (!me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) e.preventDefault()
   keys[k] = true
-  if (e.repeat) return
+  if (!e.repeat) pressKey(k)
+})
+function pressKey(k) {
   if (k == 'Escape' || k == 'KeyP') {
     pause()
     return
@@ -1578,7 +1742,6 @@ addEventListener('keydown', (e) => {
   }
   if (scenic && k !== 'Space') return
   if (!me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) {
-    e.preventDefault()
     watch += k === 'ArrowLeft' ? -1 : 1
     return
   }
@@ -1611,13 +1774,16 @@ addEventListener('keydown', (e) => {
   if (k == 'Space') jumpT = 0.16
   if (k == 'KeyZ' && me.hp) spy = true
   if (k.startsWith('Digit') && /[123]/.test(k)) equip([0, me.kit.side, primary][+k.at(-1) - 1])
-})
+}
+function releaseKey(code) {
+  if (code == 'Tab') $('score').hidden = true
+  if (code == 'KeyZ') spy = false
+  if (code == 'Enter' || (story && code === 'KeyE')) fire = false
+  if (code == 'KeyQ') requestAim(false)
+}
 addEventListener('keyup', (e) => {
   keys[e.code] = false
-  if (e.code == 'Tab') $('score').hidden = true
-  if (e.code == 'KeyZ') spy = false
-  if (e.code == 'Enter' || (story && e.code === 'KeyE')) fire = false
-  if (e.code == 'KeyQ') requestAim(false)
+  releaseKey(e.code)
 })
 addEventListener('blur', () => {
   if (!paused()) {
@@ -2591,7 +2757,7 @@ function shoot() {
       let pos = p.clone().addScaledVector(v, t),
         y = pos.y - b.p.y,
         xz = Math.hypot(pos.x - b.p.x, pos.z - b.p.z)
-      let r = (slot ? 0.37 : 0.7) + (mobile && S.assist ? 0.115 : 0)
+      let r = (slot ? 0.37 : 0.7) + (mobile && !controller.active && S.assist ? 0.115 : 0)
       if (y < 0 || y > 1.88 - b.low * 0.54 || xz > r) continue
       best = t
       target = b
@@ -2656,26 +2822,30 @@ function player(dt) {
     queued = false
     return
   }
-  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX,
-    z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY,
+  const pad = controller.active
+  const duck = keys.KeyC || controller.crouch
+  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX + (pad ? controller.move.x : 0),
+    z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY - (pad ? controller.move.y : 0),
     n = Math.hypot(x, z)
   if (n > 1) {
     x /= n
     z /= n
   }
+  if (pad && (controller.look.x || controller.look.y))
+    lookBy(controller.look.x * dt, controller.look.y * dt * 0.7, true)
   if (keys.ArrowRight || keys.ArrowLeft) lookBy((keys.ArrowRight ? 1 : -1) * dt * 850, 0)
   if (keys.ArrowDown || keys.ArrowUp) lookBy(0, (keys.ArrowDown ? 1 : -1) * dt * 620)
   let run =
     n > 0.1 &&
-    (keys.ShiftLeft || keys.ShiftRight || joyY > 0.87) &&
+    (keys.ShiftLeft || keys.ShiftRight || joyY > 0.87 || controller.sprint) &&
     !a.tired &&
     !ads &&
     !fire &&
     !reload &&
     !spy &&
-    (!mobile || !keys.KeyC)
+    (!mobile || !duck)
   let fast = run
-  a.low = lerp(a.low, keys.KeyC && !run ? 1 : 0, 1 - Math.exp(-dt * 15.0))
+  a.low = lerp(a.low, duck && !run ? 1 : 0, 1 - Math.exp(-dt * 15.0))
   aim = lerp(aim, (ads && slot && !reload) || spy ? 1 : 0, 1 - Math.exp(-dt * (perk[7] ? 29.2 : 18.51)))
   sprint = lerp(sprint, fast ? 1 : 0, 1 - Math.exp(-dt * 12.73))
   let speed =
@@ -2732,7 +2902,7 @@ function player(dt) {
     queued = false
     return
   }
-  if (mobile && S.assist && (fire || ads)) {
+  if (mobile && !controller.active && S.assist && (fire || ads)) {
     let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
       max = 0.989,
       t
@@ -3563,7 +3733,7 @@ function paint(dt) {
   )
   if (boots) me.head.visible = me.arms.visible = true
   if (!scenic) {
-    if (story) story.hud(cam, ctx, mobile)
+    if (story) story.hud(cam, ctx, mobile, controller.active)
     else hud(self, aiming)
   }
 }
@@ -3853,7 +4023,10 @@ function hud(self, a) {
   $('utility').hidden = !!(room || party) || k.utility < 0 || !me.hp
   if (!$('utility').hidden) {
     const status = k.active ? ' ' + Math.ceil(k.active) + 's' : k.used && !roaming ? ' · USED' : ''
-    html('utility', (mobile ? '' : '[4] ') + utilities[k.utility].name + status)
+    html(
+      'utility',
+      (controller.active ? '[←] ' : mobile ? '' : '[4] ') + utilities[k.utility].name + status,
+    )
     $('utility').classList.toggle('spent', k.used && !roaming && !k.active)
   }
   html('held', self ? weapons[slot].name.toUpperCase() : 'SPECTATING')
@@ -3909,7 +4082,11 @@ function hud(self, a) {
                     me.killer +
                     (canCycle
                       ? '<small>' +
-                        (mobile ? 'Tap to switch' : 'Click or use ← → to switch') +
+                        (controller.active
+                          ? 'LB or RB to switch'
+                          : mobile
+                            ? 'Tap to switch'
+                            : 'Click or use ← → to switch') +
                         '</small>'
                       : '')
                   : ''
@@ -3941,17 +4118,17 @@ function hud(self, a) {
     a > 0.15 ||
     spy ||
     !(phase == 'active' && me.hp && (mobile || roaming || (shopTime > 0 && atBase())))
-  if (!$('buyHint').hidden)
+  if (!$('buyHint').hidden) {
+    const buy = controller.active ? '[ ↑ ] ' : mobile ? '' : '[ B ] '
     html(
       'buyHint',
       roaming
-        ? mobile
-          ? 'SUPPLY'
-          : '[ B ] SUPPLY'
+        ? buy + 'SUPPLY'
         : shopTime > 0 && atBase()
-          ? '<b>' + (mobile ? '' : '[ B ] ') + '</b>BUY · ' + Math.ceil(shopTime) + 's'
+          ? '<b>' + buy + '</b>BUY · ' + Math.ceil(shopTime) + 's'
           : 'UPGRADES',
     )
+  }
   const tag = (a) => '<span class="' + (a.team ? 'red' : 'blue') + '">' + a.name + '</span>'
   html(
     'feed',
@@ -4927,8 +5104,16 @@ if (invitation && /^[a-f0-9]{32}$/.test(invitation))
     if (phase === 'menu' && !modal && !entering) duelMenu(invitation, query.has('party'))
   })
 
-let clock
+let clock,
+  soundPrompt = false
 function frame(t) {
+  const pending = fx.awaitingInput && !S.mute && S.vol > 0
+  if (pending !== soundPrompt) {
+    soundPrompt = pending
+    $('soundTip').hidden = !soundPrompt
+  }
+  controller.read(t, entering || recovery.open ? null : modal || (phase === 'menu' ? 'home' : ''))
+  if (modal === 'calibrate') drawSticks()
   let delta = Math.max(0, (t - last) / 1000),
     dt = Math.min(0.09, delta)
   last = t

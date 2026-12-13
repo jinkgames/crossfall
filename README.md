@@ -118,7 +118,7 @@ Set **Bot difficulty** in **Match setup** from Rookie to Elite. In **Settings**,
 - **Jump into a team game.** New players start in 5v5 Elimination. Pick 3v3 or 6v6 in **Match setup**. **Play now** remembers your choice. Each round lasts up to 90 seconds.
 - **Learn the map.** Choose **Match setup → Free roam** to explore without a clock or opponents.
 
-On desktop, use WASD and the mouse. On a phone, turn it sideways and use the touch controls. Open **Pause → Field of view** to preview a wider angle while the match is paused.
+Play with WASD and the mouse, or press a button on a [standard gamepad](GUIDE.md#play-with-a-controller). On a phone, turn it sideways and use the touch controls. Open **Pause → Field of view** to preview a wider angle while the match is paused.
 
 Send room links only to friends you trust. Direct connections can reveal your IP address to the other player. The [player guide](GUIDE.md) covers connection modes, controls and privacy.
 
