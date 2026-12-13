@@ -142,7 +142,7 @@ function refresh() {
       '</strong></span>',
   )
   html('sound', icon(S.mute || S.vol == 0 ? 'mute' : 'sound'))
-  fx.volume(S.mute ? 0 : S.vol / 100, S.amb / 100, S.cues / 100)
+  fx.volume(S.mute ? 0 : S.vol / 100, S.amb / 100, S.cues / 100, S.music / 100)
   $('sound').setAttribute('aria-pressed', String(!S.mute && S.vol > 0))
 }
 refresh()
@@ -1083,6 +1083,7 @@ function options() {
     ['vol', 'Master volume', 0, 100],
     ['amb', 'Ambience', 0, 100],
     ['cues', 'UI and cues', 0, 100],
+    ['music', 'Story music', 0, 100],
   ]
     .map(
       ([k, n, min, max]) =>
@@ -1185,7 +1186,7 @@ function options() {
     }
     fx.test(room?.map ?? party?.rules.map ?? S.map)
   }
-  for (let k of ['sens', 'zoom', 'bob', 'vol', 'amb', 'cues'])
+  for (let k of ['sens', 'zoom', 'bob', 'vol', 'amb', 'cues', 'music'])
     $('i' + k).oninput = (e) => {
       S[k] = +e.target.value
       $('v' + k).textContent = S[k]
@@ -1203,6 +1204,7 @@ function options() {
       vol: 65,
       amb: 70,
       cues: 80,
+      music: 65,
       sens: 100,
       zoom: 65,
       toggleAim: 1,
@@ -1592,6 +1594,7 @@ addEventListener('blur', () => {
   }
 })
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) fx.score()
   if (document.hidden && !paused()) pause()
 })
 document.addEventListener('pointerlockchange', () => {
@@ -2687,7 +2690,7 @@ function player(dt) {
   move(a, dt, moveX, moveZ)
   a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
   const foot = footfall(a, a.speed * dt, dt)
-  if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, tread(a), foot)
+  if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low) * (story ? 0.59 : 1), 0, tread(a), foot)
   if (story) {
     story.update(dt, !scenic && fire, !scenic && queued)
     queued = false
@@ -2750,7 +2753,7 @@ function soundPan(offset, distance) {
 function footSound(a, foot, speed = 0) {
   const material = tread(a)
   if (a === focus) {
-    if (speed) fx.land(material, speed)
+    if (speed) fx.land(material, speed, story ? 0.66 : 1)
     else fx.step(0.72, 0, material, foot)
     return
   }
@@ -4892,7 +4895,10 @@ function frame(t) {
     dt = Math.min(0.09, delta)
   last = t
   if (phase == 'menu') {
-    if (modal === 'journal') book.draw(t)
+    if (modal === 'journal' && !document.hidden) {
+      book.draw(t)
+      fx.score(6)
+    }
     if (!modal && !reduced.matches && t - lastMenu > 32) {
       menuTick(t)
       lastMenu = t

@@ -1,9 +1,13 @@
+import { conductor } from './score.js'
+
 // Short mono sounds are synthesized once, then shared by every player.
 // The world has one stereo reflection path. Interface cues stay dry and centered.
 let ctx,
   master,
   world,
   ui,
+  ensemble,
+  music = 0.65,
   bed,
   activeZone,
   scenery,
@@ -53,10 +57,12 @@ function gain(parent, level = 1) {
 function fade(node, value, time = 0.025) {
   node.gain.setTargetAtTime(value, ctx.currentTime, time)
 }
-export function volume(v, background = 0.7, feedback = 0.8) {
+export function volume(v, background = 0.7, feedback = 0.8, storyMusic = 0.65) {
   volumeLevel = v
   ambience = background
   cues = feedback
+  music = storyMusic
+  if (!v || !music) ensemble?.stop()
   if (!master) return
   fade(master, v)
   fade(ui, cues)
@@ -892,6 +898,7 @@ export function init() {
   air(running, zone)
 }
 export function air(on, map = zone) {
+  if (!on) ensemble?.stop()
   running = on
   if (zone !== map && ctx) nextBuoy = ctx.currentTime + 2.5
   zone = map
@@ -915,10 +922,10 @@ export function air(on, map = zone) {
 }
 // Each layer specifies onset, length, start and end frequency, gain and texture.
 // Texture 0 is a swept sine. 1 and 2 are soft and bright filtered noise.
-function synth(layers) {
+function synth(layers, limit = 48000) {
   // The recipes top out below 8 kHz. Higher-rate output devices can
   // resample these cached cues without doubling first-play work.
-  const sr = Math.min(48000, ctx.sampleRate)
+  const sr = Math.min(limit, ctx.sampleRate)
   const b = ctx.createBuffer(1, Math.ceil(sr * Math.max(...layers.map((l) => l[0] + l[1]))), sr)
   const a = b.getChannelData(0)
   const step = tau / sr
@@ -983,6 +990,109 @@ function note(f, d, v, l = 0) {
 }
 export function tone(f = 610, d = 0.08, v = 0.12, l = 0) {
   note(f, d, v, l)
+}
+// Story cues use the interface bus so a silent score does not hide
+// puzzle feedback. The score itself shares the master peak limiter.
+export function score(index = -1, progress = 0) {
+  if (!ctx || !volumeLevel || !music || index < 0 || (index !== 6 && !running)) {
+    ensemble?.stop()
+    return
+  }
+  ensemble ??= conductor(ctx, master, synth, gain, fade, panTo)
+  ensemble.play(index, progress, music)
+}
+export function page() {
+  play(
+    'fold',
+    [
+      [0, 0.163, 3180, 1050, 0.133, 2, 0.026],
+      [0.014, 0.121, 324, 161, 0.144, 1, 0.008],
+      [0.082, 0.297, 696, 4644, 0.123, 2, 0.06],
+      [0.152, 0.16, 1439, 560, 0.241, 1, 0.013],
+      [0.165, 0.221, 183, 119, 0.082],
+    ],
+    0.53,
+    0,
+    0.91 + 0.11 * random(),
+    0,
+    true,
+  )
+}
+const scale = [0, 4, 7, 9, 12, 14, 16, 19]
+function glass(key, v, delay = 0, pan = 0) {
+  play(
+    'glass',
+    [
+      [0, 1.417, 587.33, 587.33, 0.721, 0, 0.003],
+      [0, 0.81, 1180, 1172, 0.114, 0, 0.004],
+      [0.003, 1.692, 582, 587, 0.248, 0, 0.023],
+      [0, 0.19, 2524, 2422, 0.127, 0, 0.002],
+      [0, 0.16, 4723, 417, 0.094, 2],
+    ],
+    v,
+    pan,
+    2 ** (key / 12),
+    delay,
+    true,
+  )
+}
+export function songbell(n, wait = 0) {
+  const pitch = [0, 4, 7][n]
+  glass(pitch, 0.207, wait, (n - 1) * 0.372)
+  glass(pitch - 12, 0.128, wait + 0.007, -0.078)
+}
+export function guide() {
+  play(
+    'whistle',
+    [
+      [0, 0.28, 989, 1540, 0.18, 0, 0.014],
+      [0.071, 0.29, 1321, 967, 0.143, 0, 0.017],
+      [0.128, 0.32, 986, 1011, 0.071],
+    ],
+    0.64,
+    0.17,
+    1,
+    0,
+    true,
+  )
+}
+export function letter(kind, n) {
+  const pitch = scale[n % scale.length]
+  if (kind === 'letter' || kind === 'secret' || kind === 'box') page()
+  if (kind === 'bee')
+    play(
+      'buzz',
+      [
+        [0, 0.432, 246, 428, 0.06, 0, 0.06],
+        [0.012, 0.422, 487, 858, 0.028, 0, 0.06],
+        [0.027, 0.42, 713, 1219, 0.023, 0, 0.11],
+      ],
+      0.86,
+      n % 2 ? -0.48 : 0.48,
+      1,
+      0,
+      true,
+    )
+  if (kind === 'dew')
+    play(
+      'drip',
+      [
+        [0, 0.146, 618, 2453, 0.185, 0, 0.007],
+        [0.02, 0.067, 1253, 3711, 0.081],
+      ],
+      0.87,
+      -0.16,
+      2 ** (pitch / 24),
+      0,
+      true,
+    )
+  glass(pitch, 0.135, 0.021, -0.162)
+  glass(pitch + 7, 0.086, 0.131, 0.139)
+  if (kind === 'keeper' || kind === 'secret') {
+    const call = kind === 'keeper' ? [4, 9, 12, 7, 16, 19, 12] : [12, 16, 19]
+    call.forEach((key, i) => glass(key, 0.109, 0.26 + i * 0.154, i % 2 ? 0.42 : -0.39))
+    if (kind === 'keeper') glass(-12, 0.105, 0.454)
+  }
 }
 export function menu(kind) {
   if (!ctx) return

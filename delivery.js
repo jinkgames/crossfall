@@ -203,12 +203,12 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     if (time - lastHint < 1.3) return
     lastHint = time
     if (task.hint && (!subtitle || age > greetingTime)) say(task.hint)
-    fx.tone(1294, 0.247, 0.06)
+    fx.guide()
   }
   function collect(obj) {
     const { kind, actor, at } = obj
     flock.spray(at, kind === 'moth' ? 24 : 55, 2.16)
-    fx.tone(592 + 120 * obj.index, 0.23, 0.15)
+    if (step !== 4 || obj === secret) fx.letter(kind, task.points ? task.points.length - active : 0)
     if (obj === secret) {
       S.keepsakes |= 1 << chapter
       save()
@@ -279,6 +279,7 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
   }
   function paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic }) {
     const quiet = reduced.matches
+    if (dt && !document.hidden) fx.score(chapter, step)
     const { yaw } = me
     const fire = tending ? 0.61 + 0.069 * Math.sin(tick * 8) : pulse / 0.674
     const opening = step === 4 ? (quiet ? 1 : smoothstep(ripple, 0, 1.19)) : 0

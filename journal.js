@@ -2,6 +2,7 @@ import { delivered, stops, wishes } from './journey.js'
 import { dispatches } from './dispatches.js'
 import { hats, hatCount, styles, coats, fabrics, skins, dyes } from './tailor.js'
 import { engraving, twilight } from './twilight.js'
+import * as fx from './audio.js'
 import { turntable } from './turntable.js'
 
 const $ = (id) => document.getElementById(id)
@@ -43,6 +44,7 @@ export function journal({
   let stage, page, spread, previous
   const found = (i) => !!(S.keepsakes & (1 << i))
   function turn(to, body, foot) {
+    fx.page()
     page = to
     for (const el of $('chapters').children)
       el.setAttribute('aria-pressed', String(el.dataset.page === to))
@@ -311,6 +313,7 @@ export function journal({
       stage?.draw(t)
     },
     close() {
+      fx.score()
       stage?.close()
       stage = null
       spread = null

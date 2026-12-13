@@ -56,8 +56,8 @@ async function post(action, body = {}, keepalive = false) {
 // Only display and sound settings stay on this device. Never write
 // signed-in progress into a local player's save on the same computer.
 function device(s) {
-  const { vol, amb, cues, mute, quality, lens, touch, rate, fps, fov, fovVersion } = s
-  return { vol, amb, cues, mute, quality, lens, touch, rate, fps, fov, fovVersion }
+  const { vol, amb, cues, music, mute, quality, lens, touch, rate, fps, fov, fovVersion } = s
+  return { vol, amb, cues, music, mute, quality, lens, touch, rate, fps, fov, fovVersion }
 }
 
 export class Roster {
@@ -73,6 +73,7 @@ export class Roster {
       vol: volume(earlier.vol, 65),
       amb: volume(earlier.amb, 70),
       cues: volume(earlier.cues, 80),
+      music: volume(earlier.music, 65),
       mute: !!earlier.mute,
       fps: +!!earlier.fps,
       rate: earlier.rate,
