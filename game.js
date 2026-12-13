@@ -3169,6 +3169,8 @@ let lastMenu = 0,
   frames = 0,
   smoothed = 0,
   slow = 0,
+  trial = null,
+  retry = 4,
   maxRatio = 1
 function profile(dt) {
   if (dt > 0.5) return
@@ -3179,22 +3181,34 @@ function profile(dt) {
     smoothed = smoothed ? 0.5 * smoothed + 0.5 * fps : fps
     let r = renderer.getPixelRatio()
     if (S.quality == 0) {
-      if (smoothed < 49) slow = Math.max(0, slow) + 1
+      if (smoothed < 49 && fps < 55) slow = Math.max(0, slow) + 1
       else if (smoothed > 58) slow = Math.min(slow, 0) - 1
       else slow = 0
-      if (slow > 1 && composer?.mode && r < 0.92) {
-        skipCinema = true
+      // On a large display the initial pixel budget can already put us
+      // below CSS resolution. Keep the same range of headroom there.
+      const unit = Math.min(maxRatio, 1)
+      const minimum = 0.7 * unit
+      // Four steady samples accept the improvement.
+      if (trial && ++trial.age >= 4 && slow <= 0) {
+        trial = null
+        retry = 4
+      }
+      if (slow > 1 || (trial && fps < 40)) {
+        if (trial) {
+          // This particular upgrade tipped the scene over budget. Return
+          // to the last stable size and leave longer gaps between probes.
+          if (r !== trial.r) renderer.setPixelRatio(trial.r)
+          skipCinema = trial.skipCinema
+          trial = null
+          retry = Math.min(20, retry * 3)
+        } else if (r > minimum + 0.015 * unit) {
+          renderer.setPixelRatio(Math.max(minimum, r * 0.85))
+        } else if (composer?.mode) skipCinema = true
         slow = 0
-      } else if (slow > 1 && r > 0.71) {
-        renderer.setPixelRatio(Math.max(0.7, r * 0.85))
-        slow = 0
-      } else if (slow < -9 && skipCinema) {
-        // A long stable interval at the recovered resolution can afford
-        // another attempt at shadows and HDR after a temporary slowdown.
-        skipCinema = false
-        slow = 0
-      } else if (slow < -3 && r < maxRatio - 0.02) {
-        renderer.setPixelRatio(Math.min(maxRatio, r + 0.08))
+      } else if (slow <= -retry && (skipCinema ? slow <= -10 : r < maxRatio - 0.015 * unit)) {
+        trial = { r, skipCinema, age: 0 }
+        if (skipCinema) skipCinema = false
+        else renderer.setPixelRatio(Math.min(maxRatio, r + 0.08 * unit))
         slow = 0
       }
     }
@@ -3221,6 +3235,8 @@ function quality() {
   if (size.width !== width || size.height !== height || renderer.getPixelRatio() !== ratio)
     renderer.setDrawingBufferSize(width, height, ratio)
   repaint = true
+  trial = null
+  retry = 4
   smoothed = period = frames = slow = 0
 }
 // Friend duels use local input prediction. The host settles damage, round and match boundaries.
