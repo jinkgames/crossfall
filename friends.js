@@ -109,6 +109,7 @@ export function lounge(
   $('go').onclick = go
   let last,
     previousMap = -1,
+    confirmed = false,
     readyCount = -1
   function redraw() {
     if (!$('seats')) return
@@ -168,6 +169,9 @@ export function lounge(
       noBots || !extra
         ? ''
         : ' · ' + extra + ' ' + difficulties[rules.diff + 1][0] + ' bot' + (extra === 1 ? '' : 's')
+    // A guest may have confirmed the old map just before the host's
+    // update reached them. Make a second confirmation explicit.
+    if (ready) confirmed = true
     const label = party.offline
       ? 'Reconnecting to lobby…'
       : waiting
@@ -182,7 +186,9 @@ export function lounge(
                 : 'Waiting for friends · ' + readyNow + ' / ' + members.length + ' ready' + bots
           : ready
             ? 'Ready · Waiting for the host' + bots
-            : 'Ready when you are' + bots
+            : confirmed
+              ? 'Map changed · Ready up again' + bots
+              : 'Ready when you are' + bots
     $('ready').textContent = label
     $('go').disabled = host ? !party.canStart || locking : waiting || ready
     $('go').textContent = host
