@@ -405,8 +405,22 @@ export function finish(material, style, marks) {
  outgoingLight+=diffuseColor.rgb*vec3(.17,.102,.052)*vertical*(.42+lower);
  outgoingLight+=vec3(.038,.02,.009)*lower*stain;
  `
-     : style === 'caldera'
+     : style === 'orchard'
        ? `
+ // Cool shade under steel roofs and the amber bounce off lamp strips.
+ vec2 carriage=vec2(abs(abs(pp.x)-12.),abs(pp.z));
+ float low=1.-smoothstep(3.61,3.754,pp.y);
+ float under=low*(1.-smoothstep(1.91,2.372,carriage.x))*(1.-smoothstep(7.34,7.75,carriage.y));
+ float center=exp(-.032*dot(pp.xz,pp.xz));
+ outgoingLight*=mix(vec3(1.),vec3(.73,.787,.85),under);
+ outgoingLight+=vec3(.085,.163,.057)*diffuseColor.rgb*center;
+ vec3 d=vec3(carriage.x,min(carriage.y,abs(carriage.y-6.72)),pp.y-3.621);
+ vec3 doorway=vec3(abs(pp.x)-16.018,min(abs(pp.z+4.899*sign(pp.x)),abs(pp.z-5.77*sign(pp.x))),pp.y-2.84);
+ float lamps=1.278*under*exp(-.246*dot(d,d))+low*exp(-.283*dot(doorway,doorway));
+ outgoingLight+=vec3(1.,.618,.257)*lamps*(.014+.71*diffuseColor.rgb);
+ `
+       : style === 'caldera'
+         ? `
  // The turbine's two ice-blue rails shine down onto the service deck.
  // Under the span the warm end lights pick out the two exits.
  vec2 q=abs(pp.xz);

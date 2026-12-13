@@ -305,7 +305,12 @@ export function* forestFloor() {
 }
 // A folded blade with a central rib. Each one starts in an actual crown
 // and banks back and forth as it loses height.
-function leafFall(root, clock, crowns) {
+export function leafFall(
+  root,
+  clock,
+  crowns,
+  palette = [0xc2741c, 0xb58b20, 0x9c5319, 0xc89531, 0x8b8837],
+) {
   const g = new T.BufferGeometry()
   g.setAttribute(
     'position',
@@ -359,7 +364,7 @@ function leafFall(root, clock, crowns) {
   const color = new T.Color()
   crowns.forEach(([x, y, z], i) => {
     leaves.setMatrixAt(i, dummy.makeTranslation(x, y, z))
-    leaves.setColorAt(i, color.set([0xc2741c, 0xb58b20, 0x9c5319, 0xc89531, 0x8b8837][i % 5]))
+    leaves.setColorAt(i, color.set(palette[i % palette.length]))
   })
   root.add(leaves)
 }

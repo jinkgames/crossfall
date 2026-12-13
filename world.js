@@ -1,5 +1,6 @@
 import { caldera } from './caldera.js'
 import { flow } from './thermal.js'
+import { orchard, railbed } from './orchard.js'
 import { meridian } from './almanac.js'
 import { vesper } from './vesper.js'
 import { mosaic, saffron } from './saffron.js'
@@ -279,12 +280,12 @@ export function warmWorld(arena) {
   if (!shared.next().done) return true
   if (arena === 2) return !trail.next().done
   if (!masonry.next().done) return true
-  return (arena < 2 || arena === 7) && !industrial.next().done
+  return (arena < 2 || arena === 7 || arena === 8) && !industrial.next().done
 }
 export function world(scene, arena, cheap = false) {
   while (warmWorld(arena)) {}
   const indoor = arena === 1
-  const floorArt = [null, markings, null, null, null, mosaic, meridian, flow][arena]
+  const floorArt = [null, markings, null, null, null, mosaic, meridian, flow, railbed][arena]
   let pavement
   const spans = []
   function wire(a, b, sag, r = 0.018) {
@@ -443,7 +444,7 @@ export function world(scene, arena, cheap = false) {
         }
     }
   }
-  function container(x, z, wide, c, y = 0) {
+  function container(x, z, wide, c, y = 0, label) {
     let w = wide ? 6.1 : 2.6,
       d = wide ? 2.6 : 6.1
     let mat = steelTex.clone()
@@ -485,7 +486,7 @@ export function world(scene, arena, cheap = false) {
       z + d / 2 + 0.07,
       wide ? 2.2 : 1.3,
       0.58,
-      tag,
+      label ?? tag,
       cargo === 1 ? '#db9c3f' : '#e4dfce',
       '#203342',
     )
@@ -537,6 +538,7 @@ export function world(scene, arena, cheap = false) {
     wire,
     pipe,
     crate,
+    container,
     wood,
     steel,
     sign,
@@ -549,7 +551,8 @@ export function world(scene, arena, cheap = false) {
     gravel,
     rand,
   }
-  if (arena === 7) animate = caldera(site)
+  if (arena === 8) animate = orchard(site)
+  else if (arena === 7) animate = caldera(site)
   else if (arena === 6) animate = vesper(site)
   else if (arena === 5) animate = saffron(site)
   else if (arena >= 3) animate = district({ ...site, night: arena === 3 })
@@ -832,7 +835,11 @@ export function world(scene, arena, cheap = false) {
   if (indoor || arena >= 2)
     for (let o of solid.children) {
       const paint = floorArt && o.material.map === pavement ? floorMap : null
-      finish(o.material, ['', 'hall', 'grove', 'wet', 'port', 'sand', 'vesper', 'caldera'][arena], paint)
+      finish(
+        o.material,
+        ['', 'hall', 'grove', 'wet', 'port', 'sand', 'vesper', 'caldera', 'orchard'][arena],
+        paint,
+      )
     }
   const ceilings = overhangs.map((o) => new T.Box3().setFromObject(o))
   return { blocks, root, animate, ceilings }

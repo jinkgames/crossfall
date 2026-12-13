@@ -116,14 +116,14 @@ function gust(bus, pan, hz, depth, speed, v) {
 function emitter(radius) {
   const stereo = panTo(bed, 0),
     bus = gain(stereo, 0)
-  function place(p, yaw, x, y, z) {
+  function place(p, yaw, x, y, z, level = 1) {
     const dx = x - p.x,
       dz = z - p.z,
       dy = y - p.y - 1.6
     const square = dx * dx + dy * dy + dz * dz
     const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.sqrt(square + 1.44)
     stereo.pan?.setTargetAtTime(0.91 * side, ctx.currentTime, 0.048)
-    const v = 1 / (1 + square / (radius * radius))
+    const v = level / (1 + square / (radius * radius))
     fade(bus, v, 0.078)
     return v
   }
@@ -394,7 +394,53 @@ function geothermal() {
     lastValve = step
   }
 }
+// Each trolley carries a rolling hiss. Sound the pin pairs at cable
+// joints, muting both ends of the loop while a car is inside the shed.
+function fruitYard() {
+  const canopy = emitter(7.625)
+  gust(canopy.bus, -0.32, 2413, 1134, 0.167, 0.032)
+  gust(canopy.bus, 0.47, 813, 546, 0.215, 0.089)
+  const places = [
+    [-3.7, 6.1, 2.7],
+    [4.6, 7, -2.3],
+    [-7, 6.1, -7.4],
+    [8, 7.2, 7.4],
+    [-14, 9.8, 13],
+    [10.4, 8, -19],
+  ]
+  const buses = Array.from({ length: 4 }, (_, i) => {
+    const trolley = emitter(9.82)
+    gust(trolley.bus, 0, 639 + i * 77, 63, 1.6 + i * 0.13, 0.054)
+    gust(trolley.bus, 0, 201, 124, 0.531 + i * 0.114, 0.146)
+    return trolley
+  })
+  const joints = []
+  const clack = [
+    [0, 0.196, 141, 93, 0.072, 0, 0.003],
+    [0, 0.21, 1166, 354, 0.214, 2, 0.003],
+    [0.023, 0.288, 503, 173, 0.131, 1, 0.012],
+    [0.217, 0.198, 131, 82, 0.076, 0, 0.003],
+    [0.221, 0.255, 1211, 367, 0.186, 2, 0.004],
+    [0.245, 0.306, 2384, 1368, 0.05, 2, 0.016],
+    [0.248, 0.812, 663, 644, 0.013, 0, 0.032],
+    [0.249, 0.947, 327, 321, 0.024, 0, 0.021],
+  ]
+  return (p, yaw, { carriers }) => {
+    forest(p, yaw, places)
+    canopy.place(p, yaw, 0, 5.21, 0)
+    for (let i = 0; i < buses.length; i++) {
+      const { x, y, z } = carriers[i]
+      const station = Math.max(0, Math.abs(x) - 19.4)
+      buses[i].place(p, yaw, x, y, z, Math.max(0, 1 - station * 0.522))
+      const joint = Math.floor((x + 3.57) / 7.14)
+      if (joints[i] !== undefined && joints[i] !== joint && station === 0)
+        playAmbient(buses[i].bus, 0, clack, 0.843 + random() * 0.337)
+      joints[i] = joint
+    }
+  }
+}
 function atmosphere(map) {
+  if (map === 8) scenery = fruitYard()
   if (map === 7) scenery = geothermal()
   if (map === 6) scenery = observatory()
   if (map === 5) scenery = market()
@@ -477,9 +523,10 @@ function atmosphere(map) {
     }
     songs = setTimeout(call, 2300 + random() * 3800)
   }
-  if (map === 2) {
-    gust(bed, -0.38, 770, 310, 0.118, 0.083)
-    gust(bed, 0.56, 2980, 1120, 0.133, 0.04)
+  if (map === 2 || map === 8) {
+    const wind = map === 2 ? bed : gain(bed, 0.465)
+    gust(wind, -0.38, 770, 310, 0.118, 0.083)
+    gust(wind, 0.56, 2980, 1120, 0.133, 0.04)
     wrenPan = panTo(bed, 0)
     perch = null
     nextSong = ctx.currentTime + 0.8 + random() * 1.45

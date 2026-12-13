@@ -30,7 +30,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1,2,3,4,5,6,7]){
+for(let m of [0,1,2,3,4,5,6,7,8]){
  mapID=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
@@ -67,7 +67,13 @@ for(let m of [0,1,2,3,4,5,6,7]){
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- if(m===7){
+ if(m===8){
+   // Both raised floors are accessible from ground level without jumping.
+   me.p.set(12,0,11.1);run(.828)
+   assert.equal(me.p.y,1);assert.equal(me.surface,'wood')
+   me.p.set(18.36,0,18.85);run(1.74)
+   assert.equal(me.p.y,4.05)
+ }else if(m===7){
    // Both levels are passable at the same midscreen crossing.
    me.p.set(9.4,0,18.1);run(1.6)
    assert.equal(me.p.y,3.6);assert.equal(me.surface,'metal')
