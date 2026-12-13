@@ -568,7 +568,8 @@ function train(root, updates) {
 // Render the mirror before the main view. Interrupting a multisampled
 // color and depth pass for the reflection forces an expensive store and reload
 // on tile-based GPUs. Keep Three's own reflected camera and oblique clipping.
-function mirrorPlane(root, w, d, y, textureWidth, textureHeight) {
+// margin covers the maximum vertical distortion in the sampling shader.
+function mirrorPlane(root, w, d, y, textureWidth, textureHeight, margin) {
   const plane = new Reflector(new T.PlaneGeometry(w, d), {
     textureWidth,
     textureHeight,
@@ -577,19 +578,33 @@ function mirrorPlane(root, w, d, y, textureWidth, textureHeight) {
   })
   plane.rotation.x = -Math.PI / 2
   plane.position.y = y
-  plane.getRenderTarget().texture.type = T.UnsignedByteType
+  const target = plane.getRenderTarget()
+  target.texture.type = T.UnsignedByteType
   const reflect = plane.onBeforeRender.bind(plane)
   plane.onBeforeRender = () => {}
   root.userData.reflect = (renderer, scene, camera) => {
     camera.updateMatrixWorld()
     plane.updateWorldMatrix(true, false)
+    // The mirror flips X, so its vertical texture coordinate still
+    // matches the screen. Only rays below the horizon can reach water.
+    // Use the higher of the left/right horizon points to allow for roll.
+    const m = camera.matrixWorld.elements
+    const p = camera.projectionMatrix.elements
+    const top =
+      m[5] > 0.001 && camera.isPerspectiveCamera
+        ? ((m[9] + (Math.abs(m[1]) - m[1] * p[8]) / p[0]) * p[5]) / m[5] - p[9]
+        : 1
+    if (top < -1.002) return
+    const rows = Math.ceil((0.5 + 0.5 * top + margin) * textureHeight) + 1
+    target.scissorTest = rows < textureHeight
+    target.scissor.set(0, 0, textureWidth, Math.min(rows, textureHeight))
     reflect(renderer, scene, camera)
   }
   root.add(plane)
   return plane
 }
 function weather(root, cheap, updates, bridge) {
-  const mirror = mirrorPlane(root, 44, 58, 0.009, cheap ? 256 : 576, cheap ? 144 : 324)
+  const mirror = mirrorPlane(root, 44, 58, 0.009, cheap ? 256 : 576, cheap ? 144 : 324, 0.1)
   const mat = mirror.material
   mat.transparent = true
   mat.depthWrite = false
@@ -683,7 +698,7 @@ function weather(root, cheap, updates, bridge) {
 function seascape(root, updates, cheap, boats) {
   // Reflect the harbour in a second, smaller view. The Fresnel term
   // transitions from transparent teal shallows to reflected sky at grazing angles.
-  const water = mirrorPlane(root, 225, 225, -1.37, cheap ? 192 : 512, cheap ? 108 : 288)
+  const water = mirrorPlane(root, 225, 225, -1.37, cheap ? 192 : 512, cheap ? 108 : 288, 0.18)
   const sea = water.material
   sea.uniforms.clock = { value: 0 }
   sea.uniforms.boats = { value: boats }

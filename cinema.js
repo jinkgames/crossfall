@@ -53,8 +53,13 @@ export function cinema(renderer, world, camera, hands, closeup) {
     )
       return
     old?.dispose()
+    // Bright through Wing in renderer.cpp carry positive light only.
+    // Pack each texel in 32 bits. Keep World at full precision and
+    // Medium in RGBA so its depth in alpha survives the bilateral pass.
+    const glow = id >= 2 && id <= 6
     targets[id] = new T.WebGLRenderTarget(width, height, {
-      type: T.HalfFloatType,
+      type: glow ? T.UnsignedInt101111Type : T.HalfFloatType,
+      format: glow ? T.RGBFormat : T.RGBAFormat,
       depthBuffer: !!depth,
       resolveDepthBuffer: depth === 2,
       depthTexture: depth === 2 ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
