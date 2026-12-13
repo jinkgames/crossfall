@@ -7,7 +7,8 @@ export function foliage(root, shade = false) {
     rgb = [],
     weight = [],
     tri = [],
-    time = { value: 0 }
+    time = { value: 0 },
+    visitor = { value: new T.Vector3(0, 100, 0) }
   const vertex = (p, c, w) => {
     xyz.push(p[0], p[1], p[2])
     rgb.push(c.r, c.g, c.b)
@@ -35,8 +36,9 @@ export function foliage(root, shade = false) {
     m.customProgramCacheKey = () => (shade ? 'fronds' : 'pasture')
     m.onBeforeCompile = (shader) => {
       shader.uniforms.season = time
+      shader.uniforms.visitor = visitor
       shader.vertexShader =
-        'uniform float season;attribute float swing;\n' +
+        'uniform vec3 visitor;uniform float season;attribute float swing;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
@@ -44,6 +46,14 @@ export function foliage(root, shade = false) {
       float d=dot(position.xz,vec2(.71,.42));
       float gust=sin(d+season*1.91)+.42*sin(d*2.21+season*3.5);
       transformed.xz+=swing*vec2(gust,.39*sin(season*1.5+d*2.4));
+      // Bend only the free tips near a foot, keeping roots pinned.
+      vec2 away=position.xz-visitor.xz;
+      float d2=dot(away,away);
+      if(d2<.55 && visitor.y<.49){
+        float push=(1.-smoothstep(.04,.55,d2))*(1.-smoothstep(.04,.49,visitor.y));
+        transformed.xz+=away*swing*push*9.;
+        transformed.y-=swing*push*3.76;
+      }
     `,
         )
       if (!shade) {
@@ -84,7 +94,8 @@ export function foliage(root, shade = false) {
     o.castShadow = shade
     o.receiveShadow = true
     root.add(o)
-    return (t) => {
+    return (t, player) => {
+      if (player) visitor.value.copy(player)
       time.value = t
     }
   }

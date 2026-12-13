@@ -304,7 +304,7 @@ export function world(scene, arena, cheap = false) {
     return o
   }
   let trim = (...a) => box(solid, ...a)
-  let pipe = (a, b, r, c, r2 = r) => rod(solid, vec(...a), vec(...b), r, c, r2)
+  let pipe = (a, b, r, c, r2 = r, sides) => rod(solid, vec(...a), vec(...b), r, c, r2, sides)
   function line(a, b, r, c) {
     rod(vil, vec(...a), vec(...b), r, c, r, 6)
   }

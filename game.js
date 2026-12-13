@@ -2356,7 +2356,7 @@ function render() {
   if (!reduced.matches) {
     weatherTime += dt
     const ticks = weatherTime
-    level.animate?.(ticks)
+    level.animate?.(ticks, focus.p)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
   fx.listen(focus.p, focus.yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
