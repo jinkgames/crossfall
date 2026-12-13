@@ -418,7 +418,7 @@ export function district({
   }
 }
 
-function lightBatches(root, lit, glow) {
+export function lightBatches(root, lit, glow) {
   const o = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), lit.length)
   const matrix = new T.Matrix4()
   lit.forEach(([x, y, z, w, h, d, c], i) => {

@@ -59,16 +59,18 @@ export function noiseTexture() {
   atlas.needsUpdate = true
   return atlas
 }
-export function finish(material, style) {
+export function finish(material, style, marks) {
   let actor = style == 'agent',
     held = style == 'hand',
     world = !actor && !held
   material.roughness = held ? 0.46 : 0.82
   material.metalness = held ? 0.36 : 0.04
-  material.customProgramCacheKey = () => style
+  if (marks) material.addEventListener('dispose', () => marks.dispose())
+  material.customProgramCacheKey = () => (marks ? style + '-floor' : style)
   material.onBeforeCompile = (s) => {
     s.uniforms.patina = { value: noiseTexture() }
     if (!held) s.uniforms.bounce = visibility
+    if (marks) s.uniforms.markings = { value: marks }
     if (held) {
       s.uniforms.roomLight = lightProbe
       s.uniforms.damp = damp
@@ -101,6 +103,7 @@ export function finish(material, style) {
  `,
       )
     s.fragmentShader =
+      (marks ? 'uniform sampler2D markings;\n' : '') +
       (held
         ? 'varying float fabricMask;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;\n'
         : '') +
@@ -132,6 +135,17 @@ export function finish(material, style) {
  paint=mix(paint,vec3(.114,.063,.031),.46*chipping);
  if(pp.y<.002&&an.y>.8){
  vec4 fine=texture2D(patina,panelUV*.91);
+ ${
+   marks
+     ? `
+ vec4 layer=texture2D(markings,vec2(.5+pp.x/44.,.5-pp.z/58.));
+ float coat=smoothstep(.36,.61,layer.a);
+ float scratch=smoothstep(.63,.86,.72*fine.r+.22*fine.g+.26*grain.r);
+ float opacity=mix(layer.a,1.-.75*scratch,coat);
+ paint=mix(paint,layer.rgb*(.65+.52*grain.r+.28*fine.g),opacity);
+ `
+     : ''
+ }
  paint*=.725+coarse.r*.64+fine.g*.19;
  float seam=min(abs(fract(pp.x/5.)-.5),abs(fract(pp.z/5.)-.5));
  float fw=fwidth(seam);

@@ -1,3 +1,4 @@
+import { markings, workshop } from './foundry.js'
 import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove } from './grove.js'
@@ -501,9 +502,10 @@ export function world(scene, arena, cheap = false) {
     animate = grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap })
   else {
     block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
-    for (let x of [-17, -9, 9, 17]) {
-      for (let z = -24; z <= 24; z += 3) trim(x, 0.004, z, 0.11, 0.008, 1.8, 0xe8bf64)
-    }
+    if (!indoor)
+      for (let x of [-17, -9, 9, 17]) {
+        for (let z = -24; z <= 24; z += 3) trim(x, 0.004, z, 0.11, 0.008, 1.8, 0xe8bf64)
+      }
     for (let s of [-1, 1]) {
       block(0, 0, 28 * s, 44, indoor ? 11 : 4, 1, indoor ? brick : concrete)
       block(21 * s, 0, 0, 1, indoor ? 11 : 3.6, 56, indoor ? brick : concrete)
@@ -640,7 +642,6 @@ export function world(scene, arena, cheap = false) {
           crate(x + (x < 0 ? 2.15 : -2.15), 22 * s, 1.1, 2.12)
         }
         for (let i = -24; i <= 24; i += 3) {
-          trim(20.42 * s, 9, i, 0.16, 2.25, 2.76, 0x9ab9c2)
           for (let y of [8.4, 9.3]) trim(20.28 * s, y, i, 0.14, 0.08, 3, steel)
         }
         for (let i = -24; i <= 24; i += 6) {
@@ -680,12 +681,14 @@ export function world(scene, arena, cheap = false) {
       for (let x of [-10.22, 10.22]) {
         for (let i = 0; i < 4; i++) trim(x, 3.95 + i * 0.17, 11.37 * s, 0.44, 0.065, 0.51, 0x927045)
         for (let j of [-1, 1]) pipe([x, 3.2, 11.5 * s], [x + j * 1.72, 4.86, 11.5 * s], 0.085, steel)
+        if (indoor) continue
         box(vil, x, 4.32, s * 26, 0.13, 8.65, 0.15, ink)
         for (let j of [-1, 1]) {
           box(vil, x + j * 0.34, 8.6, s * 26, 0.62, 0.46, 0.38, ink)
           box(vil, x + j * 0.34, 8.59, s * 25.8, 0.53, 0.38, 0.07, 0xffecd1)
         }
       }
+      if (indoor) continue
       for (let j = 0; j < 3; j++) {
         for (let i = -20; i < 20; i += 2) {
           let h = (x) => 7.9 + 0.005 * x * x - j * 0.22
@@ -724,85 +727,34 @@ export function world(scene, arena, cheap = false) {
     for (let x of [-4.9, 4.9]) block(x, 0, 0, 0.46, 2.6, 2.5, ink)
     // Forest, escarpment, weeds
     if (!indoor) landscape(root)
-    for (let i = 0; i < 850; i++) {
-      let x = (rand() > 0.5 ? -1 : 1) * (18 + rand() * 2.6),
-        z = rand() * 54 - 27
-      if (i < 380) {
-        x = rand() * 40 - 20
-        z = (rand() > 0.5 ? -1 : 1) * (25 + rand() * 2.4)
+    if (!indoor)
+      for (let i = 0; i < 850; i++) {
+        let x = (rand() > 0.5 ? -1 : 1) * (18 + rand() * 2.6),
+          z = rand() * 54 - 27
+        if (i < 380) {
+          x = rand() * 40 - 20
+          z = (rand() > 0.5 ? -1 : 1) * (25 + rand() * 2.4)
+        }
+        rod(
+          vil,
+          vec(x, 0, z),
+          vec(x + rand() * 0.5 - 0.25, rand() * 0.62, z + 0.12),
+          rand() * 0.13 + 0.02,
+          rand() > 0.4 ? 0x878044 : 0xaf9959,
+          0.001,
+          3,
+        )
       }
-      rod(
-        vil,
-        vec(x, 0, z),
-        vec(x + rand() * 0.5 - 0.25, rand() * 0.62, z + 0.12),
-        rand() * 0.13 + 0.02,
-        rand() > 0.4 ? 0x878044 : 0xaf9959,
-        0.001,
-        3,
-      )
-    }
   }
-  if (indoor) {
-    // Warm workshop lamps, glass window muntins, scattered motes in the skylights.
-    const bulbs = new T.InstancedMesh(
-      new T.CylinderGeometry(0.31, 0.31, 0.06, 12),
-      new T.MeshBasicMaterial({ color: 0xffefc1 }),
-      10,
-    )
-    let index = 0
-    for (let x of [-5.5, -2.75, 0, 2.75, 5.5]) {
-      trim(x, 10.83, 0, 0.105, 0.21, 55, steel)
-      trim(x, 10.94, 0, 0.22, 0.053, 55, ink)
-    }
-    for (let z = -27; z <= 27; z += 3) trim(0, 10.73, z, 11, 0.14, 0.129, ink)
-    for (let s of [-1, 1]) {
-      for (let z = -24; z <= 24; z += 12) {
-        const x = s * 12
-        pipe([x, 10, z], [x, 7.3, z], 0.025, ink)
-        pipe([x, 7.4, z], [x, 7, z], 0.148, steel, 0.447)
-        bulbs.setMatrixAt(index++, new T.Matrix4().makeTranslation(x, 6.98, z))
-        trim(s * 20, 4.25, z, 0.73, 0.35, 0.67, orange)
-      }
-      for (let z = -24; z <= 24; z += 3) {
-        for (let k of [-0.88, 0, 0.88]) trim(s * 20.3, 9, z + k, 0.082, 2.22, 0.064, ink)
-        trim(s * 20.3, 7.82, z, 0.41, 0.128, 3, ink)
-      }
-    }
-    root.add(bulbs)
-    const dust = new T.BufferGeometry(),
-      points = []
-    for (let j = 0; j < (cheap ? 130 : 460); j++) {
-      const y = 0.15 + 10.37 * rand()
-      points.push((10.8 - y) * 0.757 + rand() * 8 - 4, y, rand() * 51 - 25.5)
-    }
-    dust.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-    const specks = new T.Points(
-      dust,
-      new T.PointsMaterial({
-        color: 0xffe7c6,
-        size: 0.038,
-        transparent: true,
-        opacity: 0.43,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-      }),
-    )
-    root.add(specks)
-    animate = (t) => {
-      specks.position.set(
-        0.38 * Math.sin(t * 0.53),
-        0.18 * Math.sin(t * 0.9),
-        0.31 * Math.cos(t * 0.46),
-      )
-    }
-  }
+  if (indoor) animate = workshop({ root, cheap, pipe, trim, rand, steel, ink, orange })
   // Contact shading and grit at the foot of solids
   let layer = document.createElement('canvas')
-  layer.width = 768
-  layer.height = 1024
+  layer.width = indoor && !cheap ? 1056 : 768
+  layer.height = indoor && !cheap ? 1392 : 1024
   let a = layer.getContext('2d')
-  a.scale(768 / 44, 1024 / 58)
+  a.scale(layer.width / 44, layer.height / 58)
   a.translate(22, 29)
+  if (indoor) markings(a, rand)
   for (let b of blocks)
     if (b.min.y == 0) {
       for (let i = 1; i <= 12; i++) {
@@ -819,20 +771,29 @@ export function world(scene, arena, cheap = false) {
     for (let i = 0; i < 35; i++) a.fillRect(rand() * 1.8, rand() * 0.53, rand() * 0.125, rand() * 0.15)
     a.restore()
   }
-  let ao = mesh(
-    new T.PlaneGeometry(44, 58),
-    new T.MeshBasicMaterial({ map: new T.CanvasTexture(layer), transparent: true, depthWrite: false }),
-    root,
-    0,
-    0.014,
-    0,
-  )
-  ao.rotation.x = -Math.PI / 2
+  const floorMap = new T.CanvasTexture(layer)
+  if (indoor) {
+    floorMap.colorSpace = T.SRGBColorSpace
+    floorMap.anisotropy = 4
+  } else {
+    const ao = mesh(
+      new T.PlaneGeometry(44, 58),
+      new T.MeshBasicMaterial({ map: floorMap, transparent: true, depthWrite: false }),
+      root,
+      0,
+      0.014,
+      0,
+    )
+    ao.rotation.x = -Math.PI / 2
+  }
   bake(vil, false, true)
   bake(solid, true)
   for (let o of vil.children) finish(o.material, 'world')
   if (indoor || arena >= 2)
-    for (let o of solid.children) finish(o.material, ['', 'hall', 'grove', 'wet', 'port'][arena])
+    for (let o of solid.children) {
+      const paint = indoor && o.material.map === gravel.map ? floorMap : null
+      finish(o.material, ['', 'hall', 'grove', 'wet', 'port'][arena], paint)
+    }
   return { blocks, root, animate }
 }
 export function lighting(s, low) {

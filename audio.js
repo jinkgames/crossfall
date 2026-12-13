@@ -7,6 +7,7 @@ let ctx,
   bed,
   wind,
   motor,
+  motorPan,
   space,
   volumeLevel = 0.65,
   ambience = 0.7,
@@ -62,7 +63,8 @@ function panTo(node, p) {
 }
 function atmosphere() {
   wind = gain(bed, 0)
-  motor = gain(bed, 0)
+  motorPan = panTo(bed, 0)
+  motor = gain(motorPan, 0)
   woods = gain(bed, 0)
   rainFilter = ctx.createBiquadFilter()
   rainFilter.type = 'lowpass'
@@ -101,6 +103,7 @@ function atmosphere() {
     [wind, -0.53, 380, 165, 0.093, 0.148],
     [wind, 0.64, 1320, 370, 0.066, 0.062],
     [motor, 0.26, 244, 48, 0.24, 0.126],
+    [motor, -0.16, 920, 173, 1.73, 0.037],
   ]) {
     const src = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
@@ -185,7 +188,7 @@ function harbor(p, yaw) {
 }
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, { train, sheltered }, stamina = 100) {
+export function listen(p, yaw, { train, sheltered, vents }, stamina = 100) {
   if (!ctx || !running || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && volumeLevel && ambience && ctx.currentTime > nextBreath) {
@@ -206,6 +209,23 @@ export function listen(p, yaw, { train, sheltered }, stamina = 100) {
     breath.connect(gain(bed, 0.24 + 0.48 * effort))
     breath.start()
     nextBreath = ctx.currentTime + 1.37 - 0.32 * effort
+  }
+  if (indoors && vents) {
+    // Crossfade all four rotors. Passing the middle of a bay should not
+    // make the nearest source jump abruptly to the opposite wall.
+    let power = 0,
+      side = 0
+    for (const v of vents) {
+      const x = v.x - p.x,
+        z = v.z - p.z
+      const d = Math.hypot(x, z, v.y - p.y - 1.6)
+      const weight = 1 / (1 + 0.041 * d * d)
+      power += weight
+      side += (weight * (x * Math.cos(yaw) - z * Math.sin(yaw))) / d
+    }
+    motorPan.pan?.setTargetAtTime((0.88 * side) / (power + 0.075), ctx.currentTime, 0.086)
+    fade(motor, 0.57 + 1.31 * power, 0.14)
+    return
   }
   if (zone === 4) return harbor(p, yaw)
   if (!train || zone !== 3) return
