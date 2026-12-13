@@ -457,6 +457,8 @@ function impulse(indoor) {
   return b
 }
 export function init() {
+  // Opening the audio device can block the first gesture on a cold browser.
+  if (!volumeLevel) return
   if (ctx) {
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
     return

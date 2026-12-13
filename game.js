@@ -520,8 +520,8 @@ function preview() {
   refreshScenery()
 }
 function enableAudio() {
-  fx.init()
   refresh()
+  fx.init()
 }
 function fullscreen() {
   try {
@@ -535,8 +535,8 @@ if (!document.documentElement.requestFullscreen && !document.documentElement.web
   $('full').hidden = true
 $('full').onclick = fullscreen
 $('sound').onclick = () => {
-  S.mute = !S.mute
-  if (!S.mute && !S.vol) S.vol = 60
+  S.mute = S.vol > 0 && !S.mute
+  if (!S.vol) S.vol = 60
   enableAudio()
   fx.tone()
   save()
@@ -1026,6 +1026,7 @@ function options() {
       }
       save()
       refresh()
+      if (k === 'vol') fx.init()
     }
   buttons()
   $('restore').onclick = () => {
