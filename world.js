@@ -2,8 +2,8 @@ import { spillway } from './spillway.js'
 import { markings, workshop } from './foundry.js'
 import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
-import { grove } from './grove.js'
-import { finish } from './finish.js'
+import { grove, forestFloor } from './grove.js'
+import { finish, noiseTexture } from './finish.js'
 import { landscape } from './terrain.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -236,9 +236,6 @@ function surface(base, kind) {
   map.colorSpace = T.SRGBColorSpace
   return new T.MeshStandardMaterial({ map })
 }
-const concrete = surface('#d3cdc0', 0),
-  gravel = surface('#bbb7aa', 1),
-  siding = surface('#b4b4ad', 2)
 function sign(root, x, y, z, w, h, text, bg = '#243e45', fg = '#f6e9ce', ang = 0) {
   let c = document.createElement('canvas')
   c.width = 512
@@ -261,11 +258,27 @@ function sign(root, x, y, z, w, h, text, bg = '#243e45', fg = '#f6e9ce', ang = 0
   let o = mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t }), root, x, y, z)
   o.rotation.y = ang
 }
-const wood = surface('#977a56', 3),
-  brick = surface('#b1a59a', 4)
-const steelTex = surface('#9e9c94', 2),
-  cargo = freight()
+// Let the menu paint and accept input before generating texture atlases.
+// If Play comes first, world() completes only the missing prerequisites.
+let concrete, gravel, siding, wood, brick, steelTex, cargo
+const surfaces = [
+  () => (concrete = surface('#d3cdc0', 0)),
+  () => (gravel = surface('#bbb7aa', 1)),
+  () => (siding = surface('#b4b4ad', 2)),
+  () => (brick = surface('#b1a59a', 4)),
+  () => (steelTex = surface('#9e9c94', 2)),
+  () => (wood = surface('#977a56', 3)),
+  () => (cargo = freight()),
+  noiseTexture,
+]
+export function warmWorld(arena) {
+  const next = surfaces.shift()
+  if (next) next()
+  else if (arena === 2) forestFloor()
+  return !!next
+}
 export function world(scene, arena, cheap = false) {
+  while (surfaces.length) surfaces.shift()()
   const indoor = arena === 1
   let animate
   let root = group(scene),

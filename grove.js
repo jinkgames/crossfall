@@ -155,14 +155,14 @@ function firTree() {
   }
   return texture(a)
 }
-export function pathDistance(x, z) {
+export function pathDistance(x, z, bend = 3 * Math.sin(z * 0.21), verge = Math.sin(z * 0.31)) {
   const dx = (Math.abs(x) - 8) * 0.82,
     dz = (Math.abs(z) - 8) * 0.67
   return Math.min(
     Math.sqrt(dx * dx + dz * dz),
-    Math.abs(x - 3 * Math.sin(z * 0.21)),
+    Math.abs(x - bend),
     Math.abs(z - 0.19 * x) * 1.5,
-    Math.abs(Math.abs(x) - 13 + Math.sin(z * 0.31)),
+    Math.abs(Math.abs(x) - 13 + verge),
   )
 }
 // A repeatable tile of dry leaves, moss, seed husks and fallen needles.
@@ -237,6 +237,9 @@ function tuftTexture() {
   tex.anisotropy = 2
   return tex
 }
+export function forestFloor() {
+  return (soil ??= terrainTexture())
+}
 function terrainTexture() {
   const a = canvas(1024),
     r = seed(497),
@@ -244,22 +247,26 @@ function terrainTexture() {
   const pixels = a.createImageData(1024, 1024)
   if (!pixels.data.length) return new T.Texture()
   const noise = (x, z) => raw[4 * ((x & 511) + 512 * (z & 511))] / 255
-  for (let i = 0; i < 1024 * 1024; i++) {
-    let u = i % 1024,
-      v = i >> 10,
-      x = (u / 1024 - 0.5) * 44,
-      z = (v / 1024 - 0.5) * 58
-    const d = pathDistance(x, z)
-    const t = noise(u * 2, v * 2),
-      m = noise(u * 6, v * 6),
-      q = r()
-    const bare = T.MathUtils.smoothstep(2.15 - d + 1.3 * (t - 0.5) + 0.93 * (m - 0.5), 0, 1.8)
-    let l = 0.51 + t * 0.46 + m * 0.42 + (q - 0.5) * 0.31
-    if (Math.abs(d - 0.69) < 0.14 && bare > 0.6) l *= 0.86
-    pixels.data[i * 4] = (75 + bare * 105) * l
-    pixels.data[i * 4 + 1] = (83 + bare * 64) * l
-    pixels.data[i * 4 + 2] = (42 + bare * 64) * l
-    pixels.data[i * 4 + 3] = 255
+  // Both curves depend only on depth. Reuse them along the scanline.
+  for (let v = 0; v < 1024; v++) {
+    const z = (v / 1024 - 0.5) * 58,
+      bend = 3 * Math.sin(z * 0.21),
+      verge = Math.sin(z * 0.31)
+    for (let u = 0; u < 1024; u++) {
+      const i = v * 1024 + u,
+        x = (u / 1024 - 0.5) * 44
+      const d = pathDistance(x, z, bend, verge)
+      const t = noise(u * 2, v * 2),
+        m = noise(u * 6, v * 6),
+        q = r()
+      const bare = T.MathUtils.smoothstep(2.15 - d + 1.3 * (t - 0.5) + 0.93 * (m - 0.5), 0, 1.8)
+      let l = 0.51 + t * 0.46 + m * 0.42 + (q - 0.5) * 0.31
+      if (Math.abs(d - 0.69) < 0.14 && bare > 0.6) l *= 0.86
+      pixels.data[i * 4] = (75 + bare * 105) * l
+      pixels.data[i * 4 + 1] = (83 + bare * 64) * l
+      pixels.data[i * 4 + 2] = (42 + bare * 64) * l
+      pixels.data[i * 4 + 3] = 255
+    }
   }
   a.putImageData(pixels, 0, 0)
   for (let i = 0; i < 4800; i++) {
@@ -432,7 +439,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   }
   const earth = new T.Mesh(
     new T.PlaneGeometry(44, 58, 1, 1),
-    new T.MeshStandardMaterial({ map: (soil ??= terrainTexture()), roughness: 1 }),
+    new T.MeshStandardMaterial({ map: forestFloor(), roughness: 1 }),
   )
   earth.rotation.x = -Math.PI / 2
   earth.receiveShadow = true

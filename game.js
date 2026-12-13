@@ -4,7 +4,7 @@ import { reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
 import * as T from 'three'
-import { vec, group, world, lighting, mesh } from './world.js'
+import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
 import { gun, soldier, pose } from './models.js'
 import * as fx from './audio.js'
 const $ = (id) => document.getElementById(id)
@@ -3534,5 +3534,9 @@ function frame(t) {
   if (room && duelMatch) publishState()
   requestAnimationFrame(frame)
 }
+function warmMenu() {
+  if (!renderer && !entering && warmWorld(S.map)) requestAnimationFrame(warmMenu)
+}
+requestAnimationFrame(() => requestAnimationFrame(warmMenu))
 requestAnimationFrame(frame)
 preview()

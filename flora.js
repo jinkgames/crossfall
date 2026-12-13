@@ -27,8 +27,11 @@ export function foliage(root, shade = false) {
     ])
       g.setAttribute(k, new T.Float32BufferAttribute(a, n))
     g.setIndex(tri)
-    g.computeVertexNormals()
+    // For the field, derive the face normal after wind and foot contact
+    // on the GPU. Most of its triangles are thinner than a pixel.
+    if (shade) g.computeVertexNormals()
     const m = new T.MeshLambertMaterial({
+      flatShading: !shade,
       vertexColors: true,
       side: T.DoubleSide,
       shadowSide: T.DoubleSide,
@@ -61,10 +64,9 @@ export function foliage(root, shade = false) {
         shader.uniforms.bounce = visibility
         shader.vertexShader =
           'varying vec3 site;\n' +
-          shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\nsite=position;',
-          )
+          shader.vertexShader
+            .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nsite=position;')
         shader.fragmentShader =
           'varying vec3 site;uniform sampler2D patina;uniform highp sampler3D bounce;\n' +
           shader.fragmentShader
