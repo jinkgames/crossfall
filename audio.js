@@ -24,6 +24,8 @@ let rail,
   surf,
   surfPan,
   gullPan,
+  bellPan,
+  bell,
   wrenPan,
   perch,
   nextSong,
@@ -119,7 +121,11 @@ function atmosphere(map) {
       const wind = gain(bed, 0.74)
       gust(wind, -0.47, 380, 165, 0.093, 0.14)
       gust(wind, 0.64, 1320, 370, 0.066, 0.069)
-    } else gullPan = panTo(bed, 0)
+    } else {
+      gullPan = panTo(bed, 0)
+      bellPan = panTo(bed, 0)
+      bell = null
+    }
   }
   if (map === 3) {
     railPan = panTo(bed, 0)
@@ -278,7 +284,7 @@ function playAmbient(bus, pan, layers, rate = 1, volume = 1) {
 }
 // Sounds tied to the waterline stay on the ambience bus. The two shores
 // crossfade continuously, without jumping from one ear to the other at midfield.
-function waterfront(p, yaw, gull) {
+function waterfront(p, yaw, gull, buoys) {
   const clock = ctx.currentTime
   const near = Math.min(1, Math.abs(p.z) / 27)
   const pan = (Math.sin(yaw) * p.z) / -27
@@ -316,24 +322,36 @@ function waterfront(p, yaw, gull) {
     )
     nextWave = clock + 1.65 + random() * 2.94
   }
-  if (nextBuoy < clock && near > 0.62) {
-    const sign = p.z > 0 ? 1 : -1
-    const dx = -10 * sign - p.x,
-      dz = 44 * sign - p.z
-    const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.hypot(dx, dz)
-    playAmbient(surf, side * 0.59, [
-      [0, 0.21, 1200, 430, 0.093, 1, 0.003],
-      [0.002, 3.8, 427, 426, 0.039, 0, 0.007],
-      [0.005, 2.5, 841, 840, 0.019, 0, 0.009],
-      [0.001, 1.57, 1152, 1149, 0.014, 0, 0.006],
-      [0.007, 2.8, 433, 431, 0.016, 0, 0.011],
-    ])
+  // Keep following the sounding buoy through the long decay, including
+  // when the listener turns away from the water while the bell is ringing.
+  const ring = buoys && nextBuoy < clock && near > 0.62
+  if (ring) bell = buoys[p.z > 0 ? 0 : 1]
+  if (!bell) return
+  const dx = bell.x - p.x,
+    dz = bell.z - p.z,
+    distance = Math.hypot(dx, dz)
+  const side = (0.79 * (dx * Math.cos(yaw) - dz * Math.sin(yaw))) / distance
+  if (ring) {
+    bellPan.pan?.setValueAtTime(side, clock)
+    playAmbient(
+      bellPan,
+      0,
+      [
+        [0, 0.21, 1200, 430, 0.093, 1, 0.003],
+        [0.002, 3.8, 427, 426, 0.039, 0, 0.007],
+        [0.005, 2.5, 841, 840, 0.019, 0, 0.009],
+        [0.001, 1.57, 1152, 1149, 0.014, 0, 0.006],
+        [0.007, 2.8, 433, 431, 0.016, 0, 0.011],
+      ],
+      1,
+      1.37 / (1 + 0.031 * distance),
+    )
     nextBuoy = clock + 13 + random() * 11
-  }
+  } else bellPan.pan?.setTargetAtTime(side, clock, 0.053)
 }
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, { train, sheltered, vents, gull, perches }, stamina = 100) {
+export function listen(p, yaw, { train, sheltered, vents, gull, perches, buoys }, stamina = 100) {
   if (!bed || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && ctx.currentTime > nextBreath) {
@@ -373,7 +391,7 @@ export function listen(p, yaw, { train, sheltered, vents, gull, perches }, stami
     fade(motor, 0.57 + 1.31 * power, 0.14)
     return
   }
-  if (zone === 4 || zone === 0) return waterfront(p, yaw, gull)
+  if (zone === 4 || zone === 0) return waterfront(p, yaw, gull, buoys)
   if (!train || zone !== 3) return
   const dx = train.x + 9.47 - p.x,
     dz = train.z - p.z

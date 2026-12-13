@@ -497,6 +497,7 @@ export function world(scene, arena, cheap = false) {
   if (arena >= 3)
     animate = district({
       root,
+      bake,
       block,
       trim,
       pipe,

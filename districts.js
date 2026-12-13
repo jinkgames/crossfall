@@ -9,6 +9,7 @@ import { noiseTexture } from './finish.js'
 // All decorative architecture is batched once at level load.
 export function district({
   root,
+  bake,
   block,
   trim,
   pipe,
@@ -286,7 +287,7 @@ export function district({
     lightBatches(root, lit, glow)
     weather(root, cheap, updates, bridge)
   } else {
-    const boats = coast(root, updates, cheap, trim, pipe)
+    const boats = coast(root, updates, cheap, trim, pipe, bake)
     seascape(root, updates, cheap, boats)
     updates.push(fabric.build())
   }
@@ -703,6 +704,7 @@ function seascape(root, updates, cheap, boats) {
   const sea = water.material
   sea.uniforms.clock = { value: 0 }
   sea.uniforms.boats = { value: boats }
+  sea.uniforms.mooring = { value: root.userData.buoys[0] }
   sea.uniforms.foam = { value: noiseTexture() }
   sea.vertexShader =
     'varying vec3 point;\n' +
@@ -713,6 +715,7 @@ function seascape(root, updates, cheap, boats) {
   sea.fragmentShader = `
     varying vec4 vUv;varying vec3 point;
     uniform sampler2D foam,tDiffuse;uniform float clock;
+    uniform vec3 mooring;
     uniform vec4 boats[${boats.length}];
     void main(){
       vec2 uv=point.xz;
@@ -722,7 +725,7 @@ function seascape(root, updates, cheap, boats) {
       // A broad swell carries the short chop, broken by the lee of each hull.
       float tide=uv.y*1.37+.38*sin(uv.x*.72+clock*.53)+a.r*1.16+clock*1.73;
       vec2 ripple=a.ba+b.ab+.46*c.ba-1.23;
-      float hull=22.;
+      float hull=length(uv-sign(uv.y)*mooring.xz)-.82;
       for(int i=0;i<${boats.length};i++){
         vec4 boat=boats[i];
         float co=boat.z,si=boat.w;

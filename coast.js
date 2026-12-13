@@ -3,7 +3,7 @@ import { noiseTexture } from './finish.js'
 
 // Limestone shelves around the harbour are a continuous eroded surface.
 // The same sampled heights anchor the houses, trees, and waterline rocks.
-export function coast(root, updates, cheap, trim, pipe) {
+export function coast(root, updates, cheap, trim, pipe, bake) {
   let seed = 8653
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const tau = Math.PI * 2
@@ -355,8 +355,59 @@ export function coast(root, updates, cheap, trim, pipe) {
       group.rotation.set(0.045 * Math.cos(phase), angle, 0.038 * Math.sin(phase + 0.72))
     }),
   )
+  bellBuoys(root, updates, pipe, bake)
   gulls(root, updates, cheap)
   return fleet.map((b) => b.berth)
+}
+
+// A bronze bell suspended between striped braces. Bake the entire marker
+// once and let each mooring rise and roll with its local swell.
+function bellBuoys(root, updates, pipe, bake) {
+  const red = 0xc53c1e,
+    white = 0xf2e6c6,
+    iron = 0x253138
+  const parts = new T.Group()
+  const ring = (lo, hi, bottom, top, c) => parts.add(pipe([0, lo, 0], [0, hi, 0], bottom, c, top, 16))
+  ring(-0.52, 0.04, 0.61, 0.82, iron)
+  ring(0.04, 0.3, 0.82, 0.82, red)
+  ring(0.27, 0.34, 0.85, 0.85, iron)
+  ring(0.34, 0.51, 0.8, 0.69, 0xdd4b1e)
+  ring(0.51, 0.56, 0.68, 0.63, 0x703526)
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const point = (y) => {
+        const r = 0.49 - y * 0.117
+        return [x * r, y, z * r]
+      }
+      parts.add(pipe(point(0.52), point(0.85), 0.067, red, 0.058, 6))
+      parts.add(pipe(point(0.85), point(1.17), 0.058, white, 0.053, 6))
+      parts.add(pipe(point(1.17), point(2.18), 0.053, red, 0.049, 6))
+      parts.add(pipe(point(2.18), [0, 2.46, 0], 0.043, iron, 0.04, 6))
+    }
+  ring(2.1, 2.2, 0.4, 0.4, red)
+  ring(2.42, 2.6, 0.104, 0.095, white)
+  ring(2.6, 2.67, 0.118, 0.055, iron)
+  ring(1.89, 2.1, 0.055, 0.055, iron)
+  ring(1.53, 1.92, 0.199, 0.164, 0xbc8737)
+  ring(1.37, 1.53, 0.304, 0.199, 0xd49640)
+  ring(1.31, 1.38, 0.31, 0.304, 0x835421)
+  ring(1.14, 1.31, 0.058, 0.048, iron)
+  const model = bake(parts, false).children[0]
+  // The markers are on opposite shores. Share the mesh but let each view
+  // cull the one behind the camera, including in the water reflection.
+  const markers = [model, model.clone()]
+  root.add(...markers)
+  root.userData.buoys = markers.map(({ position }, i) => {
+    const side = i ? -1 : 1
+    return position.set(6.7 * side, -1.37, 39 * side)
+  })
+  updates.push((t) => {
+    markers.forEach(({ position: p, rotation }, i) => {
+      const swell = p.z * 1.37 + 0.38 * Math.sin(p.x * 0.72 + t * 0.53) + t * 1.73
+      p.y = -1.37 + 0.105 * Math.sin(swell)
+      rotation.set(0.11 * Math.cos(swell), 0, 0.064 * Math.sin(t * 2.1 + i))
+    })
+  })
 }
 
 // Loose groups circle the harbour on offset ellipses. The geometry and
