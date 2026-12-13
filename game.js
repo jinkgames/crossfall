@@ -2481,8 +2481,18 @@ function render() {
       : S.quality === 2 && !mobile
         ? 1536
         : 1024
+  // Looking down puts the eyes a little ahead of the feet. Move only the
+  // wearer's rig so the aim ray, collision capsule and camera stay put.
+  const lowerEdge = (cam.fov * PI) / 360 - focus.pitch
+  const close = 1 - smooth(rig.arm, 0.53, 1.06)
+  const leanOver =
+    self && !spy && !scenic && me.hp
+      ? lerp(smooth(-focus.pitch, 0.8, 1.34), smooth(lowerEdge, 0.97, 1.14), close)
+      : 0
+  const boots = !shoulder && leanOver > 0 && lowerEdge > 1.14
   for (let a of people) {
-    a.root.visible = (a != focus || shoulder) && (a.hp > 0 || a.dying > 0)
+    const wearer = a === focus && boots
+    a.root.visible = (a != focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
     if (a.root.visible && distance > 4) {
       let axis = cam.getWorldDirection(vec())
@@ -2510,13 +2520,19 @@ function render() {
         }
       }
     }
-    a.blob.visible = a.root.visible
+    a.blob.visible = a.root.visible && (!wearer || !a.p.y)
     if (!a.root.visible && (!dynamicShadows || (!a.hp && a.dying <= 0))) {
       a.anim.plant = 0
       continue
     }
-    if (a.root.visible) {
-      a.blob.position.copy(a.p)
+    a.root.position.copy(a.p)
+    if (a === focus && leanOver) {
+      const back = (0.355 + a.low * 0.038) * leanOver
+      a.root.position.x += sin(a.yaw) * back
+      a.root.position.z += cos(a.yaw) * back
+    }
+    if (a.blob.visible) {
+      a.blob.position.copy(a.root.position)
       if (a.surface === 'air') {
         const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
         a.blob.position.y += 0.04 - depth
@@ -2528,12 +2544,11 @@ function render() {
       }
       a.blob.position.y += 0.023
     }
-    a.root.position.copy(a.p)
     a.root.position.y -= a.rise
     a.root.scale.y = 1
     a.proxy.scale.y = 1 - a.low * 0.29
     const collapse = a.hp ? 0 : T.MathUtils.smoothstep(1 - a.dying / 0.55, 0, 1)
-    a.root.rotation.set(-collapse * 1.13, a.anim.yaw, collapse * 0.53, 'YXZ')
+    a.root.rotation.set(-collapse * 1.13, wearer ? a.yaw : a.anim.yaw, collapse * 0.53, 'YXZ')
     pose(
       a,
       (!a.root.visible && a !== focus) ||
@@ -2541,6 +2556,7 @@ function render() {
       blocks,
       !reduced.matches && level.root.userData.contact,
       a === me ? tilt : 0,
+      a === focus ? leanOver * close : 0,
     )
   }
   let k = self ? slot : 2
@@ -2634,6 +2650,8 @@ function render() {
   } else lensWater = 0
   damp.value = mapID === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0
   level.root.userData.reflect?.(renderer, scene, cam)
+  // The full silhouette still belongs in shadows and wet reflections.
+  if (boots) me.head.visible = me.arms.visible = false
   composer.draw(
     !hide,
     mapID,
@@ -2644,6 +2662,7 @@ function render() {
     weatherTime,
     lensWater * (1 - 0.93 * aiming),
   )
+  if (boots) me.head.visible = me.arms.visible = true
   if (!scenic) hud(self, aiming)
 }
 function hud(self, a) {

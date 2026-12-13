@@ -33,7 +33,7 @@ Alder Mill is the default for new players. Saved arena choices carry over. In a 
 
 Press **V** or tap the camera button to switch between first person and a shoulder view. The camera pulls forward as you approach a wall. Zooming or getting too close to the floor or a wall returns you to first person so you can see the crosshair. Moving clear restores the shoulder view. Turn down **View motion** to reduce head movement. The browser’s reduced-motion preference also quiets the camera and environmental animation.
 
-Try a sideways run, a crouch and a jump in Foundry. Footsteps alternate with the supporting leg, with a shorter stride on stairs. The view and hands settle at slightly different times after a landing. These movements follow the distance you travel, so walking into a wall stops the footfalls.
+Try a sideways run, a crouch and a jump in Foundry. Look down to follow your boots on the stairs. Photo mode keeps your gear out of the frame. Footsteps alternate with the supporting leg, with a shorter stride on stairs. The view and hands settle at slightly different times after a landing. These movements follow the distance you travel, so walking into a wall stops the footfalls.
 
 Select **Pause → Field of view** during play to see the scene as you adjust it. Drag the slider, use the minus and plus buttons, or press **[** and **]** on a keyboard. **Resume** returns to the match. The same control sits at the top of **Settings**. The two angle readings show how much of the world fits across and down your screen at rest.
 

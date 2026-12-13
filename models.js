@@ -549,16 +549,16 @@ export function soldier(p, enemy) {
   blob.rotation.x = -Math.PI / 2
   let proxy = (simplified[enemy] ??= distant(enemy)).clone()
   root.add(proxy)
-  return { root, body, legs, blob, proxy }
+  return { root, body, legs, blob, proxy, head: body.children[1], arms: body.children[2] }
 }
 // The floor under a boot can be one or two treads below the collider.
 function tread(a, x, z, arc, blocks) {
   if (a.surface === 'air') return 0
   if (!a.p.y) return a.rise
-  const c = Math.cos(a.anim.yaw),
-    s = Math.sin(a.anim.yaw)
-  const px = a.p.x + c * x + s * z,
-    pz = a.p.z + c * z - s * x
+  const c = Math.cos(a.root.rotation.y),
+    s = Math.sin(a.root.rotation.y)
+  const px = a.root.position.x + c * x + s * z,
+    pz = a.root.position.z + c * z - s * x
   let floor = 0
   for (const { min, max } of blocks) {
     if (max.y <= floor || max.y > a.p.y + 0.25) continue
@@ -594,7 +594,7 @@ function legPose(thigh, x, y, z, yaw, toe) {
   return boot
 }
 
-export function pose(a, far, blocks, contact, reloadTilt = 0) {
+export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
   const m = a.anim,
     t = a.walk,
     plant = m.plant
@@ -628,8 +628,11 @@ export function pose(a, far, blocks, contact, reloadTilt = 0) {
   }
   // The pelvis stays between the hip joints even at the limits of look pitch.
   // Let the neck and arms finish the turn while the pack follows the spine.
-  const angle =
-    m.pitch * (m.pitch < 0 ? 0.17 : 0.29) - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air
+  const angle = T.MathUtils.lerp(
+    m.pitch * (m.pitch < 0 ? 0.17 : 0.29) - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air,
+    0.19,
+    leanOver,
+  )
   const twist = Math.sin(t) * 0.087 * speed
   const roll = transfer * 0.031 - m.lean * 0.048 - m.turn * 0.09
   a.body.rotation.set(angle, twist + m.turn * 0.47, roll, 'YXZ')
@@ -637,7 +640,7 @@ export function pose(a, far, blocks, contact, reloadTilt = 0) {
   hip.x += transfer * 0.026
   hip.y += 0.884 - 0.426 * a.low + dip + Math.sin(m.breath) * 0.007 - 0.023 * m.air - a.alert * 0.16
   hip.z += 0.054
-  const [, head, arms] = a.body.children
+  const { head, arms } = a
   const glance = 0.029 * Math.sin(0.63 * m.breath) * (1 - speed)
   head.rotation.set(
     0.78 * m.pitch - angle + 0.016 * weight + 0.009 * Math.sin(m.breath) - reloadTilt * 0.14,
