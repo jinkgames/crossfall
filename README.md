@@ -1,14 +1,24 @@
-# Crossfall doubles the lineup to ten arenas
+# Crossfall adds a six-chapter adventure and five new arenas
 
-**Challenge a friend in a rainstorm, at a sawmill or on a sunlit quay. All you need is a browser and a room link.**
+**The post office clock stopped at 4:17. There’s one letter left on the counter. You wrote it thirteen years ago.**
 
-[Play Crossfall](https://crossfall-spillway.parsakhaz.chatgpt.site) · [Player guide](GUIDE.md) · [Run locally](#run-locally)
+[Download the standalone game](play/Crossfall.html) · [Run locally](#run-locally) · [Player guide](GUIDE.md) · [Play the original release](https://crossfall-spillway.parsakhaz.chatgpt.site)
 
-![Station signs and lamps reflected in the wet street on Night Line](screens/night-line.jpg)
+![A courier holding a lantern beside the first letter](screens/the-lost-hours.jpg)
 
-**December 12, 2026** — Crossfall launches today with five original arenas, one-on-one friend duels and team games with up to 12 players including bots. Desktop and mobile players can share the same room. Open a tab, send the link and race to four round wins.
+**December 13, 2026** — The next build of Crossfall is ready to play here on the branch. Take a party of six into Gun Game, bring a saved player to a new device or catch the night train. The public link above opens the original five-arena release.
 
-We built Crossfall for the kind of match you could squeeze in between classes. By the third round, you know exactly which friend keeps taking the stairs.
+## Meet Pip
+
+In **The Lost Hours**, a bird you folded as a child has been waiting all this time for you to open the mail. Pick the wish you put in his pocket. Choose your coat and scarf, give him a minute to straighten his hat and follow him upstairs.
+
+![Pip leads a courier across Morrow Air Post](screens/morrow-air-post.jpg)
+
+Six deliveries take you from a snowbound post office to a greenhouse, a forest, the coast, an observatory and a station in the rain. Catch ink moths, ring a bridge like a bell and fly the night mail. Come back after each delivery to see the place awake again.
+
+Your journal keeps every reply. Six more letters are tucked away off the route. Find them all to learn what Pip did with the last scrap of paper.
+
+[Start your journey](GUIDE.md#the-lost-hours)
 
 ## Five new places to play
 

@@ -31,7 +31,10 @@ Open http://localhost:8731 in two tabs. The preview saves to SQLite on disk. Use
 | GPU rendering | `scripts/renderer.cpp`, `cinema.js`, `finish.js`, `sun.js` |
 | Scenery and geometry | `world.js`, `cargo.js`, `terrain.js`, `grove.js`, `flora.js`, `districts.js`, `coast.js` |
 | Arena list and the five new locations | `arenas.js`, `saffron.js`, `vesper.js`, `caldera.js`, `orchard.js`, `annex.js` |
-| Synthesized stereo sound | `audio.js`, [20-second listening sample](play/Crossfall-stereo.wav) |
+| Story chapters and checkpoints | `journey.js`, `dispatches.js`, `delivery.js`, `journal.js`, `post-hud.js`, `guide-bird.js` |
+| Courier, wardrobe and the restored world | `courier.js`, `tailor.js`, `turntable.js`, `lamplight.js`, `fireflies.js` |
+| Interactive chapters and final train | `carillon.js`, `tide.js`, `clockwork.js`, `airmail.js`, `epilogue.js`, `express.js`, `keepsake.js` |
+| Synthesized stereo sound | `audio.js`, `score.js`, [20-second listening sample](play/Crossfall-stereo.wav) |
 | Player saves, account service and insignia | `roster.js`, `progress.js`, `accounts.js`, `locker.js`, `badges.js`, `drizzle/0001_players.sql` |
 | Parties, seating and match snapshots | `party.js`, `party-rules.js`, `party-state.js`, `friends.js`, `scripts/party.mjs` |
 | Friend duels and shared connections | `link.js`, `worker.js`, `drizzle/0000_duels.sql`, `preview.mjs`, `scripts/db.mjs` |
@@ -45,6 +48,7 @@ C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes v
 - Preserve 3v3, 5v5 and 6v6 with bots, 100/200/500% health, adjustable FOV, right-click or Q toggle and Hold zoom, touch controls, camera switching and the 30 Supply entries. Verify keyboard, pointer lock, pause, resume and touch layouts in both orientations.
 - Create a room at 500% HP, join through its invite, ready up and start. Confirm synchronized health, movement, pause, outcomes, rematch and room closure. Check WebRTC and relay behavior. A duel has two human seats. A party has two to six, plus optional bots. Verify a mixed direct and relay party, guest departure, host exit, rematch, shared standings and individual saves.
 - Check an existing local slot, a new player and an online profile separately. Confirm a finished match survives a preview restart and a fresh sign-in. Sign out and check that the local player still has their own scores.
+- Start **Story** with a fresh profile. Finish a delivery and reopen the journal after reload. Try a restored visit, a replay and a normal match on the same map. Check the change in color, outfit, dialogue, hints, pause, photo mode and both cameras. Confirm that the last train ride preserves the first wish and the postcard stays local.
 - Record browser, device, resolution, graphics preset and frame-time percentiles. Listen on headphones for movement, stereo direction, cue timing and clipping. Log any untested devices or paths. A prior short desktop sample showed 60 FPS at 1000 × 590. Physical mobile performance and production concurrency remain unverified. The local 250-room test simulates 500 seats and 10,000 updates. It cannot establish million-user capacity.
 - The prior blind still comparison scored Crossfall 8.4 outdoors and 8.3 indoors against 7.7 and 7.4. Those scores predate the latest lighting, trees and crates. The 9.9 goal is paused and unmet. If the owner resumes it, use independent blind comparisons with consistent framing and criteria. Rate motion and sound separately from stills.
 

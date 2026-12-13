@@ -1,6 +1,28 @@
 # Crossfall player guide
 
-[Open Crossfall](https://crossfall-spillway.parsakhaz.chatgpt.site) in a WebGL 2 browser. The standalone Crossfall.html file also works offline for solo play. It contains all scripts, fonts, generated audio and art.
+Use a WebGL 2 browser. [Run this build locally](README.md#run-locally) for the full game or [download the standalone game](play/Crossfall.html) for offline solo play. It contains all scripts, fonts, generated audio and art. The [original release](https://crossfall-spillway.parsakhaz.chatgpt.site) has a smaller lineup.
+
+## The Lost Hours
+
+Select **Story** on the home screen. It shows your current chapter once you’ve started. Open the first letter, choose a wish and press **Begin the story**. You can play all six chapters offline. There’s no combat or time limit on the deliveries.
+
+- **Dress up** opens the fitting room. Drag your courier to see the back of a coat, try **Surprise me** or pick each detail yourself. Your scarf shares its color with your player badge. A new hat arrives with each reply.
+- **Journey** keeps your place. Each of the four diamonds is a checkpoint. Finish a task before you leave to keep that diamond. A partly finished group of objects resets when you return. Select **Pause → Return to story** to change clothes, reread a reply or revisit a place.
+- **Letters** keeps the original wish and any blue envelopes you find. After a delivery, choose the corresponding letter for a clue and **Find letter**. A blue marker appears close to the hiding place. Use **Visit** on a finished chapter to explore it in color, or **Replay** to do the delivery again. Replaying keeps your progress.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Walk and look | WASD, mouse or arrow keys to look | Left stick, drag on the right |
+| Call Pip for a hint | Q or right click | Diamond |
+| Use the lantern or interact | E or left click | Star |
+| Switch between first and third person | V | Camera |
+| Take a photo | H | Pause, then photo mode |
+
+Look for the gold diamond. Walk up to it and turn to face it. Hold the lantern on a lily or tap it several times. At the bells, try **Listen again**. The **Hint** buttons also help at the lighthouse and observatory. On Pip’s flight, use the numbered keys, left and right arrows or tap a lane. **Wait for me** lets you steer at your own pace. The system’s reduced motion setting enables that assistance automatically and turns the train ride into still scenes.
+
+The wish in your first letter changes what you see outside the train. After the last stop, select **Write my own…** to add a short line, then **Save postcard** for a PNG. The line stays in this card and isn’t part of your online save. **New wish** lets you see another ending without replacing your first wish.
+
+Local and signed-in profiles each keep their own journey, wardrobe and blue letters. For the soundtrack use **Settings → Sound → Story music**. Story progress is separate from match records.
 
 ## Your profile
 
