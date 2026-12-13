@@ -23,6 +23,7 @@ let rail,
   rainFilter,
   surf,
   surfPan,
+  gullPan,
   nextWave = 0,
   nextBreath = 0,
   nextBuoy = 0,
@@ -73,6 +74,7 @@ function atmosphere() {
   rainFilter.frequency.value = 15500
   rainFilter.connect(bed)
   rain = gain(rainFilter, 0)
+  gullPan = panTo(bed, 0)
   surfPan = panTo(bed, 0)
   surf = gain(surfPan, 0)
   railPan = panTo(bed, 0)
@@ -174,7 +176,7 @@ function playAmbient(bus, pan, layers, rate = 1, volume = 1) {
 }
 // Sounds tied to the waterline stay on the ambience bus. The two shores
 // crossfade continuously, without jumping from one ear to the other at midfield.
-function waterfront(p, yaw) {
+function waterfront(p, yaw, gull) {
   const clock = ctx.currentTime
   const near = Math.min(1, Math.abs(p.z) / 27)
   const pan = (Math.sin(yaw) * p.z) / -27
@@ -189,6 +191,13 @@ function waterfront(p, yaw) {
   fade(surf, (0.33 + near * near * 1.09) * swell, 0.18)
   surfPan.pan?.setTargetAtTime(0.56 * pan, clock, 0.12)
   if (!ambience || !volumeLevel) return
+  if (gull && gullPan.pan) {
+    // Keep the call locked to the gliding lead bird through a camera turn.
+    const x = gull.x - p.x,
+      z = gull.z - p.z
+    const side = (x * Math.cos(yaw) - z * Math.sin(yaw)) / Math.hypot(x, z, gull.y - p.y)
+    gullPan.pan.setTargetAtTime(0.86 * side, clock, 0.053)
+  }
   if (nextWave < clock && near > 0.56) {
     playAmbient(
       surf,
@@ -223,7 +232,7 @@ function waterfront(p, yaw) {
 }
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, { train, sheltered, vents }, stamina = 100) {
+export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100) {
   if (!ctx || !running || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && volumeLevel && ambience && ctx.currentTime > nextBreath) {
@@ -262,7 +271,7 @@ export function listen(p, yaw, { train, sheltered, vents }, stamina = 100) {
     fade(motor, 0.57 + 1.31 * power, 0.14)
     return
   }
-  if (zone === 4 || zone === 0) return waterfront(p, yaw)
+  if (zone === 4 || zone === 0) return waterfront(p, yaw, gull)
   if (!train || zone !== 3) return
   const dx = train.x + 9.47 - p.x,
     dz = train.z - p.z
@@ -386,11 +395,11 @@ export function air(on, map = zone) {
     const call = () => {
       if (!running || zone !== map) return
       const harbor = map === 4
-      const bus = harbor ? surf : rain
+      const bus = harbor ? gullPan : rain
       if (volumeLevel && ambience)
         playAmbient(
           bus,
-          random() * 1.44 - 0.72,
+          harbor ? 0 : random() * 1.44 - 0.72,
           harbor
             ? [
                 [0, 0.37, 1110, 1480, 0.063, 0, 0.11],

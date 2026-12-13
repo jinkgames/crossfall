@@ -20,11 +20,13 @@ export function coast(root, updates, cheap, trim, pipe) {
       a * ((1 - b) * sample(i + 1, j) + b * sample(i + 1, j + 1))
     )
   }
-  const trees = []
+  const trees = [],
+    homes = []
   const rocks = Array.from({ length: 4 }, () => ({ pos: [], idx: [], shade: [] }))
   function rock(x, z, w, d, h, coarse) {
     const { pos, idx, shade } = rocks[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)]
-    const phase = r() * 185
+    const phase = r() * 185,
+      start = shade.length
     function height(u, v) {
       const radial = Math.hypot(u, v)
       const cuts = strata(phase + u * 55, v * 52)
@@ -65,15 +67,57 @@ export function coast(root, updates, cheap, trim, pipe) {
             idx.push(a, b, k, a, k, d)
         }
       }
-    return (xx, zz) => height((xx - x) / w, (zz - z) / d)
+    // The crags displace vertices horizontally as well as vertically.
+    // Anchor to the finished ledge and shade the stone below each foot.
+    return (u, v, house) => {
+      const i = Math.round(((u + 1) * div) / 2),
+        j = Math.round(((v + 1) * div) / 2),
+        span = div + 1
+      const at = 3 * (start + j * span + i)
+      const px = pos[at],
+        py = pos[at + 1],
+        pz = pos[at + 2]
+      if (py <= 1) return
+      const width = house ? 3.2 : 1.65
+      const depth = house ? Math.round(div / d) : 1
+      const drop =
+        py -
+        Math.min(
+          pos[at - 2],
+          pos[at + 4],
+          pos[at - depth * span * 3 + 1],
+          pos[at + depth * span * 3 + 1],
+        )
+      if (house) {
+        if (drop > 3 || homes.some(([x, z]) => Math.abs(px - x) < 4.5 && Math.abs(pz - z) < 4.2)) return
+        homes.push([px, pz])
+        villa(px, py, pz, house - 1)
+      } else {
+        if (drop > 2.43 || homes.some(([x, z]) => Math.abs(px - x) < 2.3 && Math.abs(pz - z) < 2.3))
+          return
+        trees.push([px, py - 0.39, pz, 1.55 + r() * 1.57, 3.1 + 4.75 * r()])
+      }
+      for (let row = -3; row <= 5; row++)
+        for (let col = -3; col <= 4; col++) {
+          if (i + col < 0 || j + row < 0 || i + col > div || j + row > div) continue
+          const k = start + (j + row) * (div + 1) + i + col
+          const dx = pos[k * 3] - px - 1.02,
+            dz = pos[k * 3 + 2] - pz - 0.63
+          const dist = dx * dx + dz * dz
+          shade[k] *= 0.44 + 0.56 * T.MathUtils.smoothstep(dist, 0.26, width * width * 2.4)
+        }
+    }
   }
   function villa(x, y, z, k) {
     const w = 2 + r() * 2.5,
       h = 1.93 + r() * 3.2,
       d = 3.3 + r()
+    const roof = r() > 0.5 ? 0x9d442e : 0xb85c35
     const plaster = [0xe1c593, 0xce7651, 0xf2e2c4, 0xe4ab68, 0xd0b989][k % 5]
     trim(x, y + h * 0.5 - 1.55, z, w, h + 3.1, d, plaster)
-    const roof = r() > 0.5 ? 0x9d442e : 0xb85c35
+    // Stepped masonry footings tie the downhill side to the limestone.
+    trim(x, y - 2.25, z, w + 0.42, 3.18, d + 0.51, 0x8e7d63)
+    trim(x, y - 0.62, z, w + 0.54, 0.25, d + 0.66, 0xc8b393)
     for (const a of [-1, 1]) {
       trim(x + w * 0.26 * a, y + h + 0.26, z, w * 0.59, 0.18, d + 0.31, roof).rotation.z = -a * 0.39
       for (let row = 0; row < (h > 3 ? 3 : 2); row++) {
@@ -103,18 +147,8 @@ export function coast(root, updates, cheap, trim, pipe) {
         z = s * v,
         ground = rock(x, z, w, d, h, false)
       if (w > 19) {
-        for (let j = 0; j < 10; j++) {
-          const a = x + w * (r() - 0.5),
-            b = z - s * (0.15 + r() * 0.36) * d,
-            y = ground(a, b)
-          if (y > 1) villa(a, y, b, j)
-        }
-        for (let j = 0; j < 24; j++) {
-          const a = x + w * 1.4 * (r() - 0.5),
-            b = z - s * r() * 0.69 * d,
-            y = ground(a, b)
-          if (y > 1) trees.push([a, y - 0.9, b, 1.55 + r() * 1.57, 3.1 + 4.75 * r()])
-        }
+        for (let j = 1; j <= 16; j++) ground(r() - 0.5, -s * (0.13 + r() * 0.38), j)
+        for (let j = 0; j < 26; j++) ground(1.4 * (r() - 0.5), -s * r() * 0.69, 0)
       }
       for (let j = 0; j < 6; j++) {
         const a = r() * tau,
@@ -155,28 +189,37 @@ export function coast(root, updates, cheap, trim, pipe) {
     fragmentShader: `
       varying vec3 pt,N;varying float exposure;uniform sampler2D grit;uniform float t;
       void main(){
-        vec3 n=normalize(N);
+        vec3 slope=normalize(cross(dFdx(pt),dFdy(pt)));
+        vec3 n=normalize(mix(N,slope,.27));
         vec2 uv=vec2(pt.x+.63*pt.z,pt.y+.11*pt.x-.045*pt.z);
+        vec4 grain=texture2D(grit,uv*vec2(.031,.048));
+        uv+=vec2(grain.r*1.17,grain.r*.76+.23*sin(pt.x*.56));
         vec4 rock=texture2D(grit,uv*vec2(.12,.071));
         vec4 chips=texture2D(grit,uv*vec2(.39,.25));
-        float slate=texture2D(grit,uv*vec2(.037,.73)+.28*rock.r+.18*chips.r).r;
-        float fractures=texture2D(grit,uv*vec2(.33,.028)).r;
-        float striation=slate+.41*fractures;
+        float slate=texture2D(grit,uv*vec2(.037,.43)+.23*rock.r+.28*chips.r).r;
+        float fractures=texture2D(grit,uv*vec2(.13,.028)+.18*rock.r).r;
+        float striation=slate*.67+.34*fractures+.4*grain.r;
         vec3 col=mix(vec3(.088,.072,.058),vec3(.67,.51,.36),smoothstep(.26,.91,striation));
         float seams=smoothstep(.28,.51,fractures+.15*chips.r);
         col*=(.22+rock.r*1.15)*(.54+.46*seams)*(.45+chips.r*.71);
         col=mix(col,vec3(.075,.069,.071),.57*(1.-smoothstep(.12,1.89,pt.y)));
         col*=.38+.62*smoothstep(-1.,3.,pt.y+rock.r);
-        float plants=smoothstep(.59,.85,n.y+rock.r*.27-.16*slate)*smoothstep(.3,1.92,pt.y+rock.r);
-        col=mix(col,mix(vec3(.026,.054,.026),vec3(.181,.221,.068),smoothstep(.33,.65,rock.r)),plants);
+        float plants=smoothstep(.43,.71,n.y+rock.r*.48-.34*slate+.35*(grain.r-.6))*smoothstep(.3,1.92,pt.y+rock.r);
+        col=mix(col,mix(vec3(.019,.047,.016),vec3(.174,.24,.059),smoothstep(.33,.68,rock.r)),plants);
+        float fissure=abs(fractures+.14*chips.r-.52);
+        col*=.64+.4*smoothstep(.0,.087,fissure);
+        col*=.66+.43*smoothstep(.25,.61,fractures+.18*slate-.12*grain.r);
         col*=.52+.48*smoothstep(-1.23,-.13,pt.y+.46*slate);
         float diffuse=max(0.,dot(normalize(n+vec3(rock.ba-.5,.0)*.61),normalize(vec3(-28.,37.,-17.))));
         col*=vec3(.27,.36,.52)+diffuse*vec3(1.44,1.13,.84)*exposure;
-        col*=mix(.71,1.,exposure);
-        col+=vec3(.44,.52,.51)*(1.-smoothstep(-1.28,-1.05,pt.y+.22*sin(t*2.3+pt.x*1.5)));
+        col*=mix(.45,1.,exposure);
+        float wash=pt.y+1.36-.17*sin(t*2.3+pt.x*1.2+pt.z*.62+2.*grain.r);
+        float bubbles=texture2D(grit,pt.xz*.36+vec2(t*.093,.11*t)).r;
+        col*=.54+.46*smoothstep(.06,.98,wash+.43*chips.r);
+        col+=vec3(.31,.44,.48)*(1.-smoothstep(.02,.28,wash+.42*chips.r-.38*bubbles))*smoothstep(.32,.77,bubbles+.13*slate);
         float haze=length(pt-cameraPosition);
         vec3 air=mix(vec3(.285,.37,.458),vec3(.56,.65,.717),smoothstep(55.,129.,haze));
-        col=mix(col,air,1.-exp(-haze*haze*.000041));
+        col=mix(col,air,1.-exp(-haze*haze*.000035));
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
@@ -198,12 +241,22 @@ export function coast(root, updates, cheap, trim, pipe) {
   c.width = 96
   c.height = 256
   const ctx = c.getContext('2d')
+  ctx.fillStyle = '#392d24'
+  ctx.fillRect(46, 196, 5, 60)
   for (let i = 0; i < 3200; i++) {
     const t = r(),
-      w = Math.pow(Math.sin(Math.PI * t), 0.62) * 29 * (0.68 + 0.56 * t),
+      w =
+        Math.pow(Math.sin(Math.PI * t), 0.5) *
+        (27 + 3.2 * sin(t * 41) + 2.5 * cos(t * 117)) *
+        (0.6 + 0.72 * t),
       dx = w * (r() * 2 - 1)
-    const value = 0.21 + 0.64 * r() - (0.16 * dx) / Math.max(0.01, w)
-    ctx.fillStyle = 'rgb(' + value * 67 + ',' + value * 87 + ',' + value * 39 + ')'
+    const value =
+      0.11 +
+      0.71 * r() -
+      (0.33 * dx) / Math.max(0.01, w) +
+      0.33 * (1 - t) +
+      0.13 * sin(42 * t + dx * 0.11)
+    ctx.fillStyle = 'rgb(' + value * 87 + ',' + value * 113 + ',' + value * 48 + ')'
     ctx.fillRect(48 + dx, 10 + t * 239, 2 + r() * 4, 3 + r() * 8)
   }
   const tex = new T.CanvasTexture(c)
@@ -227,7 +280,7 @@ export function coast(root, updates, cheap, trim, pipe) {
   // Curved cloth and pitched hulls catch the sun at different angles.
   const fleet = []
   for (const [x, z, angle, scale] of [
-    [-8, 47, 0.29, 0.91],
+    [-28, 49, 0.29, 0.91],
     [24, 54, -0.23, 0.67],
     [-29, -48, 0.24, 0.71],
     [-10, -60, 0.12, 1.16],
@@ -250,23 +303,27 @@ export function coast(root, updates, cheap, trim, pipe) {
       for (let i = 0; i < 14; i++) {
         const a = i / 14,
           b = a + 1 / 14
-        face(point(a, 0), point(b, 0), point(a, 1), 0x165265)
-        face(point(b, 0), point(b, 1), point(a, 1), 0x165265)
-        face(point(a, 0.81), point(b, 0.81), point(b, 1), 0xffffff)
+        face(point(a, 0), point(b, 0), point(a, 0.81), 0x165265)
+        face(point(b, 0), point(b, 0.81), point(a, 0.81), 0x165265)
+        face(point(a, 0.81), point(b, 0.81), point(b, 1), 0xffe7cc)
+        face(point(a, 0.81), point(b, 1), point(a, 1), 0xffe7cc)
+        face(point(a, 1), point(b, 1), [0, 0.78, 0], 0x91684e)
       }
       const cloth = (a, k) => [
         s * (0.13 + k * (1 - a) * (s < 0 ? 2.34 : 2.82)),
         1.41 + a * (s < 0 ? 5.3 : 6.66),
         Math.sin(k * Math.PI) * (1 - a) * 0.53,
       ]
-      for (let i = 0; i < 7; i++)
-        for (let j = 0; j < 7; j++) {
-          const a = i / 7,
-            k = j / 7,
-            b = a + 1 / 7,
-            l = k + 1 / 7
-          const color = i === 1 || i === 2 ? (s === -1 ? 0x9c3221 : 0xce5830) : 0xfff8df
-          face(cloth(a, k), cloth(b, k), cloth(b, l), color)
+      // Each sail tapers to a single point. One strip per fabric colour.
+      const edges = [0, 1 / 7, 3 / 7, 1]
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 9; j++) {
+          const a = edges[i],
+            b = edges[i + 1],
+            k = j / 9,
+            l = (j + 1) / 9
+          const color = i === 1 ? (s === -1 ? 0x9c3221 : 0xce5830) : 0xfff8df
+          if (b < 1) face(cloth(a, k), cloth(b, k), cloth(b, l), color)
           face(cloth(a, k), cloth(a, l), cloth(b, l), color)
         }
     }
@@ -277,17 +334,128 @@ export function coast(root, updates, cheap, trim, pipe) {
     b.computeVertexNormals()
     group.add(new T.Mesh(b, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })))
     group.scale.setScalar(scale)
-    fleet.push({ group, x, z, angle })
+    fleet.push({
+      group,
+      x,
+      z,
+      angle,
+      berth: new T.Vector4(0, 0, cos(angle) / scale, sin(angle) / scale),
+    })
   }
   updates.push((t) =>
-    fleet.forEach(({ group, x, z, angle }) => {
+    fleet.forEach(({ group, x, z, angle, berth }) => {
       const phase = x + t * 1.52
       group.position.set(
         x + 3.4 * Math.sin(0.046 * t + x),
         -1.56 + 0.096 * Math.sin(phase),
         z + 0.62 * cos(phase * 0.37),
       )
+      berth.x = group.position.x
+      berth.y = group.position.z
       group.rotation.set(0.045 * Math.cos(phase), angle, 0.038 * Math.sin(phase + 0.72))
     }),
   )
+  gulls(root, updates, cheap)
+  return fleet.map((b) => b.berth)
+}
+
+// Loose groups circle the harbour on offset ellipses. The geometry and
+// the stereo call share the lead bird's position, including during a bank.
+function gulls(root, updates, cheap) {
+  const geometry = new T.BufferGeometry(),
+    positions = [],
+    colors = []
+  function face(a, b, c, tint) {
+    positions.push(...a, ...b, ...c)
+    const color = new T.Color(tint)
+    for (let i = 0; i < 3; i++) colors.push(color.r, color.g, color.b)
+  }
+  for (const s of [-1, 1]) {
+    const neck = [0, 0.044, -0.26],
+      belly = [0, -0.074, 0.018],
+      side = [s * 0.075, 0.025, -0.037],
+      tail = [s * 0.087, 0.015, 0.29]
+    face(neck, side, belly, 0xffffff)
+    face(neck, [0, 0.034, -0.36], side, 0xd99e37)
+    face(side, belly, tail, 0xeef0eb)
+    face([0, 0.041, -0.13], side, tail, 0x9aafb7)
+    face([0, 0.041, -0.13], [0, 0.022, 0.31], tail, 0xf2f2f0)
+    const wing = [
+      [0.035, 0.018, -0.127, 0.113],
+      [0.35, 0.114, -0.124, 0.088],
+      [0.58, 0.08, -0.036, 0.11],
+      [0.827, -0.034, 0.142, 0.142],
+    ]
+    for (let j = 1; j < wing.length; j++) {
+      const [x, y, z, b] = wing[j - 1],
+        [xx, yy, zz, bb] = wing[j]
+      const a = [x * s, y, z],
+        c = [xx * s, yy, zz],
+        d = [x * s, y, b]
+      face(a, c, d, j === 3 ? 0x293645 : 0xb2c1c7)
+      if (j < 3) face(c, d, [xx * s, yy, bb], 0xf4f5f1)
+    }
+  }
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  const clock = { value: 0 }
+  const birds = new T.InstancedMesh(
+    geometry,
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      vertexColors: true,
+      uniforms: { clock },
+      vertexShader: `
+      uniform float clock;
+      varying vec3 tint;
+      void main(){
+        float id=float(gl_InstanceID);
+        float span=abs(position.x);
+        float flap=smoothstep(.31,.9,sin(clock*1.22+id*2.79));
+        float angle=.096*sin(clock*2.7+id)+flap*.68*sin(clock*18.3+id*3.42-span*1.17);
+        vec3 p=position;
+        float radius=max(0.,span-.091);
+        p.y+=radius*sin(angle);
+        p.x+=sign(p.x)*radius*(cos(angle)-1.);
+        tint=color*(.68+.34*sin(angle));
+        gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(p,1.);
+      }`,
+      fragmentShader: `
+      varying vec3 tint;
+      void main(){
+        gl_FragColor=vec4(tint,1.);
+        #include <colorspace_fragment>
+      }`,
+    }),
+    cheap ? 6 : 12,
+  )
+  birds.frustumCulled = false
+  root.add(birds)
+  const leader = (root.userData.gull = new T.Vector3())
+  const pose = new T.Object3D()
+  updates.push((t) => {
+    clock.value = t
+    for (let i = 0; i < birds.count; i++) {
+      const group = Math.floor(i / 3),
+        slot = i % 3
+      const angle = t * (0.27 + 0.034 * group) - slot * 0.216 + group * 2.24 - 0.42
+      const x = 19 + 2.5 * slot,
+        z = 15 + slot
+      pose.position.set(
+        x * Math.sin(angle),
+        12.4 + slot * 1.91 + 1.33 * Math.sin(0.67 * t + i),
+        z * Math.cos(angle) + (group % 2 ? 15 : -15),
+      )
+      if (!i) leader.copy(pose.position)
+      pose.rotation.set(
+        0.09 * Math.cos(0.67 * t + i),
+        Math.atan2(-x * Math.cos(angle), z * Math.sin(angle)),
+        0.19 + 0.13 * Math.sin(1.31 * t + i),
+        'YXZ',
+      )
+      pose.updateMatrix()
+      birds.setMatrixAt(i, pose.matrix)
+    }
+    birds.instanceMatrix.needsUpdate = true
+  })
 }

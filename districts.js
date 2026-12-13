@@ -280,8 +280,8 @@ export function district({
     lightBatches(root, lit, glow)
     weather(root, cheap, updates, bridge)
   } else {
-    coast(root, updates, cheap, trim, pipe)
-    seascape(root, updates, cheap)
+    const boats = coast(root, updates, cheap, trim, pipe)
+    seascape(root, updates, cheap, boats)
     updates.push(fabric.build())
   }
   return (t) => {
@@ -589,12 +589,13 @@ function weather(root, cheap, updates, bridge) {
     mat.uniforms.clock.value = t
   })
 }
-function seascape(root, updates, cheap) {
+function seascape(root, updates, cheap, boats) {
   // Reflect the harbour in a second, smaller view. The Fresnel term
   // transitions from transparent teal shallows to reflected sky at grazing angles.
   const water = mirrorPlane(root, 225, 225, -1.37, cheap ? 192 : 512, cheap ? 108 : 288)
   const sea = water.material
   sea.uniforms.clock = { value: 0 }
+  sea.uniforms.boats = { value: boats }
   sea.uniforms.foam = { value: noiseTexture() }
   sea.vertexShader =
     'varying vec3 point;\n' +
@@ -605,38 +606,47 @@ function seascape(root, updates, cheap) {
   sea.fragmentShader = `
     varying vec4 vUv;varying vec3 point;
     uniform sampler2D foam,tDiffuse;uniform float clock;
+    uniform vec4 boats[${boats.length}];
     void main(){
       vec2 uv=point.xz;
       vec4 a=texture2D(foam,uv*vec2(.032,.14)+clock*vec2(.017,-.055));
       vec4 b=texture2D(foam,uv.yx*vec2(.056,.19)-clock*vec2(.017,.036));
       vec4 c=texture2D(foam,uv*vec2(.12,.35)-clock*.036);
-      vec2 ripples=(a.ba+b.ab+.43*c.ba-1.215);
+      // A broad swell carries the short chop, broken by the lee of each hull.
+      float tide=uv.y*1.37+.38*sin(uv.x*.72+clock*.53)+a.r*1.16+clock*1.73;
+      vec2 ripple=a.ba+b.ab+.46*c.ba-1.23;
+      float hull=22.;
+      for(int i=0;i<${boats.length};i++){
+        vec4 boat=boats[i];
+        float co=boat.z,si=boat.w;
+        vec2 delta=mat2(co,si,-si,co)*(uv-boat.xy);
+        hull=min(hull,length(delta*vec2(.23,1.))-.72);
+      }
+      float wake=(1.-smoothstep(.0,1.02,hull))*sin(hull*16.-clock*4.6+2.8*b.r);
       vec3 V=normalize(cameraPosition-point);
-      vec3 N=normalize(vec3(ripples.x*.32,1.,ripples.y*.53));
-      vec2 p=vUv.xy/vUv.w+vec2(.038,.081)*ripples;
+      vec3 N=normalize(vec3(ripple.x*.31,1.,ripple.y*.46+.082*cos(tide)+wake*.13));
+      vec2 p=vUv.xy/vUv.w+vec2(.106,.175)*N.xz;
       vec3 reflection=texture2D(tDiffuse,clamp(p,.001,.999)).rgb;
       float fresnel=.115+.84*pow(1.-max(0.,dot(V,N)),4.);
-      vec3 water=mix(vec3(.003,.083,.12),vec3(.019,.45,.46),smoothstep(.18,.87,.56*a.r+.44*b.r));
-      float foaminess=smoothstep(.71,.9,.63*a.r+.43*b.r+c.g*.13);
-      float glint=pow(max(0.,dot(reflect(-V,N),normalize(vec3(-28.,37.,-17.)))),144.);
-      vec3 color=mix(water,reflection,fresnel)+vec3(.7,.86,.85)*foaminess+vec3(6.,5.2,3.2)*glint;
+      vec3 water=mix(vec3(.003,.071,.107),vec3(.019,.41,.43),smoothstep(.18,.87,.56*a.r+.44*b.r));
+      vec2 shore=vec2(uv.x+10.*sign(uv.y),abs(uv.y)-44.);
+      float d=length(shore*vec2(.73,1.))-7.55+1.47*(a.r-.54)+.62*(b.r-.52);
+      float beach=1.-smoothstep(.24,3.24,d);
+      float breaker=.5+.5*cos(d*4.+3.18*clock+5.6*b.r+4.*c.r);
+      float crest=.38+.19*sin(tide)+.43*a.r+.13*c.r;
+      float lace=smoothstep(.42,.81,c.r+.3*a.r+.15*c.g);
+      float foaminess=lace*max(.46*smoothstep(.88,1.03,crest),
+        max(.67*beach*smoothstep(.39,1.,breaker),.57*max(0.,wake)));
+      vec3 sun=normalize(vec3(-28.,37.,-17.));
+      float glint=pow(max(0.,dot(reflect(-V,N),sun)),144.);
+      vec3 color=mix(water,reflection,fresnel);
+      color*=.38+.62*smoothstep(-.19,.66,hull);
+      color*=1.-beach*.23;
+      color+=vec3(.73,.88,.87)*foaminess+vec3(6.,5.2,3.2)*glint;
       gl_FragColor=vec4(color,1.);
       #include <colorspace_fragment>
     }`
-  const g = new T.BufferGeometry(),
-    p = []
-  for (let i = 0; i < 13; i++) {
-    const x = Math.random() * 35 - 17,
-      y = 12 + Math.random() * 7,
-      z = -23 + Math.random() * 15
-    for (let s of [-1, 1]) p.push(x, y, z, x + 0.71 * s, y + 0.24, z + 0.18, x, y - 0.14, z + 0.24)
-  }
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  const birds = new T.Mesh(g, new T.MeshBasicMaterial({ color: 0x394954, side: T.DoubleSide }))
-  root.add(birds)
   updates.push((t) => {
-    water.material.uniforms.clock.value = t
-    birds.rotation.y = t * 0.12
-    birds.position.y = Math.sin(0.72 * t)
+    sea.uniforms.clock.value = t
   })
 }
