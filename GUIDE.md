@@ -248,7 +248,9 @@ sips -s format jpeg -s formatOptions 94 sky.bmp --out sky.jpg
 
 `npm test` checks the artifact, map simulation, room handshakes, packet ordering and transport fallback. `npm run test:rooms` exercises 250 simulated rooms with 500 seats and 10,000 state updates against local in-memory SQLite. It checks for crossed room states. It excludes deployment latency, database quotas, browser rendering and Internet connections.
 
-During a direct session each browser sends peer updates roughly 30 times per second and checks in with the service about every 12 seconds. A lost direct stream restarts relay polling. Relay-only matches produce substantially more traffic. Before a large public launch, measure real concurrency, bandwidth, fallback rates, regional latency and storage throughput on staging, set service limits, and add abuse protection and monitoring. The host-trusted match model is intended for friends.
+During a direct session each browser sends peer updates roughly 30 times per second and checks in with the service about every 12 seconds. A lost direct stream restarts relay polling. During relay play, each side waits for the current response and aims to send up to 21 updates per second per connection. A host with five guests on the relay has five such connections. Remote players move at their reported pace between updates and stop at the last known position if the connection stalls.
+
+Before a large public launch, measure real concurrency, bandwidth, fallback rates, regional latency and storage throughput on staging, set service limits, and add abuse protection and monitoring. The host-trusted match model is intended for friends.
 
 ## Reference notes
 
