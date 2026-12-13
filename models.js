@@ -655,7 +655,7 @@ function legPose(thigh, x, y, z, yaw, toe) {
   return boot
 }
 
-export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
+export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out = 0) {
   const m = a.anim,
     t = a.walk,
     plant = m.plant
@@ -663,7 +663,8 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
   const speed = Math.min(1, m.velocity / (2.7 - 1.25 * a.low)) * (1 - m.air)
   const weight = (0.5 + 0.5 * Math.cos(2 * t - 1.14)) * speed
   const side = Math.abs(m.lean)
-  const transfer = -Math.cos(t - 0.88) * speed
+  const phase = Math.cos(t - 0.88)
+  const transfer = -phase * speed
   const dip = (-0.029 * speed - 0.041 * weight - 0.176 * m.downhill) * (1 - 0.57 * a.low) + 0.84 * m.heel
   a.proxy.visible = far
   a.body.visible = a.legs[0].visible = a.legs[1].visible = !far
@@ -677,10 +678,24 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
   const twist = Math.sin(t) * 0.087 * speed
   const roll = transfer * 0.031 - m.lean * 0.048 - m.turn * 0.09
   a.body.rotation.set(angle, twist + m.turn * 0.47, roll, 'YXZ')
+  // The last supporting foot takes the weight. Fold the rear knee under
+  // the hips, then let the shoulders and head follow with a slight delay.
+  const sink = out && T.MathUtils.smoothstep(out, 0.085, 0.84)
+  const trailing = phase > 0 ? 1 : -1
+  if (out) {
+    const fold = T.MathUtils.smoothstep(out, 0.18, 1)
+    a.body.rotation.x = T.MathUtils.lerp(angle, -0.68, fold)
+    a.body.rotation.z += trailing * 0.23 * fold
+    a.body.rotation.y -= trailing * 0.17 * fold
+  }
   const hip = a.body.position.set(0, -0.92, -0.054).applyQuaternion(a.body.quaternion)
   hip.x += transfer * 0.026
-  hip.y += 0.884 - 0.426 * a.low + dip + Math.sin(m.breath) * 0.007 - 0.023 * m.air - a.alert * 0.16
-  hip.z += 0.054
+  hip.y += T.MathUtils.lerp(
+    0.884 - 0.426 * a.low + dip + Math.sin(m.breath) * 0.007 - 0.023 * m.air - a.alert * 0.16,
+    0.503,
+    sink,
+  )
+  hip.z += 0.054 + 0.18 * sink
   const { head, arms } = a
   const glance = 0.029 * Math.sin(0.63 * m.breath) * (1 - speed)
   head.rotation.set(
@@ -702,6 +717,10 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
     -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt,
     'YXZ',
   )
+  if (out) {
+    head.rotation.x = T.MathUtils.lerp(head.rotation.x, -0.39, T.MathUtils.smoothstep(out, 0.24, 0.78))
+    arms.rotation.x = T.MathUtils.lerp(arms.rotation.x, -0.63, T.MathUtils.smoothstep(out, 0.18, 0.64))
+  }
   // During support the sole travels backwards exactly as far as the player
   // moves. A smooth return arc continues that velocity at both ends.
   const support = 0.66 - 0.3 * side - 0.12 * a.low
@@ -716,18 +735,29 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
     // Land on both feet before lifting the trailing heel again.
     const arc = Math.sin(Math.PI * u) * speed * (1 - T.MathUtils.smoothstep(m.air, 0.19, 0.56))
     // The trailing foot gathers under the hips instead of crossing the lead leg.
-    const x = s * Math.max(0.015, 0.17 + side * 0.08 + s * m.lean * advance)
-    const z =
+    let x = s * Math.max(0.015, 0.17 + side * 0.08 + s * m.lean * advance)
+    let z =
       0.036 +
       s * (0.068 * (1 - speed) + 0.158 * side * (1 - 0.3 * a.low)) -
       m.drive * advance -
       s * m.air * 0.253
-    const lift =
+    let lift =
       arc * (1 - 0.48 * a.low) * (0.197 + 0.13 * (a.stride - 1) + 0.043 * Math.cos(Math.PI * u)) +
       tuck * (i ? 0.235 : 0.14)
-    const toe = -0.47 * arc * Math.sin(2 * Math.PI * u) - 0.37 * tuck
+    let toe = -0.47 * arc * Math.sin(2 * Math.PI * u) - 0.37 * tuck
     thigh.position.set(s * 0.102 + 0.026 * transfer, 0.886 - 0.39 * a.low + dip, 0.04)
     const yaw = -s * (0.11 + 0.27 * a.low) - 0.2 * m.lean
+    if (sink) {
+      const back = trailing === s
+      thigh.position.y = T.MathUtils.lerp(thigh.position.y, 0.505, sink)
+      thigh.position.z += 0.18 * sink
+      x = T.MathUtils.lerp(x, s * 0.184, sink)
+      z = T.MathUtils.lerp(z, back ? 0.61 : -0.115, sink)
+      toe = T.MathUtils.lerp(toe, back ? -0.78 : 0, sink)
+      lift *= 1 - sink
+      // Roll the rear boot around its toe without sinking the tip.
+      if (back) lift += 0.184 * Math.sin(0.78 * sink) - 0.117 * (1 - Math.cos(0.78 * sink))
+    }
     const center = 0.046 * Math.cos(toe) + 0.117 * Math.sin(toe)
     const heel = tread(a, x - center * Math.sin(yaw), z - center * Math.cos(yaw), arc, blocks)
     const boot = legPose(

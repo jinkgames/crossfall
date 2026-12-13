@@ -53,7 +53,7 @@ export function shadows(renderer) {
     transform.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
     for (const batch of batches) batch.count = 0
     for (const actor of people) {
-      if (!actor.hp && actor.dying <= 0) continue
+      if (!actor.hp && (actor.dying <= 0 || actor.proxy.material.opacity < 0.4)) continue
       actor.root.updateMatrixWorld(true)
       actor.joints.forEach(cast)
     }

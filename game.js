@@ -1568,6 +1568,7 @@ function land(a, speed) {
     a.impact = { at: round2(time), y: round2(a.p.y), speed: round2(speed), surface: a.surface }
   footSound(a, 0, speed)
 }
+const gravity = 18
 function move(a, dt, x, z) {
   const p = a.p,
     startY = p.y,
@@ -1587,7 +1588,7 @@ function move(a, dt, x, z) {
       }
   }
   let old = p.y
-  a.vy -= 18 * dt
+  a.vy -= gravity * dt
   p.y += a.vy * dt
   let floor = 0,
     center = 0,
@@ -1929,6 +1930,7 @@ function say(t) {
   notice = t
   noticeT = 1.3
 }
+const exitTime = 0.55
 function damage(a, b, d, head = false) {
   if (!b.hp || phase != 'active') return
   if (b === me && perk[9]) d = Math.ceil(d * 0.85)
@@ -1947,7 +1949,7 @@ function damage(a, b, d, head = false) {
   if (b.hp == 0) {
     a.k++
     b.d++
-    b.dying = 0.55
+    b.dying = exitTime
     feed.unshift({ a, b, head, t: 4.5 })
     feed.length = Math.min(4, feed.length)
     if (a == me) {
@@ -2481,6 +2483,31 @@ function animateActor(a, dt) {
 }
 let lensWater = 0,
   weatherTime = 0
+// Find room for the final step away from cover. Arms extend furthest
+// ahead of the player, the bent knee behind. Check the opposite wall
+// before applying the offset to the render rig only.
+function stepClear(a) {
+  const { x, y, z } = a.p,
+    backX = sin(a.anim.yaw),
+    backZ = cos(a.anim.yaw)
+  const away = vec()
+  let shift = 0
+  for (const { min, max } of blocks) {
+    if (max.y < y + 0.29 || min.y > y + 1.48) continue
+    const dx = x - clamp(x, min.x, max.x),
+      dz = z - clamp(z, min.z, max.z)
+    const gap = Math.hypot(dx, dz)
+    if (!gap || gap > 1) continue
+    const facing = (dx * backX + dz * backZ) / gap
+    const span = 0.453 + (facing > 0 ? 0.45 : -0.29) * facing
+    if (span - gap > shift) {
+      shift = span - gap
+      away.set(dx / gap, 0, dz / gap)
+    }
+  }
+  if (shift) away.multiplyScalar(wall(vec(x, y + 0.65, z), away, shift, 0.28))
+  return away
+}
 function render() {
   const now = performance.now(),
     dt = clamp((now - renderTime) * 0.001, 0.001, 0.08)
@@ -2596,32 +2623,50 @@ function render() {
       a.root.position.x += sin(a.yaw) * back
       a.root.position.z += cos(a.yaw) * back
     }
-    if (a.blob.visible) {
-      a.blob.position.copy(a.root.position)
-      if (room && a !== me && a.surface !== 'air') a.blob.position.y -= a.rise
-      if (a.surface === 'air') {
-        const depth = wall(a.p.clone().add(vec(0, 0.04, 0)), vec(0, -1, 0))
-        a.blob.position.y += 0.04 - depth
-        a.blob.material.opacity = Math.max(0, 1 - depth * 0.63)
-        a.blob.scale.setScalar(1 + Math.min(1, depth) * 0.44)
-      } else {
-        a.blob.scale.setScalar(1)
-        a.blob.material.opacity = 1
+    const out = a.hp ? 0 : 1 - a.dying / exitTime
+    const opacity = 1 - smooth(out, 0.56, 1)
+    a.proxy.material.opacity = opacity
+    if (a.surface === 'air') {
+      a.root.position.y -= a.rise
+      const origin = a.root.position.clone().add(vec(0, 0.04, 0))
+      const floor = origin.y - wall(origin, vec(0, -1, 0))
+      // The simulation stops on elimination. Complete the jump visually.
+      if (out && !reduced.matches) {
+        const t = out * exitTime
+        const lift = t * (a.vy - 0.5 * gravity * t)
+        if (lift > 0) a.root.position.y += Math.min(lift, Math.max(0, wall(origin, vec(0, 1, 0)) - 1.74))
+        else a.root.position.y = Math.max(floor, a.root.position.y + lift)
+        a.anim.descent = Math.max(0, gravity * t - a.vy)
       }
-      a.blob.position.y += 0.023
+      if (a.blob.visible) {
+        const gap = a.root.position.y - floor
+        a.blob.position.set(a.root.position.x, floor, a.root.position.z)
+        a.blob.material.opacity = Math.max(0, 1 - gap * 0.63) * opacity
+        a.blob.scale.setScalar(1 + Math.min(1, gap) * 0.44)
+      }
+    } else {
+      if (out && !reduced.matches)
+        a.root.position.addScaledVector((a.anim.clearance ??= stepClear(a)), smooth(out, 0, 0.31))
+      if (a.blob.visible) {
+        a.blob.position.copy(a.root.position)
+        if (room && a !== me) a.blob.position.y -= a.rise
+        a.blob.scale.setScalar(1)
+        a.blob.material.opacity = opacity
+      }
+      a.root.position.y -= a.rise
     }
-    a.root.position.y -= a.rise
-    a.root.scale.y = 1
-    const collapse = a.hp ? 0 : T.MathUtils.smoothstep(1 - a.dying / 0.55, 0, 1)
-    a.root.rotation.set(-collapse * 1.13, wearer ? a.yaw : a.anim.yaw, collapse * 0.53, 'YXZ')
+    if (a.blob.visible) a.blob.position.y += 0.023
+    a.root.rotation.set(0, wearer ? a.yaw : a.anim.yaw, 0, 'YXZ')
     pose(
       a,
-      (!a.root.visible && a !== focus) ||
+      opacity < 1 ||
+        (!a.root.visible && a !== focus) ||
         distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming),
       blocks,
       !reduced.matches && level.root.userData.contact,
       a === me ? tilt : 0,
       a === focus ? leanOver * close : 0,
+      reduced.matches ? 0 : out,
     )
   }
   let k = self ? slot : 2

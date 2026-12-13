@@ -121,6 +121,14 @@ export function finish(material, style, marks) {
             'mat4 bone=joints[int(joint)];vec3 objectNormal=mat3(bone)*normal;',
           )
           .replace('#include <begin_vertex>', 'vec3 transformed=(bone*vec4(position,1.)).xyz;')
+      // Opaque screen-door fade. Keep the depth, color and wet reflection
+      // passes in agreement without switching to a transparent shader.
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        `
+        if(opacity<1. && opacity<fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
+      `,
+      )
     }
     s.fragmentShader =
       (marks ? 'uniform sampler2D markings;\n' : '') +
