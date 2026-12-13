@@ -394,7 +394,7 @@ export function courier(parent, s) {
   root.traverse((o) => {
     if (o.isMesh) joints.push(o)
   })
-  return { root, body, head, legs, joints, animate, preview, lamp }
+  return { root, body, head, legs, joints, animate, preview, lamp, left }
 }
 // Reuse the same eight-sided lamp in first person. Its pivot is the
 // top of the bail even when the wrist is out of frame on a phone.

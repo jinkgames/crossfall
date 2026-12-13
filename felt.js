@@ -47,8 +47,6 @@ export function curve(g, r, c, ...pts) {
     0,
   )
 }
-// Build each moving piece around its pivot before joining it to its parent.
-// A finished piece is a single draw, including all buttons, seams and edging.
 // A soft bounce from the courier’s lantern keeps eyes and embossed
 // details legible under the bridge. Only the sewn pieces use this shader.
 function lamplit(s) {
@@ -64,6 +62,8 @@ function lamplit(s) {
     #include <opaque_fragment>`,
   )
 }
+// Build each moving piece around its pivot before joining it to its parent.
+// A finished piece is a single draw, including all buttons, seams and edging.
 export function join(g, parent, x = 0, y = 0, z = 0) {
   bake(g, false)
   for (const part of g.children) {

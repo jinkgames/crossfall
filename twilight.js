@@ -1,6 +1,6 @@
 // The cover shows the night train above Morrow, just before departure.
 // All six postmarks share a small set of engraved line drawings.
-const motifs = [
+export const motifs = [
   'M4 8h24v17H4z M5 9l11 9L27 9 M4 24l8-9m8 0 8 9 M12 4l4-2 4 2',
   'M16 28v-9 Q9 20 5 10q13-1 11 9 0-13 11-14-1 11-11 12 M11 28h10',
   'M6 22q3-2 3-8c0-12 14-12 14 0q0 6 3 8z M13 25q3 5 6 0 M16 3v2 M3 7l2 2m22 0 2-2',

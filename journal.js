@@ -1,4 +1,6 @@
-import { delivered, stops, wishes } from './journey.js'
+import { ride } from './epilogue.js'
+import { keepsake } from './keepsake.js'
+import { complete, delivered, stops, wishes } from './journey.js'
 import { dispatches } from './dispatches.js'
 import { hats, hatCount, styles, coats, fabrics, skins, dyes } from './tailor.js'
 import { engraving, twilight } from './twilight.js'
@@ -8,7 +10,7 @@ import { turntable } from './turntable.js'
 const $ = (id) => document.getElementById(id)
 const number = (i) => '0' + (i + 1)
 const prize = (i) => hats[3 + i]
-const next = (i) => (stops[i + 1] && dispatches[i + 1] ? 'Next · ' + stops[i + 1].title : 'Open journal')
+const next = (i) => (stops[i + 1] ? 'Next · ' + stops[i + 1].title : 'Board the night train')
 const group = (key, label, items) => {
   const palette = typeof items[0] !== 'string'
   return `<div class="thread" data-thread="${key}">
@@ -128,11 +130,11 @@ export function journal({
   function journey() {
     if (!S.post) return intro()
     const count = delivered(S)
-    const current = Math.min(count, dispatches.length - 1)
+    const current = Math.min(count, stops.length - 1)
     const rows = stops
       .map(({ title, place }, i) => {
         const arrived = i < count
-        const here = i === count && dispatches[i]
+        const here = i === count
         const note = here ? dispatches[i].steps[S.post % 4].goal : place
         return `<button class="routeRow" data-stop="${i}" ${here ? 'aria-current="step"' : !arrived ? 'disabled' : ''}>
        <span class="seal">${engraving(i)}</span>
@@ -151,12 +153,10 @@ export function journal({
         rows +
         '</div>',
       '<button class="redInk" id="beginLetter">' +
-        (count === dispatches.length
-          ? 'Visit · ' + stops[current].place
-          : 'Continue · ' + stops[current].title) +
+        (complete(S) ? 'Board the night train' : 'Continue · ' + stops[current].title) +
         ' <span>→</span></button>',
     )
-    $('beginLetter').onclick = () => beginStory(current)
+    $('beginLetter').onclick = complete(S) ? depart : () => beginStory(current)
     $('routes').onclick = (e) => {
       const btn = e.target.closest('button')
       if (!btn || btn.disabled) return
@@ -280,6 +280,18 @@ export function journal({
     $('visit').onclick = () => beginStory(i)
     if (read) $('repeatPost').onclick = () => beginStory(i, true)
   }
+  function showPostcard(print) {
+    panel('journal', 'Dear little me', '<div id="lastLetter"></div>', () => open())
+    page = 'postcard'
+    keepsake($('lastLetter'), S, print)
+    $('rideAgain').onclick = depart
+    $('toPost').onclick = () => open()
+  }
+  function depart() {
+    panel('journal', 'The Night Line', '<div id="nightRide"></div>', () => open())
+    page = 'train'
+    stage = ride({ host: $('nightRide'), S, release: releaseMesh, reduced, finish: showPostcard })
+  }
   function reply(i) {
     const { name, message } = dispatches[i]
     const hasNext = !!dispatches[i + 1]
@@ -303,6 +315,7 @@ export function journal({
     $('nextLetter').onclick = () => {
       home()
       if (hasNext && S.post >= 4 * (i + 1)) beginStory(i + 1)
+      else if (!hasNext && complete(S)) depart()
       else open()
     }
   }
@@ -310,6 +323,7 @@ export function journal({
     open,
     reply,
     draw(t) {
+      if (page !== 'train') fx.score(6)
       stage?.draw(t)
     },
     close() {

@@ -993,13 +993,13 @@ export function tone(f = 610, d = 0.08, v = 0.12, l = 0) {
 }
 // Story cues use the interface bus so a silent score does not hide
 // puzzle feedback. The score itself shares the master peak limiter.
-export function score(index = -1, progress = 0) {
+export function score(index = -1, progress = 0, elapsed = 0) {
   if (!ctx || !volumeLevel || !music || index < 0 || (index < 6 && !running)) {
     ensemble?.stop()
     return
   }
   ensemble ??= conductor(ctx, master, synth, gain, fade, panTo)
-  ensemble.play(index, progress, music)
+  ensemble.play(index, progress, music, elapsed)
 }
 export function page() {
   play(

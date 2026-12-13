@@ -1168,6 +1168,70 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #riddle.flight .musicSlip{max-width:calc(100vw - 117px);min-width:0;padding:9px 15px}
  #riddle.flight .chords button{min-height:46px;flex-direction:row;gap:5px}
 }
+
+#dialog:has(#nightRide){display:block;padding:0;backdrop-filter:none;background:#070f21}
+#panel:has(#nightRide){position:relative;height:100%;width:100%;max-height:100dvh;max-width:none;padding:0;border:0;background:#0a1321;overflow:hidden}
+#panel:has(#nightRide,#lastLetter)>.row{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:2}
+#panel:has(#nightRide,#lastLetter) #panelTitle{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#panel:has(#nightRide,#lastLetter) #back{width:35px;height:35px;color:#ffeba9;background:#0f213ace;border:1px solid #f4d59980}
+#nightRide,#scenery,#scenery canvas,.vignette{position:absolute;inset:0;width:100%;height:100%}
+#nightRide{font-family:Georgia,serif;color:#fff3d4}
+.vignette{background:linear-gradient(#050917b3,#05091700 20%,#05091700 69%,#050917df),radial-gradient(ellipse,#06061700 54%,#11072336)}
+#nightRide header{position:absolute;top:max(24px,env(safe-area-inset-top));left:max(25px,env(safe-area-inset-left));text-shadow:0 2px 5px #0c1016;font:normal clamp(11px,1.36vw,16px)/1.25 Plex;letter-spacing:.14em;text-transform:uppercase;color:#ffd898}
+.screenplay{position:absolute;left:3%;right:3%;bottom:max(62px,10.7vh,calc(env(safe-area-inset-bottom) + 59px));text-align:center;text-shadow:0 2px 6px black;font:normal clamp(17px,3.3vh,34px)/1.33 Georgia,serif}
+.screenplay span{max-width:35em;display:inline-block;background:#101a2af2;padding:.22em .76em .36em;box-shadow:0 0 14px #04182542;text-wrap:balance}
+.reel{display:flex;align-items:center;gap:clamp(4px,1.1vw,18px);position:absolute;bottom:max(11px,env(safe-area-inset-bottom));left:max(3%,env(safe-area-inset-left));right:max(3%,env(safe-area-inset-right))}
+.reel progress{flex:1;min-width:12px;height:4px;accent-color:#facc79;opacity:.91}
+.reel button,#lastLetter button,#getPrint{color:#fcefca;border:1px solid #bbac917a;background:#0f1d33dd;border-radius:3px;font:normal clamp(12px,1.44vw,16px) Plex;text-transform:none;letter-spacing:.028em;min-height:38px;padding:5px clamp(7px,1.04vw,18px);touch-action:manipulation}
+.reel button:disabled{opacity:.48}
+.reel button:hover:not(:disabled),#getPrint:hover,#lastLetter button:hover{border-color:#fff6c8}
+.reel #lastShot{font-size:19px;min-width:37px}
+#panel:has(#lastLetter){position:relative;background:radial-gradient(ellipse at bottom,#263862,#0c182c 84%);padding:0;border:1px solid #fbe4ac67;width:min(1080px,98vw);max-height:min(97dvh,1160px);isolation:isolate}
+.answerPage{display:flex;flex-direction:column;align-items:center;gap:clamp(10px,1.97vh,22px);padding:clamp(16px,3.1vh,41px) clamp(14px,2.22vw,33px);text-align:center}
+.answerPage .inscription{color:#fff1d3;margin:0;font:normal clamp(22px,4.1vh,38px)/1.12 Georgia,serif}
+.answerPage .locator{color:#e9bc6e;max-width:calc(100% - 94px)}
+.paperProof{width:min(97%,94dvh);box-shadow:0 9px 24px #050514aa}
+.paperProof canvas{position:static;display:block;width:100%;height:auto}
+.shortLetter{display:none}
+#lastLetter .sendOff>*{white-space:nowrap}
+.signatureLines,.sendOff{display:flex;justify-content:center;gap:clamp(7px,1vw,14px)}
+#lastLetter .signatureLines button{font:normal clamp(15px,2.15vh,21px)/1.14 Georgia,serif;padding:8px 13px}
+#lastLetter button[aria-pressed="true"]{border-color:#f4cb86;color:#ffebaf;background:#533b32}
+#getPrint{background:#ffdb8c;color:#13233c;display:grid;place-items:center;text-decoration:none}
+@media(max-width:690px){
+ .signatureLines{flex-direction:column;width:100%}
+ .answerPage .inscription{margin-top:8px;padding:0 15px;font-size:clamp(20px,5.8vw,24px);text-wrap:balance}
+ .answerPage .locator span{display:none}
+ .shortLetter{display:block;font:normal 16px/1.23 Georgia,serif;color:#fff2ce;margin:1px 0 2px;max-width:35ch;text-wrap:balance}
+ .paperProof{width:100%}
+ #lastLetter .sendOff>*{padding:5px;font-size:11px}
+ #nightRide header{left:15px}
+ .screenplay{font-size:clamp(16px,2.76vh,24px)}
+}
+@media(max-width:375px) and (min-height:457px){
+ .answerPage{gap:8px;padding:14px}
+ .shortLetter{font-size:15px}
+ .answerPage .inscription{font-size:19px}
+ #lastLetter .sendOff{gap:5px}
+ #lastLetter .sendOff>*{font-size:10px;letter-spacing:0;padding:4px}
+}
+@media(max-height:456px){
+ .screenplay{bottom:max(45px,calc(env(safe-area-inset-bottom) + 42px));font-size:16px}
+ .reel{bottom:max(5px,env(safe-area-inset-bottom))}
+ .reel button{min-height:32px}
+ #nightRide header{top:15px}
+ #panel:has(#lastLetter){width:min(900px,97vw)}
+ .answerPage{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto;gap:8px 12px;padding:14px}
+ .answerPage .locator{display:none}
+ .shortLetter{display:block;grid-column:1;grid-row:3;font:normal clamp(12px,2.17vw,17px)/1.15 Georgia,serif;color:#fff2ce;margin:0;text-wrap:balance}
+ .answerPage .inscription{grid-column:1/-1;font-size:18px;margin:0;padding-right:25px}
+ .paperProof{grid-row:2;width:min(100%,90dvh);justify-self:center}
+ .answerPage .inscription{min-height:33px;display:grid;place-items:center}
+ .signatureLines{flex-direction:column;gap:5px}
+ #lastLetter .signatureLines button{font-size:14px;min-height:31px;padding:5px}
+ .sendOff{gap:4px}
+ #lastLetter .sendOff>*{padding:4px;font-size:10px}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>

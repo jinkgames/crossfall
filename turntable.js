@@ -2,9 +2,9 @@ import * as T from 'three'
 import { courier } from './courier.js'
 import { pip } from './letters.js'
 
-// The book is the only part of the menu that needs 3D. Keep a small,
-// transparent canvas over the illustration and release it on departure.
-export function turntable(host, player, releaseMesh, reduced) {
+// The fitting room and the last train share this small second context.
+// Opening either page closes the previous one first.
+export function bookCanvas(host, ratio = 1.7) {
   let renderer
   try {
     renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
@@ -15,10 +15,17 @@ export function turntable(host, player, releaseMesh, reduced) {
   const canvas = renderer.domElement
   host.append(canvas)
   canvas.setAttribute('aria-hidden', 'true')
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio))
+  return renderer
+}
+
+export function turntable(host, player, releaseMesh, reduced) {
+  const renderer = bookCanvas(host)
+  if (!renderer) return
+  const canvas = renderer.domElement
   const scene = new T.Scene()
   const cam = new T.PerspectiveCamera(31, 1, 0.05, 20)
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7))
   const key = new T.DirectionalLight(0xffdfaf, 3.6),
     rim = new T.DirectionalLight(0xffd680, 4)
   key.position.set(-3, 5, -5)

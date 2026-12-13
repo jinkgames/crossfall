@@ -4915,7 +4915,6 @@ function frame(t) {
   if (phase == 'menu') {
     if (modal === 'journal' && !document.hidden) {
       book.draw(t)
-      fx.score(6)
     }
     if (!modal && !reduced.matches && t - lastMenu > 32) {
       menuTick(t)

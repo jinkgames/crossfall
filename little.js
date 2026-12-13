@@ -187,6 +187,7 @@ export function little(parent, s) {
     root,
     head,
     sleeves,
+    letter,
     wake,
     preview(t) {
       root.scale.setScalar(1.374)

@@ -71,6 +71,7 @@ const arrangements = [
   [79, 0, train],
   [73, 0, journal],
   [109, 5, train],
+  [80, 0, train],
 ]
 
 // Let the audio device sustain the two string voices. Only the short
@@ -154,7 +155,45 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
     echo = bus = null
     scene = -1
   }
-  function play(index, warmth, v) {
+  let wheels, whistle
+  function nightLine(bar, eighth, t) {
+    // Two axles pass the rail joint on the first and fourth eighths.
+    // The train is part of the arrangement and follows its fader.
+    if (!wheels)
+      wheels = synth(
+        [
+          [0, 0.218, 132, 77, 0.354, 0, 0.005],
+          [0, 0.188, 2548, 391, 0.493, 2, 0.006],
+          [0.009, 0.391, 432, 177, 0.31, 1, 0.012],
+          [0.093, 0.243, 83, 61, 0.246, 0, 0.004],
+          [0.091, 0.134, 1732, 392, 0.514, 2, 0.002],
+          [0.089, 0.256, 364, 247, 0.17, 1, 0.006],
+          [0.112, 0.548, 1420, 4032, 0.104, 2, 0.104],
+        ],
+        24000,
+      )
+    const near = eighth === 0
+    const level = (bar < 3 || bar >= 18 ? 0.094 : 0.053) * (near ? 1 : 0.76)
+    note(wheels, near ? 0 : 1, level, near ? -0.452 : 0.342, t)
+    if (!near || (bar !== 0 && bar !== 18)) return
+    // Steam finds the note with a breath before the whistle opens.
+    if (!whistle)
+      whistle = synth(
+        [
+          [0, 1.721, 3286, 491, 0.317, 2, 0.138],
+          [0.08, 3.523, 293, 297, 0.39, 0, 0.176],
+          [0.101, 3.215, 436, 449, 0.381, 0, 0.221],
+          [0.128, 3.39, 584, 597, 0.251, 0, 0.29],
+          [0.14, 2.939, 877, 871, 0.088, 0, 0.229],
+          [0.191, 2.623, 1764, 1748, 0.049, 0, 0.262],
+          [0.222, 2.126, 147, 145, 0.187, 0, 0.232],
+        ],
+        24000,
+      )
+    note(whistle, 0, 0.151, -0.28, t + 0.147)
+    note(whistle, -0.08, 0.031, 0.63, t + 0.451)
+  }
+  function play(index, warmth, v, elapsed) {
     const [tempo, key, melody] = arrangements[index]
     const time = ctx.currentTime
     if (scene !== index) {
@@ -162,8 +201,11 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
       scene = index
       bus = gain(master, 0)
       volume = -1
-      pulse = time + 0.036
-      cursor = 0
+      // Resume from the film's playhead after seeking, pausing or
+      // coming back from a different tab.
+      const position = (elapsed * tempo) / 20
+      cursor = Math.ceil(position - 0.12)
+      pulse = time + 0.036 + ((cursor - position) * 20) / tempo
       echo = ctx.createDelay(1)
       echo.delayTime.value = 0.388
       echo.connect(gain(panTo(bus, -0.47), 0.216))
@@ -175,6 +217,7 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
       fade(bus, v, 0.113)
       volume = v
     }
+    if (index === 8 && cursor >= 144) return
     if (pulse < time) pulse = time + 0.017
     if (pulse - time > 0.23) return
     const bar = Math.floor(cursor / 6)
@@ -183,6 +226,7 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
     const [root, third, fifth] = chords[row]
     const full = warmth >= 2 || index === 6
     const t = pulse
+    if (index === 8 && (eighth === 0 || eighth === 3)) nightLine(bar, eighth, t)
     const tune = (bar < 8 ? melody : bar < 16 ? lantern : journal)[row][eighth]
     if (eighth === 0) {
       note(harp, key + root - 12, 0.097, -0.38, t)
@@ -199,7 +243,7 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
       note(box, key + tune, level, 0.129, t + 0.007)
       if (warmth >= 3) note(harp, key + tune, level * 0.46, -0.13, t + 0.014)
     }
-    cursor = (cursor + 1) % 144
+    cursor = index === 8 ? cursor + 1 : (cursor + 1) % 144
     pulse += 20 / tempo
   }
   return { play, stop }
