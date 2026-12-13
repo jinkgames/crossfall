@@ -296,12 +296,25 @@ export class Roster {
     }
     this.onUpdate(true)
   }
-  async passkey(kind) {
-    if (!this.enabled || this.loading) throw new Error('Open the hosted game to use a passkey.')
+  async access(action, fields) {
     const id = this.row?.id
-    let options
     try {
-      options = (await post('begin', { kind, name: this.settings.name, id })).options
+      return await post(action, { ...fields, id })
+    } catch (error) {
+      // A different device may have ended this session. An interrupted
+      // WebAuthn prompt, by contrast, does not end a signed-in session.
+      if (error.status === 401 && id && this.row?.id === id) {
+        this.expired = true
+        this.issue = error.message
+        this.onUpdate()
+      }
+      throw error
+    }
+  }
+  async passkey(kind, options) {
+    if (!this.enabled || this.loading) throw new Error('Open the hosted game to use a passkey.')
+    try {
+      if (!options) options = (await this.access('begin', { kind, name: this.settings.name })).options
     } catch (error) {
       // A different tab can finish signing in while this one is open.
       if (kind === 'login' && error.status === 409) {
@@ -313,10 +326,14 @@ export class Roster {
     let proof
     try {
       proof =
-        kind === 'create'
+        kind === 'create' || kind === 'add'
           ? await startRegistration({ optionsJSON: options })
           : await startAuthentication({ optionsJSON: options })
     } catch (error) {
+      if (error.name === 'InvalidStateError' && kind === 'add')
+        throw new Error(
+          'This provider already holds your passkey. Choose another provider or security key.',
+        )
       if (error.name === 'NotAllowedError' || error.name === 'AbortError')
         throw new Error('Passkey prompt closed. No changes made.')
       throw new Error('This browser could not use a passkey. Try a browser with passkeys enabled.')
@@ -327,7 +344,8 @@ export class Roster {
       profile: kind === 'create' ? profile(this.settings) : undefined,
     })
     if (kind === 'erase') this.leave()
-    else this.use(result)
+    else if (kind === 'login' || kind === 'create') this.use(result)
+    else if (kind === 'backup') return result.options
   }
   async logout() {
     if (!this.row) return

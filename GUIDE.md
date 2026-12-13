@@ -33,9 +33,17 @@ Select your callsign on the home screen. Pick an insignia and color, then select
 - **Play locally.** You can start playing straight away. Open **Profiles & saves** to switch among three slots or to name a new player. Existing players keep their original save in the first slot. Each slot has its own controls, match setup, appearance, results and lifetime totals. A local slot is visible to anyone using the same browser profile.
 - **Keep a copy online.** On a server running this build, open **Profiles & saves → Create passkey**. The first save copies your active local player. Your original local slot stays separate. On another device open the **same site** and select **Sign in** with that passkey. Callsigns can repeat and can change.
 - **Check the save label.** Wait for **Synced** before closing the tab or leaving a shared computer. A disconnected tab retries when it comes back online. A pending change can survive a reload of the same tab. With an expired session, select **Account & saves → Sign in to save**. Display, audio, touch mode and controller calibration stay on this device.
-- **Leave a shared computer.** Select **Account & saves → Sign out**. A sign-in applies across tabs in the same browser. **Delete online profile** requires the passkey again and deletes the server save and its sessions. Remove the passkey separately from your device if you no longer need it. Both actions keep local profiles.
+- **Leave a shared computer.** Select **Account & saves → Sign out**. A sign-in applies across tabs in the same browser. **Delete online profile** requires a passkey again and deletes the server save, its registered keys and its sessions. Remove saved passkeys separately from your device. Both actions keep local profiles.
 
-Each account currently has one passkey. Choose one you can access from your other devices. Losing it can mean losing access. There’s no email reset. The offline file has local slots only. Clearing browser data can erase local progress. Browsers keep local saves separate for different addresses, including `127.0.0.1` and `localhost`.
+The offline file has local slots only. Clearing browser data can erase local progress. Browsers keep local saves separate for different addresses, including `127.0.0.1` and `localhost`.
+
+### Keep access to your profile
+
+Open **Account & saves → Manage passkeys** while signed in. Crossfall accepts up to two passkeys per profile. Add the second while you still have the first. There’s no email reset if you lose access to both.
+
+- **Add a backup** asks for your existing passkey first. After you verify it, choose **Save backup** and select a different password manager or security key. You have three minutes to finish. You can go back without changing your existing passkey.
+- **Sign out elsewhere** ends your other sessions. Both passkeys still work. If another device has a game open, the next save or account check will ask that player to sign in again. This cannot clear data already stored on another device.
+- **Keep just one passkey** opens a confirmation. Use the passkey you want to **keep**. Crossfall stops accepting the other key and ends all other sessions. Synced copies of the key you kept can still sign in. To remove a passkey from a device, use that device’s password manager.
 
 ## Host a party
 
@@ -164,7 +172,9 @@ Install dependencies with `npm ci`. Run `npm test` to check the build, simulate 
 
 Host the Worker on the same origin as the game, bind D1 as `DB` and apply the numbered migrations from `dist/drizzle` in order. The server routes invites through `/duel` and profile requests through `/player`. Use a stable HTTPS hostname. [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) handles registration and authentication with [discoverable passkeys](https://simplewebauthn.dev/docs/advanced/passkeys). Verification requires the expected origin, site ID and a one-use challenge. [Session cookies](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) use HttpOnly, SameSite=Strict and, on HTTPS, Secure and a `__Host-` prefix. Sessions last up to 30 days.
 
-Online storage includes a credential ID and public key, verification counter, hashed session identifiers, a random player ID, up to 16 recent save IDs to recognize retries, and the portable profile. No opponent names or invites go into match history. Totals and results come from the game client. Treat these as personal records. Before opening sign-ups to the public, test physical passkeys on the chosen hostname, plan recovery and backups, review privacy and abuse limits, and measure hosted capacity.
+Online storage includes a credential ID, public key and verification counter per passkey, hashed session identifiers, a random player ID, up to 16 recent save IDs to recognize retries, and the portable profile. No opponent names or invites go into match history. Totals and results come from the game client. Treat these as personal records. Before opening sign-ups to the public, test physical passkeys on the chosen hostname, plan recovery and backups, review privacy and abuse limits, and measure hosted capacity.
+
+The third migration (`0002_passkeys.sql`) moves each existing sign-in key into its own row while preserving the player ID, save history and sessions. Apply it with the new server during a maintenance window. The previous server expects the old columns. Back up the database before updating any hosted instance. Profile creation and revocation use [D1 batches](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch). The two-step backup flow follows the guidance on [managing passkeys](https://web.dev/articles/passkey-management) and [verifying an existing factor before a change](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#changing-mfa-factors).
 
  The reusable game source uses Three.js. Original geometry, textures and audio are generated by the modules here. The included HTML contains the Three.js, SimpleWebAuthn browser and font licenses. No commercial game files or extracted video frames are included.
 

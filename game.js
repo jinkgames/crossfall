@@ -1452,7 +1452,8 @@ wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
 $('player').onclick = wardrobe.open
 roster.canSwitch = () => phase === 'menu' && !modal && !room && !party && !entering
 roster.dismiss = () => {
-  if (phase === 'menu' && ['name', 'saves', 'history', 'confirm', 'journal'].includes(modal)) resume()
+  if (phase === 'menu' && ['name', 'saves', 'history', 'confirm', 'journal', 'passkeys'].includes(modal))
+    resume()
 }
 roster.onUpdate = (changed) => {
   if (changed) {

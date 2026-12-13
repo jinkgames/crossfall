@@ -179,13 +179,14 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
         S.name +
         '</strong><small id="saveLabel"></small></div></div>' +
         note(
-          'Your passkey opens this profile on supported devices. Match history, personal controls and insignia follow you. Display and sound preferences stay here.',
+          'Match history, story progress and insignia follow you when you sign in. Display, sound and stick calibration stay on this device.',
         ) +
         (roster.expired
           ? option('login', 'Sign in to save')
           : roster.issue
             ? option('retry', 'Try saving again')
             : '') +
+        (roster.expired ? '' : option('manageKeys', 'Manage passkeys')) +
         option('signOut', 'Sign out') +
         option('removeCloud', 'Delete online profile')
     } else {
@@ -262,13 +263,14 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
           else storage(roster.issue)
         }
       if ($('login')) $('login').onclick = () => connect('login')
+      if ($('manageKeys')) $('manageKeys').onclick = () => connect('keys')
       $('signOut').onclick = () => {
         if (!roster.expired || !roster.pending) return connect('logout')
         panel(
           'confirm',
           'Discard unsaved changes?',
           note(
-            'Your session expired. Sign in with the same passkey to save recent changes, or leave them behind and return to your local profile.',
+            'This session ended. Sign in to the same profile to save recent changes, or discard them and return to your local player.',
           ) +
             option('login', 'Sign in to save') +
             action('discard', 'Discard and sign out'),
@@ -316,7 +318,7 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
                 S.name +
                 ' and future results online. Choose a passkey you can use on your other devices. Anyone with that passkey can open your profile.',
             ) +
-              note('Keep access to your passkey. Crossfall has no password or email recovery.') +
+              note('You can add a backup under Manage passkeys. There’s no email or password reset.') +
               action('createKey', 'Continue'),
             () => storage(),
           )
@@ -331,25 +333,90 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
         }
     }
   }
-  async function connect(kind) {
+  function manage(count) {
+    const pair = count === 2
+    panel(
+      'passkeys',
+      'Passkeys',
+      '<div class="storage"><section><h3>' +
+        (pair ? 'Two passkeys saved' : 'One passkey saved') +
+        '</h3>' +
+        (pair
+          ? note(
+              'Either passkey opens this profile. If you lose one, verify the one you still have. You can then make a new backup.',
+            ) + option('reduceKeys', 'Keep just one passkey')
+          : note(
+              'First verify your existing passkey. Then save a second one with another provider or a security key.',
+            ) + action('addBackup', 'Add a backup')) +
+        '</section><section><h3>Other devices</h3>' +
+        note('End other sessions and stay signed in here. All saved passkeys will still work.') +
+        option('endOthers', 'Sign out elsewhere') +
+        '</section></div>',
+      () => storage(),
+    )
+    if (pair)
+      $('reduceKeys').onclick = () => {
+        panel(
+          'confirm',
+          'Keep one key',
+          note(
+            'Use the passkey you want to keep in the next prompt. The other passkey will stop working. All other sessions will end. Synced copies of the key you keep will still work.',
+          ) +
+            option('cancelKeys', 'Cancel') +
+            action('verifyOnly', 'Choose key'),
+          () => manage(count),
+        )
+        $('cancelKeys').onclick = () => manage(count)
+        $('verifyOnly').onclick = () => connect('keep')
+      }
+    else $('addBackup').onclick = () => connect('backup')
+    $('endOthers').onclick = () => connect('others')
+  }
+  async function connect(kind, options) {
     const leaving = kind === 'logout'
     panel(
       'saving',
       leaving ? 'Signing out' : 'Passkey',
-      note(leaving ? 'Saving your changes…' : 'Follow your browser’s prompt to continue.'),
+      note(
+        leaving
+          ? 'Saving your changes…'
+          : kind === 'keys'
+            ? 'Checking this profile…'
+            : 'Follow your browser’s prompt to continue.',
+      ),
       () => {},
     )
     $('back').disabled = true
     try {
+      if (kind === 'keys') return manage((await roster.access('keys')).count)
       if (leaving) await roster.logout()
-      else await roster.passkey(kind)
+      else {
+        const next = await roster.passkey(kind, options)
+        // The second prompt gets its own button so the browser sees
+        // a fresh gesture. No backup is saved if the player goes back.
+        if (kind === 'backup') {
+          panel(
+            'confirm',
+            'Second passkey',
+            note(
+              'Verified. Choose a different password manager or a security key. You have three minutes to finish.',
+            ) + action('makeBackup', 'Save backup'),
+            () => storage(),
+          )
+          $('makeBackup').onclick = () => connect('add', next)
+          return
+        }
+      }
       storage(
         '',
         {
-          create: 'Passkey created. Your profile is synced.',
+          create: 'Passkey created. Your profile is synced. Add a backup under Manage passkeys.',
           login: 'Welcome back, ' + S.name + '.',
           logout: 'Signed out. Your local profile is active.',
-          erase: 'Online profile deleted. You can remove its passkey in your device settings.',
+          add: 'Backup saved. Both passkeys now open this profile.',
+          keep: 'One passkey kept. Other sessions have ended.',
+          others: 'Signed out everywhere else. Your passkeys still work.',
+          erase: 'Online profile deleted. Remove its passkeys in your device settings.',
         }[kind],
       )
     } catch (error) {
