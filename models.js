@@ -242,7 +242,7 @@ export function gun(k) {
   return g
 }
 // Each section is an elliptical profile with its own centre and radius.
-function loft(g, rows, c, n = 12) {
+export function loft(g, rows, c, n = 12) {
   const part = mesh(profile(rows, n), new T.MeshStandardMaterial({ color: c }), g, 0, 0, 0)
   part.userData.coarse = profile(rows, 8)
   return part
@@ -269,7 +269,7 @@ function profile(rows, n) {
   geo.computeVertexNormals()
   return geo
 }
-function oval(g, x, y, z, w, h, d, c) {
+export function oval(g, x, y, z, w, h, d, c) {
   let o = mesh(new T.SphereGeometry(1, 12, 8), new T.MeshStandardMaterial({ color: c }), g, x, y, z)
   o.scale.set(w, h, d)
   return o
@@ -701,12 +701,7 @@ function skin(shapes) {
   return merged
 }
 let shadowMap
-export function soldier(p, enemy, style) {
-  let src = (templates[enemy] ??= rig(enemy)),
-    root = group(p),
-    body = src.torso.clone(),
-    legs = src.legs.map((a) => a.clone())
-  root.add(body, ...legs)
+export function footShadow(p) {
   if (!shadowMap) {
     let c = document.createElement('canvas')
     c.width = c.height = 64
@@ -728,6 +723,15 @@ export function soldier(p, enemy, style) {
     0,
   )
   blob.rotation.x = -Math.PI / 2
+  return blob
+}
+export function soldier(p, enemy, style) {
+  let src = (templates[enemy] ??= rig(enemy)),
+    root = group(p),
+    body = src.torso.clone(),
+    legs = src.legs.map((a) => a.clone())
+  root.add(body, ...legs)
+  const blob = footShadow(p)
   // Put the two arm stances at opposite ends of the index buffer.
   // Whichever is active, all visible triangles form one contiguous draw.
   const arms = body.children[2]
@@ -830,9 +834,11 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out 
   const dip = (-0.029 * speed - 0.041 * weight - 0.176 * m.downhill) * (1 - 0.57 * a.low) + 0.84 * m.heel
   // Only the first-person body needs independent head and hand visibility.
   const separate = !!leanOver && !far
-  a.proxy.geometry = far ? a.farGeometry : a.nearGeometry
-  a.proxy.visible = !separate
-  a.body.visible = a.legs[0].visible = a.legs[1].visible = separate
+  if (a.proxy) {
+    a.proxy.geometry = far ? a.farGeometry : a.nearGeometry
+    a.proxy.visible = !separate
+    a.body.visible = a.legs[0].visible = a.legs[1].visible = separate
+  }
   // The pelvis stays between the hip joints even at the limits of look pitch.
   // Let the neck and arms finish the turn while the pack follows the spine.
   const rail = m.brace
@@ -877,34 +883,37 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out 
     'YXZ',
   )
   const hurry = T.MathUtils.smoothstep(m.velocity, 4.1, 6.45)
-  const lower = 0.28 * T.MathUtils.smoothstep(a.draw, 0, 0.19) + 0.21 * hurry + 0.11 * m.air
-  arms.children[0].visible = !tag
-  arms.children[1].visible = tag
-  const tap = tag ? tagSweep(a.pulse) : 0
-  const pulse = tag ? tap * 0.16 : Math.sin(a.pulse * Math.PI) * a.pulse * 0.11
-  arms.rotation.set(
-    T.MathUtils.clamp(
-      0.88 * m.pitch - angle - lower + pulse + reloadTilt * 0.17 + 0.026 * weight + m.heel,
-      -0.63,
-      0.86,
-    ),
-    0.29 * m.turn - 0.55 * twist + 0.13 * hurry - 0.12 * reloadTilt + tap * 0.52,
-    -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt - tap * 0.23,
-    'YXZ',
-  )
-  arms.position.x = 0.023 * m.wallLean
-  arms.position.y = 1.378 + 0.035 * rail + 0.024 * Math.max(0, rail - 1)
-  arms.position.z = -0.044 + 0.048 * brace - 0.025 * close - tap * 0.057
-  arms.rotation.x = T.MathUtils.lerp(
-    arms.rotation.x + 0.15 * rail + 0.285 * Math.max(0, rail - 1),
-    -1.36,
-    close,
-  )
-  arms.rotation.y -= close * 0.065 + 0.07 * m.wallLean
-  arms.rotation.z -= close * 0.06
-  if (out) {
-    head.rotation.x = T.MathUtils.lerp(head.rotation.x, -0.39, T.MathUtils.smoothstep(out, 0.24, 0.78))
-    arms.rotation.x = T.MathUtils.lerp(arms.rotation.x, -0.63, T.MathUtils.smoothstep(out, 0.18, 0.64))
+  if (a.animate) a.animate(m.breath / 2.5, t, speed, hurry, a.pulse, m.turn, m.air)
+  else {
+    const lower = 0.28 * T.MathUtils.smoothstep(a.draw, 0, 0.19) + 0.21 * hurry + 0.11 * m.air
+    arms.children[0].visible = !tag
+    arms.children[1].visible = tag
+    const tap = tag ? tagSweep(a.pulse) : 0
+    const pulse = tag ? tap * 0.16 : Math.sin(a.pulse * Math.PI) * a.pulse * 0.11
+    arms.rotation.set(
+      T.MathUtils.clamp(
+        0.88 * m.pitch - angle - lower + pulse + reloadTilt * 0.17 + 0.026 * weight + m.heel,
+        -0.63,
+        0.86,
+      ),
+      0.29 * m.turn - 0.55 * twist + 0.13 * hurry - 0.12 * reloadTilt + tap * 0.52,
+      -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt - tap * 0.23,
+      'YXZ',
+    )
+    arms.position.x = 0.023 * m.wallLean
+    arms.position.y = 1.378 + 0.035 * rail + 0.024 * Math.max(0, rail - 1)
+    arms.position.z = -0.044 + 0.048 * brace - 0.025 * close - tap * 0.057
+    arms.rotation.x = T.MathUtils.lerp(
+      arms.rotation.x + 0.15 * rail + 0.285 * Math.max(0, rail - 1),
+      -1.36,
+      close,
+    )
+    arms.rotation.y -= close * 0.065 + 0.07 * m.wallLean
+    arms.rotation.z -= close * 0.06
+    if (out) {
+      head.rotation.x = T.MathUtils.lerp(head.rotation.x, -0.39, T.MathUtils.smoothstep(out, 0.24, 0.78))
+      arms.rotation.x = T.MathUtils.lerp(arms.rotation.x, -0.63, T.MathUtils.smoothstep(out, 0.18, 0.64))
+    }
   }
   // During support the sole travels backwards exactly as far as the player
   // moves. A smooth return arc continues that velocity at both ends.

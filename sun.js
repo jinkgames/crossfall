@@ -17,14 +17,17 @@ export function shadows(renderer) {
     // Both teams use the same shapes and joint order. The color attribute
     // differs, but the depth material has no use for it.
     let batch = batches[index]
+    const shape = node.geometry.userData.distant ?? node.geometry
     if (!batch) {
-      batch = new T.InstancedMesh(node.geometry.userData.distant, silhouettes, 12) // up to 6v6
+      batch = new T.InstancedMesh(shape, silhouettes, 12) // up to 6v6
       batch.frustumCulled = false
       batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
       batch.count = 0
       batches[index] = batch
       casters.add(batch)
     }
+    // A solo courier uses the same atlas with a different wardrobe.
+    if (!batch.count && batch.geometry !== shape) batch.geometry = shape
     if (node.visible) batch.setMatrixAt(batch.count++, node.matrixWorld)
   }
   let atlas
@@ -53,7 +56,7 @@ export function shadows(renderer) {
     transform.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
     for (const batch of batches) batch.count = 0
     for (const actor of people) {
-      if (!actor.hp && (actor.dying <= 0 || actor.proxy.material.opacity < 0.4)) continue
+      if (!actor.hp && (actor.dying <= 0 || actor.proxy?.material.opacity < 0.4)) continue
       actor.root.updateMatrixWorld(true)
       actor.joints.forEach(cast)
     }
