@@ -237,18 +237,20 @@ function tuftTexture() {
   tex.anisotropy = 2
   return tex
 }
-export function forestFloor() {
-  return (soil ??= terrainTexture())
-}
-function terrainTexture() {
+// Let the menu handle input between strips of the trail map.
+export function* forestFloor() {
   const a = canvas(1024),
     r = seed(497),
     raw = noiseTexture().image.data
   const pixels = a.createImageData(1024, 1024)
-  if (!pixels.data.length) return new T.Texture()
+  if (!pixels.data.length) {
+    soil = new T.Texture()
+    return
+  }
   const noise = (x, z) => raw[4 * ((x & 511) + 512 * (z & 511))] / 255
   // Both curves depend only on depth. Reuse them along the scanline.
   for (let v = 0; v < 1024; v++) {
+    if (v && v % 256 === 0) yield
     const z = (v / 1024 - 0.5) * 58,
       bend = 3 * Math.sin(z * 0.21),
       verge = Math.sin(z * 0.31)
@@ -275,9 +277,8 @@ function terrainTexture() {
     a.fillStyle = i % 2 ? '#2a1d1360' : '#d7c89570'
     a.fillRect(x, y, 1 + r() * 3, 1 + r())
   }
-  const t = texture(a)
-  t.anisotropy = 4
-  return t
+  soil = texture(a)
+  soil.anisotropy = 4
 }
 // A folded blade with a central rib. Each one starts in an actual crown
 // and banks back and forth as it loses height.
@@ -440,7 +441,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   }
   const earth = new T.Mesh(
     new T.PlaneGeometry(44, 58, 1, 1),
-    new T.MeshStandardMaterial({ map: forestFloor(), roughness: 1 }),
+    new T.MeshStandardMaterial({ map: soil, roughness: 1 }),
   )
   earth.rotation.x = -Math.PI / 2
   earth.receiveShadow = true

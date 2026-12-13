@@ -3,7 +3,7 @@ import { markings, workshop } from './foundry.js'
 import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove, forestFloor } from './grove.js'
-import { finish, noiseTexture } from './finish.js'
+import { finish, noiseTiles } from './finish.js'
 import { landscape } from './terrain.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -258,27 +258,42 @@ function sign(root, x, y, z, w, h, text, bg = '#243e45', fg = '#f6e9ce', ang = 0
   let o = mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t }), root, x, y, z)
   o.rotation.y = ang
 }
-// Let the menu paint and accept input before generating texture atlases.
-// If Play comes first, world() completes only the missing prerequisites.
 let concrete, gravel, siding, wood, brick, steelTex, cargo
-const surfaces = [
-  () => (concrete = surface('#d3cdc0', 0)),
-  () => (gravel = surface('#bbb7aa', 1)),
-  () => (siding = surface('#b4b4ad', 2)),
-  () => (brick = surface('#b1a59a', 4)),
-  () => (steelTex = surface('#9e9c94', 2)),
-  () => (wood = surface('#977a56', 3)),
-  () => (cargo = freight()),
-  noiseTexture,
-]
+// Prepare the selected arena one tile or strip per menu frame. If Play
+// comes first, world() completes only that arena’s missing surfaces.
+function* sharedTiles() {
+  wood = surface('#977a56', 3)
+  yield
+  cargo = yield* freight()
+  yield
+  yield* noiseTiles
+  yield
+}
+function* cityTiles() {
+  concrete = surface('#d3cdc0', 0)
+  yield
+  gravel = surface('#bbb7aa', 1)
+  yield
+  brick = surface('#b1a59a', 4)
+  yield
+}
+function* factoryTiles() {
+  siding = surface('#b4b4ad', 2)
+  yield
+  steelTex = surface('#9e9c94', 2)
+}
+const shared = sharedTiles(),
+  trail = forestFloor(),
+  masonry = cityTiles(),
+  industrial = factoryTiles()
 export function warmWorld(arena) {
-  const next = surfaces.shift()
-  if (next) next()
-  else if (arena === 2) forestFloor()
-  return !!next
+  if (!shared.next().done) return true
+  if (arena === 2) return !trail.next().done
+  if (!masonry.next().done) return true
+  return arena < 2 && !industrial.next().done
 }
 export function world(scene, arena, cheap = false) {
-  while (surfaces.length) surfaces.shift()()
+  while (warmWorld(arena)) {}
   const indoor = arena === 1
   let animate
   let root = group(scene),
@@ -311,7 +326,7 @@ export function world(scene, arena, cheap = false) {
       bounds.surface =
         c === wood || c.map === cargo.map || c.map === wood.map
           ? 'wood'
-          : typeof c === 'number' || c.map === steelTex.map
+          : typeof c === 'number' || (steelTex && c.map === steelTex.map)
             ? 'metal'
             : 'stone'
       blocks.push(bounds)

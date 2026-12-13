@@ -515,9 +515,21 @@ function init() {
 }
 // The menu can compare levels without building geometry or starting WebGL.
 const postcards = '@level_previews'.split(',')
+let warming
+function warmMenu() {
+  warming = 0
+  if (entering || phase !== 'menu') return
+  // Combine small jobs, then return control before starting a heavier one.
+  const start = performance.now()
+  do {
+    if (!warmWorld(S.map)) return
+  } while (performance.now() - start < 4)
+  warming = requestAnimationFrame(warmMenu)
+}
 function preview() {
   $('thumb').src = 'data:image/jpeg;base64,' + postcards[S.map]
   refreshScenery()
+  if (!warming) warming = requestAnimationFrame(() => requestAnimationFrame(warmMenu))
 }
 function enableAudio() {
   refresh()
@@ -3570,9 +3582,5 @@ function frame(t) {
   if (room && duelMatch) publishState()
   requestAnimationFrame(frame)
 }
-function warmMenu() {
-  if (!renderer && !entering && warmWorld(S.map)) requestAnimationFrame(warmMenu)
-}
-requestAnimationFrame(() => requestAnimationFrame(warmMenu))
 requestAnimationFrame(frame)
 preview()

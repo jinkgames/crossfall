@@ -13,14 +13,20 @@ export const reach = { value: new T.Vector3() }
 export const eyeSpace = { value: new T.Matrix3() }
 export const visibility = { value: empty }
 
+// The first model may need the atlas while the menu is still preparing it.
+export const noiseTiles = buildNoise()
 export function noiseTexture() {
-  if (atlas) return atlas
+  if (!atlas) while (!noiseTiles.next().done) {}
+  return atlas
+}
+function* buildNoise() {
   let n = 512,
     b = new Uint8Array(n * n * 4),
     sum = new Float32Array(n * n),
     seed = 54321
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let k = 4; k <= 512; k *= 2) {
+    if (k === 16 || k === 128 || k === 512) yield
     let a = new Float32Array(k * k),
       amp = 0.31 * Math.pow(4 / k, 0.48)
     for (let i = 0; i < a.length; i++) a[i] = random()
@@ -44,6 +50,7 @@ export function noiseTexture() {
       }
     }
   }
+  yield
   const slope = (a, b) => Math.min(255, Math.max(0, 128 + (a - b) * 2280))
   for (let i = 0; i < n * n; i++) {
     b[i * 4] = Math.min(255, Math.max(0, (sum[i] - 0.42) * 380 + 110))
@@ -57,7 +64,6 @@ export function noiseTexture() {
   atlas.minFilter = T.LinearMipmapLinearFilter
   atlas.magFilter = T.LinearFilter
   atlas.needsUpdate = true
-  return atlas
 }
 export function finish(material, style, marks) {
   let actor = style == 'agent',

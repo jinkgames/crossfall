@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Four faces share a single texture and material batch. Dark lips and small
 // gutters keep neighbouring markings out of lower mip levels.
-export function freight() {
+export function* freight() {
   const c = document.createElement('canvas')
   c.width = c.height = 1024
   const a = c.getContext('2d')
@@ -13,6 +13,7 @@ export function freight() {
     a.fillRect(x, y, w, h)
   }
   for (let tile = 0; tile < 4; tile++) {
+    if (tile) yield
     a.save()
     a.translate((tile % 2) * 512, Math.floor(tile / 2) * 512)
     a.beginPath()
