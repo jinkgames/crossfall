@@ -369,14 +369,26 @@ export function leafFall(
   root.add(leaves)
 }
 function batch(root, map, list, shadows) {
-  const plane = new T.PlaneGeometry(1, 1, shadows ? 5 : 2, shadows ? 5 : 1)
+  const conifer = map === fir
+  const plane = new T.PlaneGeometry(1, 1, shadows ? 4 : 2, conifer ? 2 : shadows ? 4 : 1)
   const positions = plane.attributes.position
   for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i),
-      y = positions.getY(i)
+    const y = positions.getY(i)
+    let x = positions.getX(i)
+    if (shadows) {
+      // Keep the image scale and omit the empty corners around crowns.
+      x *= conifer ? 1 - 0.88 * plane.attributes.uv.getY(i) : 1 - 0.59 * (y * 2) ** 2
+      positions.setX(i, x)
+      plane.attributes.uv.setX(i, x + 0.5)
+    }
+    // Keep the center of both faces on the trunk from root to tip.
     positions.setZ(
       i,
-      shadows ? 0.14 - 0.55 * (x * x + y * y) + 0.028 * Math.sin(11 * x + 6 * y) : 0.11 - 0.62 * x * x,
+      conifer
+        ? -0.84 * x * x
+        : shadows
+          ? 0.14 - 0.55 * (x * x + y * y) + 0.028 * Math.sin(11 * x + 6 * y)
+          : 0.11 - 0.62 * x * x,
     )
   }
   const mat = shadows
@@ -483,8 +495,11 @@ export function grove({
     }
     const h = 10 + botanical() * 17 + Math.cos(x * 0.47) * 3,
       w = h * (0.35 + 0.26 * botanical())
+    // Give the tallest boughs room outside the side walls and roofs.
+    if (i % 4 < 2) x += side * (1.5 + w * 0.48)
+    else z += side * w * 0.48
     const color = tint(0xa8c8b6, 0.54 + botanical() * 0.9)
-    for (let j = 0; j < 2; j++) spruce.push([x, h * 0.45, z, w, h, i + j * 1.571, 0.03, color])
+    for (let j = 0; j < 2; j++) spruce.push([x, h * 0.45, z, w, h, i + j * 1.571, 0, color])
   }
   const earth = new T.Mesh(
     new T.PlaneGeometry(44, 58, 1, 1),
@@ -535,7 +550,7 @@ export function grove({
         )
     receive(s)
   }
-  landscape(root, 30)
+  landscape(root, true)
   const faded = wood.clone()
   faded.color.set(0xb1563a)
   const tar = 0x363934,

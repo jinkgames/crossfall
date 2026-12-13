@@ -6,7 +6,7 @@ import * as race from './race.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
-import { atmosphere } from './terrain.js'
+import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
@@ -3266,6 +3266,7 @@ function render() {
   if (!reduced.matches) {
     weatherTime += dt
     const ticks = weatherTime
+    breeze.value = ticks
     level.animate?.(story ? story.clock : ticks, focus.p)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }

@@ -13,7 +13,7 @@ import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove, forestFloor } from './grove.js'
 import { finish, noiseTiles } from './finish.js'
-import { landscape, seedGen } from './terrain.js'
+import { landscape, seedGen, treeTiles } from './terrain.js'
 import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -279,6 +279,7 @@ const shared = sharedTiles(),
   industrial = factoryTiles()
 export function warmWorld(arena) {
   if (!shared.next().done) return true
+  if ((arena === 0 || arena === 2) && !treeTiles.next().done) return true
   if (arena === 2) return !trail.next().done
   if (!masonry.next().done) return true
   return (arena < 2 || arena === 7 || arena === 8) && !industrial.next().done
