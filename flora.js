@@ -49,7 +49,7 @@ export function foliage(root, shade = false) {
       // Bend only the free tips near a foot, keeping roots pinned.
       vec2 away=position.xz-visitor.xz;
       float d2=dot(away,away);
-      if(d2<.55 && visitor.y<.49){
+      if(d2<.55 && visitor.y<.49 && position.y<.84){
         float push=(1.-smoothstep(.04,.55,d2))*(1.-smoothstep(.04,.49,visitor.y));
         transformed.xz+=away*swing*push*9.;
         transformed.y-=swing*push*3.76;
@@ -74,7 +74,7 @@ export function foliage(root, shade = false) {
             vec2 uv=site.xz*.071;
             float broken=texture2D(patina,uv).r+texture2D(patina,uv*3.1).r*.54;
             float light=smoothstep(.59,.87,broken);
-            vec2 occlusion=texture(bounce,vec3(.5+site.x/48.,.5+site.z/64.,.02)).rg;
+            vec2 occlusion=texture(bounce,vec3(.5+site.x/48.,.5+site.z/64.,max(.02,site.y/12.))).rg;
             outgoingLight*=1.-min(.81,occlusion.x*1.6+occlusion.y*.5);
             outgoingLight*=mix(vec3(.36,.51,.55),vec3(1.32,1.15,.87),light);
             outgoingLight+=diffuseColor.rgb*light*.23*smoothstep(.14,.4,site.y);
@@ -117,6 +117,69 @@ export function foliage(root, shade = false) {
       last = a
     }
   }
+  // A dry blade curls up at the shoulders with a crease along the midrib.
+  function litter(x, y, z, a, length, w, color) {
+    const dx = Math.cos(a),
+      dz = Math.sin(a)
+    const at = (u, side, rise) => [
+      x + dx * length * u - dz * w * side,
+      y + rise,
+      z + dz * length * u + dx * w * side,
+    ]
+    const bright = color.clone().multiplyScalar(1.53)
+    const p = vertex(at(0, 0, 0.004), color, 0)
+    vertex(at(0.48, 0, 0), color, 0)
+    vertex(at(1, -0.18, 0.008), bright, 0)
+    vertex(at(0.39, 1, 0.36 * w), bright, 0)
+    vertex(at(0.61, -0.87, 0.25 * w), color, 0)
+    face(p, p + 3, p + 1)
+    face(p + 1, p + 3, p + 2)
+    face(p, p + 1, p + 4)
+    face(p + 1, p + 2, p + 4)
+  }
+  function ivy(x, y, z, phase, n) {
+    const bark = new T.Color(0x443725)
+    const tones = [0x56642d, 0x829441, 0xac6330, 0x697e38].map((c) => new T.Color(c))
+    let last
+    for (let i = 0; i <= n; i++) {
+      const t = i / n,
+        angle = t * 8.7 + phase
+      const X = x + 0.09 * Math.sin(angle),
+        Y = y - 0.96 * t,
+        Z = z + 0.09 * Math.cos(angle)
+      const base = vertex([X - 0.008, Y, Z - 0.008], bark, 0)
+      vertex([X + 0.008, Y, Z + 0.008], bark, 0)
+      if (i) {
+        face(last, last + 1, base)
+        face(base, last + 1, base + 1)
+      }
+      last = base
+      const a = angle + (i % 2 ? 1.06 : -1.06),
+        dx = Math.sin(a),
+        dz = Math.cos(a)
+      const size = 0.14 + 0.052 * Math.sin(a * 2.6)
+      const c = tones[(i + phase) % tones.length]
+      const at = (u, sag, side, tint) =>
+        vertex(
+          [X + size * (u * dx + side * dz), Y - size * sag, Z + size * (u * dz - side * dx)],
+          c.clone().multiplyScalar(tint),
+          u * 0.01,
+        )
+      const rib = at(0.56, 0.32, 0, 1.82),
+        tip = at(0.87, 1.04, 0, 0.82)
+      for (const s of [-1, 1]) {
+        const lobe = at(0.3, 0.05, 0.39 * s, 0.65)
+        const edge = at(0.51, 0.39, 0.32 * s, 0.92)
+        const spur = at(0.65, 0.54, 0.56 * s, 0.72)
+        const fold = at(0.76, 0.64, 0.24 * s, 1.1)
+        face(base, lobe, rib)
+        face(lobe, edge, rib)
+        face(edge, spur, fold)
+        face(edge, fold, rib)
+        face(fold, tip, rib)
+      }
+    }
+  }
   function palm(x, y, z, rng) {
     for (let j = 0; j < 19; j++) {
       const a = j * 2.399,
@@ -155,16 +218,15 @@ export function foliage(root, shade = false) {
       }
     }
   }
-  return { build, vertex, face, palm, pennant }
+  return { build, vertex, face, palm, pennant, ivy, litter }
 }
 
-export function meadow(root, r, cheap, distance) {
-  const { build, vertex, face } = foliage(root)
+export function meadow({ build, vertex, face, litter }, r, cheap, distance, covered) {
   for (let patch = 0; patch < (cheap ? 2300 : 4180); patch++) {
     const x = r() * 41 - 20.5,
       z = r() * 55 - 27.5,
       d = distance(x, z)
-    if (d < 0.76 + r() * 0.86) continue
+    if (d < 0.76 + r() * 0.86 || covered(x, z)) continue
     const light = 0.76 + 0.23 * Math.sin(x * 1.84 + z * 0.7) * Math.cos(z * 1.41) + 0.28 * r()
     const base =
       (0.09 + r() * 0.32) *
@@ -177,9 +239,9 @@ export function meadow(root, r, cheap, distance) {
     const cluster = r()
     if (cluster < 0.24) {
       const fern = cluster < 0.096
-      const type = new T.Color(fern ? 0x62772b : 0x506f36).multiplyScalar(light)
+      const type = new T.Color(fern ? 0x697537 : 0x4c683c).multiplyScalar(light)
       const shadow = type.clone().multiplyScalar(0.28)
-      const tip = new T.Color(fern ? 0xbb8338 : 0x98ab56).multiplyScalar(light)
+      const tip = new T.Color(fern ? 0xb27e40 : 0x849547).multiplyScalar(light)
       const start = r() * 6.28
       for (let k = 0; k < (cheap ? 4 : 8); k++) {
         const a = start + 2.4 * k,
@@ -192,19 +254,42 @@ export function meadow(root, r, cheap, distance) {
           h * (1.82 * u - 1.31 * u * u) + fold,
           z + dz * span * u + dx * offset,
         ]
-        let c = vertex(at(0), shadow, 0)
-        const slices = fern && !cheap ? 5 : 2
-        for (let j = 0; j < slices; j++) {
-          let v = (j + 1) / slices,
-            mid = v - 0.6 / slices,
-            w = (0.18 + 0.045 * r()) * h * (1 - mid * 0.52)
-          const next = vertex(at(v), j === slices - 1 ? tip : type, h * v * 0.098)
-          for (let dir of [-1, 1]) {
-            const side = vertex(at(mid + 0.032, dir * w, -w * 0.3), type, h * mid * 0.098)
-            face(c, side, next)
-            face(side, next, vertex(at(v + 0.034, dir * w * 0.49, -w * 0.23), tip, h * v * 0.098))
+        // Bracken has separate pointed leaflets. The broader leaves share
+        // both sides of the same rib, without gaps through the middle.
+        const segments = fern && !cheap ? 5 : 3
+        const width = (0.105 + 0.048 * r()) * h
+        const lit = type.clone().multiplyScalar(1.38)
+        let center = vertex(at(0), shadow, 0),
+          left = center,
+          right = center
+        for (let j = 1; j <= segments; j++) {
+          const v = j / segments,
+            swing = h * v * 0.098
+          const end = vertex(at(v), j === segments ? tip : lit, swing)
+          if (fern) {
+            const w = width * (1.27 - 0.86 * v)
+            for (const s of [-1, 1]) {
+              const side = vertex(at(v - 0.22 / segments, s * w * 0.7, -w * 0.25), type, swing)
+              const point = vertex(at(v + 0.32 / segments, s * w, -w * 0.32), tip, swing)
+              face(center, side, end)
+              face(side, point, end)
+            }
+          } else {
+            const w = width * (j === 1 ? 0.86 : 1)
+            const a = j === segments ? end : vertex(at(v - 0.06, -w, -w * 0.36), type, swing)
+            const b = j === segments ? end : vertex(at(v + 0.024, w, -w * 0.42), type, swing)
+            if (j > 1) {
+              face(left, center, end)
+              face(center, right, end)
+            }
+            if (j < segments) {
+              face(left, end, a)
+              face(end, right, b)
+            }
+            left = a
+            right = b
           }
-          c = next
+          center = end
         }
       }
     }
@@ -263,20 +348,11 @@ export function meadow(root, r, cheap, distance) {
     const x = r() * 40 - 20,
       z = r() * 55 - 27.5,
       a = r() * 6.28
-    const wood = new T.Color([0x60412a, 0x8c653b, 0xb69347, 0x604420][i % 4]).multiplyScalar(
+    if (covered(x, z)) continue
+    const wood = new T.Color([0x60412a, 0x94683b, 0xb68741, 0x604420][i % 4]).multiplyScalar(
       0.5 + r() * 0.71,
     )
-    const bright = wood.clone().multiplyScalar(1.55)
-    const dx = Math.cos(a),
-      dz = Math.sin(a),
-      w = 0.012 + r() * 0.032,
-      l = 0.038 + r() * 0.103
-    const p = vertex([x, 0.022, z], wood, 0)
-    vertex([x + dx * l * 0.6 - dz * w, 0.034, z + dz * l * 0.6 + dx * w], bright, 0)
-    vertex([x + dx * l, 0.019, z + dz * l], wood, 0)
-    vertex([x + dx * l * 0.55 + dz * w, 0.023, z + dz * l * 0.55 - dx * w], wood, 0)
-    face(p, p + 1, p + 2)
-    face(p, p + 2, p + 3)
+    litter(x, 0.011, z, a, 0.038 + r() * 0.103, 0.009 + r() * 0.025, wood)
   }
   return build()
 }

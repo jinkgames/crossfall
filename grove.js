@@ -1,6 +1,6 @@
 import { scatter } from './scatter.js'
 import { receive } from './sun.js'
-import { meadow } from './flora.js'
+import { foliage, meadow } from './flora.js'
 import * as T from 'three'
 import { landscape } from './terrain.js'
 import { noiseTexture, visibility } from './finish.js'
@@ -412,7 +412,8 @@ function batch(root, map, list, shadows) {
 export function grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap }) {
   let r = seed(24168)
   const tint = (c, level = 1) => new T.Color(c).multiplyScalar(level)
-  const leaves = []
+  const leaves = [],
+    plants = foliage(root)
   const botanical = seed(15675)
   const spruce = []
   // Cool evergreens break up the warm rounded crowns behind the mill.
@@ -654,10 +655,20 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
       for (let i = 0; i < 14; i++) {
         const h = (3 * (14 - i)) / 14,
           z = t * (2.31 + i * 0.42)
-        block(x, 0, z, 2.72, h, 0.42, wood)
+        // Each tread spans two planks. Run the grain across the stair and
+        // place the riser joints just beneath the metal nosing.
+        const step = block(x, 0, z, 2.72, h, 0.42, wood)
+        const { uv, position, normal } = step.geometry.attributes
+        for (let k = 0; k < uv.count; k++) {
+          if (normal.getX(k)) continue
+          const board = normal.getY(k) ? 1 + position.getZ(k) * 2 : (0.5 - position.getY(k)) * (14 - i)
+          uv.setXY(k, (board + i * 3) / 16, 0.63 * position.getX(k) + i * 0.367)
+        }
         trim(x, h - 0.032, z + t * 0.207, 2.72, 0.072, 0.06, steel)
+        for (const end of [-1, 1])
+          trim(x + 1.19 * end, h - 0.032, z + t * 0.24, 0.043, 0.043, 0.009, 0x1f2625)
       }
-      // Uneven boots and leaves at the foot of the stairs. The left flight
+      // Bolts and windblown leaves at the edges of the stairs. The left flight
       // has a worn red fascia and the loading side retains bare timber.
       const aged = side < 0 ? 0x863f28 : 0x5d4932
       trim(x - 1.36 * side, 1.53, t * 5.02, 0.116, 0.24, 6.75, aged).rotation.x = t * 0.464
@@ -669,32 +680,24 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
           step = Math.floor(botanical() * 14)
         const tx = x + edge * (1.31 - botanical() ** 2 * 0.75),
           y = ((14 - step) * 3) / 14 + 0.009
-        trim(
+        const tz = t * (2.27 + 0.42 * step + 0.29 * (botanical() - 0.5))
+        const length = 0.05 + botanical() * 0.1
+        plants.litter(
           tx,
           y,
-          t * (2.27 + 0.42 * step + 0.29 * (botanical() - 0.5)),
-          0.05 + botanical() * 0.1,
-          0.014,
-          0.042,
-          [0xbf8635, 0x675134, 0xd9ac4c, 0x633a20][j % 4],
-        ).rotation.y = botanical() * 6
+          tz,
+          botanical() * 6,
+          length,
+          0.026,
+          tint([0xaf722c, 0x675134, 0xc3913e, 0x633a20][j % 4], 1.72),
+        )
       }
       if (side > 0) {
         for (let j = 0; j < 4; j++) {
-          const axis = x + 1.31,
-            at = t * (2.19 + j * 1.43)
-          trim(axis, 3.82 - 0.72 * j, at, 0.186, 0.13, 0.178, 0xaf7023)
-          for (let k = 0; k < 4; k++)
-            leaves.push([
-              axis + 0.08,
-              3.4 - 0.72 * j - 0.26 * k,
-              at,
-              0.57,
-              0.72,
-              0.21 * j + k,
-              0.064,
-              tint(0xd9f9b7, 1.12 - k * 0.16),
-            ])
+          const axis = x + 1.35,
+            at = t * (2.1 + j * 1.42)
+          trim(axis, 3.82 - 0.72 * j, at, 0.168, 0.108, 0.168, 0x935727)
+          plants.ivy(axis, 3.96 - 0.72 * j, at, j, cheap ? 9 : 17)
         }
       }
       if (side < 0) {
@@ -830,13 +833,17 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
       ),
     )
   }
+  // Skip plants rooted inside buildings, crates and the stair structure.
+  const solids = blocks.filter((b) => b.min.y <= 0 && b.max.y > 0.1)
+  const covered = (x, z) =>
+    solids.some(({ min, max }) => x >= min.x && x <= max.x && z >= min.z && z <= max.z)
   const under = []
   const gen = seed(1470)
   for (let i = 0; i < (cheap ? 1140 : 4210); i++) {
     const x = gen() * 41 - 20.5,
       z = gen() * 55 - 27.5,
       d = pathDistance(x, z)
-    if (d < 0.81 + gen() * 0.98) continue
+    if (d < 0.81 + gen() * 0.98 || covered(x, z)) continue
     const h = (0.18 + 0.31 * gen()) * Math.min(1, 0.6 * d),
       w = 0.56 + 0.63 * gen()
     const a = tau * gen(),
@@ -845,7 +852,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
     if (i % 3 === 0) under.push([x + 0.1, h * 0.38, z, w * 0.86, h * 0.89, a + 1.55, -0.15, c])
   }
   const floorClock = batch(root, (bunches ??= tuftTexture()), under, false)
-  const field = meadow(root, r, cheap, pathDistance)
+  const field = meadow(plants, r, cheap, pathDistance, covered)
   return (t, player) => {
     clock.value = t
     floorClock.value = t
