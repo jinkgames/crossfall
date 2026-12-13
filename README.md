@@ -1,201 +1,144 @@
 # Crossfall
 
-**Gun Game Marathon is here.** Race through 20 guns on any of ten maps. Bring five friends to the arena or catch the night train in a six-chapter story. Play in your browser as a guest.
+**A first-person shooter for up to six friends. A six-chapter adventure about a letter you sent yourself.**
 
-[**Download the game**](play/Crossfall.html?raw=true) · [**Trailer (48s)**](play/Crossfall.mp4?raw=true) · [Play with friends](#play-with-friends) · [Player guide](GUIDE.md)
+[**Download the game** · HTML, 3.7 MiB](play/Crossfall.html?raw=1) · [Watch the 48-second trailer with sound](play/Crossfall.mp4?raw=1) · [Captions](play/Crossfall.vtt) · [Play with friends](#play-with-friends)
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="screens/marathon.jpg">
-  <img src="screens/crossfall.webp" width="100%" alt="Marathon at dusk on Vesper, a train over Night Line, a flying whale and Pip on the balcony above Morrow">
-</picture>
+*Dear bigger me, did we ever take the night train?*
 
-## Pick your first game
+<a href="play/Crossfall.mp4?raw=1">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="screens/marathon.jpg">
+    <img src="screens/crossfall.webp" width="100%" alt="Race through Vesper at dusk, watch the train cross Night Line, and fly home with Pip. Select the preview to watch the trailer with sound.">
+  </picture>
+</a>
 
-Save [Crossfall.html](play/Crossfall.html) with GitHub’s **Download raw file** button and open it in a WebGL 2 browser. The art, sound and solo modes are in that one file.
+You can hear the last train a moment before its lights sweep across **Central Station**. In **Gun Game**, you’re racing your friends to the twentieth and final stage. In **The Lost Hours**, a little bird made of paper has saved you the window seat.
 
-| In the game | What to expect |
-| --- | --- |
-| **Play now** | Jump into 5v5 Elimination against bots. First team to four rounds wins. |
-| **Match setup → Gun Game** | Choose **Marathon · 20** or **Classic · 10**. Try Vesper at dusk with Rookie bots. |
-| **Daily Circuit** | Race the clock on either course. Collect ten wins to turn your [Circuit card](#race-a-friend) gold. |
-| **Story → The Lost Hours** | Dress your courier, meet Pip and find the letter you wrote thirteen years ago. |
-| **Story → Sky Mail** | Sing a flying whale home, alone or with a friend on a shared server. |
-| **Match setup → Free roam** | Explore ten arenas, try every item in Supply and save a photo with **H**. |
+## Start playing
 
-Move with **WASD** and look with the mouse. Press **P** for pause and **V** for the shoulder camera. Crossfall also supports [controllers](GUIDE.md#play-with-a-controller) and landscape touch controls.
+[Save Crossfall.html](play/Crossfall.html?raw=1) and open it in Chrome or another WebGL 2 browser. If GitHub shows the file page, choose **Download raw file**. The whole story, ten arenas, bots and music work offline. You can send a friend just that file.
+
+1. **For a quick match**, choose **Play now**. Start with five against five at Alder Mill. Listen for footsteps on the covered bridge. The first team to win four rounds takes the match.
+2. **For a race**, open **Match setup → Gun Game → Marathon**. Pick **Vesper** and **Rookie** bots. Start with Firefly, earn a different gun with every elimination and finish with Crown. You keep your stage when you return. **Classic** is a ten-stage sprint with one last Edge tag.
+3. **For the night train**, choose **Story**. Open the letter, pick a wish and select **Begin the story**. Follow the gold diamond. Press **Q** when you need Pip and **E** to raise your lantern.
+
+![Firefly at the start of Gun Game Marathon in Vesper](screens/marathon.jpg)
+
+Move with **WASD** and look with the mouse. **P** pauses, **V** switches between first person and a shoulder view, and **H** opens Photo mode in Free roam. There are [controller and touch controls](GUIDE.md#play-with-a-controller) too.
 
 ## Play with friends
 
-**On a shared game server**, choose **Play with friends → Party**. Pick an arena and send the private link to up to five friends. They choose **Ready up**, then you start. Play together against bots, split into rival teams or select **Friends only**. If a guest refreshes during the match, they have 20 seconds to return in the same tab.
+| Who’s playing? | Where to start |
+| --- | --- |
+| Two friends with the download | Choose **Play with friends** in Chrome on both computers. One picks **Host duel**, the other **Join with code**. Exchange the two full codes privately. |
+| Two to six friends on a shared server | Choose **Play with friends → Party**. Send the private link. Team up against bots, split into rival teams or race through Gun Game. |
+| Two couriers on a shared server | Choose **Story → Sky Mail**. Take one melody each and meet at the fountain. Pip can sing the other part when you play alone. |
 
-**Waiting for friends?** A host can choose **Notify me** in a shared party, duel or Sky Mail room. Keep the tab open. Crossfall alerts you once if everyone gets ready while you’re away. [How alerts work](GUIDE.md#ready-alerts)
+**Joining a duel** · The guest pastes the host code and sends the reply back. The host pastes the reply and chooses **Connect**. The guest selects **Ready up**, then the host starts. The six characters beside the arena name help you match the codes. A direct connection can reveal your IP address. [Connection guide](GUIDE.md#connections-and-privacy)
 
-**For a duel with two downloads**, open Crossfall.html in Chrome on both devices.
+**Hosting a party** · Choose **Notify me** before switching tabs. You’ll get one alert when everyone is ready. A guest who refreshes has 20 seconds to return. [Party guide](GUIDE.md#host-a-party)
 
-1. Under **Play with friends**, the host picks the map and mode, chooses **Host duel** and sends the first code privately.
-2. The other player chooses **Join with code**, pastes the host’s code and sends the full reply back. The six characters beside the arena name should match on both screens.
-3. The host pastes the reply and selects **Connect**. The guest chooses **Ready up**, then the host starts the duel.
-
-If the direct connection stalls, use a shared browser room. It can relay the match. [Connections and privacy](GUIDE.md#connections-and-privacy) · [Party guide](GUIDE.md#host-a-party)
-
-The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is the earlier five-arena release. To play the new modes, use this branch’s download or [run the current server](#run-locally).
-
-## From Firefly to Crown
-
-Each elimination advances you one stage. Respawn with your progress intact. **Marathon** opens with Firefly and finishes with Crown. **Classic** ends with a single Edge tag. Look for the [blue glow](screens/shield.jpg) on returning players. It fades after 1.25 seconds or as soon as they attack. See [both courses in order](GUIDE.md#gun-game).
+![Six friends in a private party in Saffron](screens/party.jpg)
 
 <details>
-<summary><strong>See the new gear</strong></summary>
+<summary>What if the codes don’t work?</summary>
 
-![Firefly on the first stage of Marathon in Vesper](screens/marathon.jpg)
+Keep the host window open. If the reply belongs to another duel, send the current code again and paste the new reply. Older downloads can join without a label.
 
-Press **B** in Free roam or solo Elimination to open Supply. Try 14 primaries, six sidearms, five utilities, seven optics and twelve upgrades. Watch the lights on Firefly count down. Refill instantly tops up your current item, Slipstream adds five seconds of extra sprint speed and Beacon puts a gold ammo dial in view.
-
-</details>
-
-## Race a friend
-
-Can you beat **31.58 seconds**? Open [Daily Circuit](GUIDE.md#daily-circuit), choose **Classic · 10** and pick **01 Vesper**. Enter `31.58` in **Time to beat**. A simulated controller set that time.
-
-For a longer race, choose **Marathon · 20**. Each course has its own records. Win one stop to start a Circuit card, then win all ten to turn it gold. On the shared server, choose **Copy time link** to give a friend the same challenge. Offline, send them the card and they can enter your time.
-
-<details>
-<summary><strong>See a completed Marathon card and a Classic result</strong></summary>
-
-![A completed Marathon Circuit with a best time for each of the ten arenas](screens/marathon-circuit.png)
-
-The game exported this card after ten scripted browser wins. The total adds the fastest win at each stop.
-
-![A Vesper win on a Daily Circuit match card](screens/circuit.jpg)
+If the devices can’t connect directly, try a shared browser room with relay support. Two copies of the HTML played together in Chrome on our test Mac. Two copies of the desktop app exchanged codes but couldn’t connect.
 
 </details>
 
 ## The Lost Hours
 
-**The post office clock stopped at 4:17. There’s one letter left on the counter. You wrote it thirteen years ago.**
+The post office clock stopped at **4:17**. There’s one letter left on the counter. You wrote it thirteen years ago.
 
-![A courier holding a lantern beside the first letter](screens/the-lost-hours.jpg)
+![A courier holding a lantern beside the first letter in the snowbound post office](screens/the-lost-hours.jpg)
 
-In **The Lost Hours**, a bird you folded as a child has been waiting all this time for you to open the mail. Pick the wish you put in his pocket. Choose your coat and scarf, give him a minute to straighten his hat and follow him upstairs.
+Pick a coat and a scarf. Give Pip a moment to straighten his hat. Six deliveries take you from Morrow Air Post to a greenhouse, a forest, the coast, an observatory and a station in the rain. Catch ink moths, ring a bridge like a bell and fly the night mail. Come home after each delivery to see what’s changed.
 
-<details>
-<summary><strong>Meet Pip and open a letter from Sky Mail</strong></summary>
+Your journal keeps every reply. Six blue envelopes are tucked away off the route. Find them all to learn what Pip did with the last scrap of paper.
 
-![Pip leads a courier across Morrow Air Post](screens/morrow-air-post.jpg)
+**Coming back later** · Finish the current task to earn a checkpoint diamond. Reopen the same file or address in the same browser. Choose **Settings → Start screen → Story** to come home to the balcony. Tap Pip three times, about half a second apart, to hear the tune from your letter.
 
-Six deliveries take you from a snowbound post office to a greenhouse, a forest, the coast, an observatory and a station in the rain. Catch ink moths, ring a bridge like a bell and fly the night mail. Come back after each delivery to see the place awake again.
-
-Your journal keeps every reply. Six more letters are tucked away off the route. Find them all to learn what Pip did with the last scrap of paper.
-
-Make **Story** your start screen in Settings. Your courier and Pip will be waiting on a balcony above Morrow. Tap Pip three times to hear the tune from your letter.
-
-![A courier in a Star Reader hat greeting Pip on the balcony](screens/story-home.jpg)
-
-[Start your journey](GUIDE.md#the-lost-hours)
-
-### A whale in the post
+### Sky Mail
 
 A wet letter arrived this morning. Pip put it by the fire to dry. It sneezed.
 
 ![A sky whale with a red ribbon rises out of a fountain in Saffron](screens/sky-mail.jpg)
 
-Open **Story → Sky Mail**. Take the high road through Mill Court or sing the low notes by the East Canal. [Invite one friend](GUIDE.md#sky-mail) in the hosted game or play both routes with Pip, even offline. Make it back to the fountain with the calf’s song and listen for the answer.
+Choose **Story → Sky Mail**. Take the high notes through Mill Court or the low notes by the East Canal. Carry the calf’s song back to the fountain. When you hear the answer, look up. [Play a duet](GUIDE.md#sky-mail)
+
+## Race a friend
+
+Try **Daily Circuit → Classic → 01 Vesper**. Enter **31.58** in **Time to beat**. That’s the time a simulated controller set in our playtest. Can you beat it?
+
+Win a stop to earn a Circuit card. Win all ten to turn it gold. **Marathon** keeps a separate set of times. Choose **Copy time link** to challenge a friend on the same server, or send a friend the card so they can enter the target themselves.
+
+<details>
+<summary>See a winning run and a completed Marathon card</summary>
+
+![A Vesper win on a Daily Circuit match card](screens/circuit.jpg)
+
+![A gold Marathon card with a winning time for every stop](screens/marathon-circuit.png)
+
+The game exported this card after ten scripted wins. The total adds the fastest win at each stop. [Daily Circuit guide](GUIDE.md#daily-circuit)
 
 </details>
 
 ## Explore Crossfall
 
+Choose **Match setup → Free roam** to walk the maps without a clock or opponents. Put on headphones. Follow the bells up to Vesper’s telescope or the sound of the surf down to Sunport. [Listen to a 20-second walk in stereo](play/Crossfall-stereo.wav)
+
 <details>
-<summary><strong>Ten arenas in pictures</strong></summary>
+<summary>All ten arenas in pictures</summary>
 
-**Annex** takes you inside the offices of Morrow Air Post on a snowy afternoon. A flock of paper cranes circles a globe under the skylight. Watch the little train wind past the model houses, then duck between the shelves to reach the stairs.
+| | |
+| --- | --- |
+| ![The brass orrery at dusk](screens/vesper.jpg) **Vesper** · Two planets turn above the galleries. | ![The Central Station platform](screens/night-line.jpg) **Night Line** · Watch the last train cross the rain. |
+| ![A paper crane mobile above a snowy sorting hall](screens/annex.jpg) **Annex** · Follow the model train around Morrow Air Post. | ![Orange trees and a station clock](screens/orchard.jpg) **Orchard** · A freight car rattles past the glasshouse. |
+| ![Bridges across the turbine room](screens/caldera.jpg) **Caldera** · Climb through the steam to the spinning rotor. | ![A tiled fountain below the aqueduct](screens/saffron.jpg) **Saffron** · Find the fountain under the market arches. |
+| ![A path through the trees](screens/alder-mill.jpg) **Alder Mill** · Listen for wrens over the footbridge. | ![The lighthouse from the sea wall](screens/sunport.jpg) **Sunport** · Follow the pennants down to the water. |
+| ![The central bridge at Spillway](screens/spillway.jpg) **Spillway** · Cross the yard beneath the pipes. | ![A shoulder view under the skylights](screens/foundry.jpg) **Foundry** · Watch the skylight shadows move across the floor. |
 
-![Paper cranes above the sorting hall in Annex](screens/annex.jpg)
-
-**Orchard** is shipping its first fruit of the season. Follow the orange crates into the glasshouse, climb up to the freight cars and listen for the rattle of a passing basket.
-
-![A clock and an orange tree in the Orchard freight yard](screens/orchard.jpg)
-
-**Caldera** brings the fight to a mountain power station. Three bridges cross the turbine hall. Climb beside a plume of steam to see the rotor spin at eye level.
-
-![Steam rises beside the main stair on Caldera](screens/caldera.jpg)
-
-**Saffron** follows an aqueduct over a market. Climb the steps beside the rugs for a long view across town, or slip through the arches between fountains. Walk toward the wheel and you can hear each paddle catch the water.
-
-![Woven rugs and a tiled fountain in Saffron](screens/saffron.jpg)
-
-**Vesper** opens at dusk. Two planets turn above the courtyard. Listen to the clock chime as you pass beneath the galleries, then climb to the telescope for a view of the crescent moon.
-
-![A brass orrery between the galleries on Vesper](screens/vesper.jpg)
-
-### From the launch lineup
-
-**Night Line** puts you on the late shift at Central Station. Follow the glow of the ticket booths through the rain or climb to the platform as the last train rolls past. The signs, sky and players reflect in the wet street below. In Cinema mode, raindrops catch the light at the edges of your view.
-
-**Alder Mill** opens on a footpath through windblown grass. Take the covered bridge over the clearing or follow the sound of footsteps through the trees. Birds call from different sides of the valley.
-
-![Alder Mill from the woodland approach](screens/alder-mill.jpg)
-
-**Sunport** runs along the waterfront. Look through the striped arches toward the lighthouse or cross the market square beneath strings of pennants. Follow the sound of the surf to the sea wall. Four sailboats drift below the village on the cliffs across the channel.
-
-![Lighthouse, sailboat and cliffside village from Sunport’s sea wall](screens/sunport.jpg)
-
-### Two returning arenas, remixed
-
-On **Spillway**, wind and rushing water fill the gaps between short, distant echoes. In **Foundry**, machinery hums under the galleries and sound lingers a little longer. Walk from the yard onto a crate, then climb the metal stairs. Even with your eyes on the bridge, you can hear the surface change.
-
-![Looking toward the central bridge in Spillway](screens/spillway.jpg)
-
-The browser synthesizes every sound. Headphones help place footsteps to your left or right. You can adjust the ambience and interface cues independently, or check your stereo mix in **Settings → Sound**.
-
-![Looking over a player’s shoulder toward the Foundry skylights](screens/foundry.jpg)
+[View the arena guide](GUIDE.md#arena-guide)
 
 </details>
 
 <details>
-<summary><strong>Camera, sound, difficulty and frame rate</strong></summary>
+<summary>Try the gear and learn what the blue glow means</summary>
 
-Choose **Match setup → Free roam** and press **H** or select **Photo mode** from the pause menu. Watch sunlight filter through the branches, then pause and choose **Save photo → Download JPEG** to keep a clean JPEG of the scene.
+Press **B** in Free roam or solo Elimination to open Supply. Try 14 primaries, six sidearms, five utilities, seven optics and twelve upgrades. The lights on Firefly count down as you play.
 
-### A closer look
+![Two protected players in blue on Night Line, with a shield beside the crosshair](screens/shield.jpg)
 
-Look down as the train crosses Night Line. Station lights glide across the wet pavement. At Sunport, the buildings and sky shift with the waves. A new C++ and WebAssembly renderer gives bright lights a horizontal flare, shades the spaces under stairs and picks up the colors of the arena on your gloves.
-
-As you move, the glass catches a hint of the sky. Fabric and metal respond differently to sunlight. Close up, shadows follow your hands through each animation.
-
-Try **Settings → Lens effects → Cinema** for the full treatment. **Subtle** dials back the flare. **Fast** skips the extra lens passes to keep movement responsive.
-
-Press **V** or tap the camera to switch between first person and a shoulder view. The camera pulls in at walls. Movement now blends through strides, sidesteps, jumps and landings. At the end of a match, see each round’s result and duration, choose a rematch or move your bot squad to the next arena.
-
-Play with the default **100 HP** or give everyone **200 or 500 HP** for longer encounters. The host sets health for online matches. Everyone sees it in the lobby.
-
-Set **Bot difficulty** in **Match setup** from Rookie to Elite. In **Settings**, leave the frame rate on Display or choose 60, 120, 240 or Unlimited. Try the frame counter to see what your machine can sustain. Your browser and screen set the visible refresh rate. [Frame rate guide](GUIDE.md#choose-a-frame-rate)
+In solo and party Gun Game, returning players glow blue for up to 1.25 seconds. Attacking ends protection immediately. A little shield and a falling chime tell you when a hit was blocked. [Both courses in order](GUIDE.md#gun-game)
 
 </details>
 
-<details>
-<summary><strong>Profiles, saves and passkeys</strong></summary>
+## Making Crossfall
 
-Pick a callsign, choose your insignia and look down. The mark you picked is stitched into your glove. Switch to shoulder view to see it on your pack.
-
-[![Choosing a violet fox for Orbit in the player profile](screens/profile.jpg)](GUIDE.md#your-profile)
-
-Keep up to three local players on one device. Export a [player file](GUIDE.md#move-a-player-between-devices) to move between browsers, the offline game and desktop. On a server with accounts, create a passkey to sync your profile. [Add a backup passkey](GUIDE.md#keep-access-to-your-profile) before changing devices.
-
-</details>
+Crossfall draws its arenas, couriers and sky whales with Three.js. Web Audio makes the sound of a footstep change as you move from grass to a metal bridge. A WebAssembly module helps prepare the lighting. See the [design and credits](GUIDE.md#reference-notes) and the [development handoff](ASTRA_HANDOFF.md).
 
 <details>
-<summary><strong>Mac and Windows test builds</strong></summary>
+<summary>Settings, profiles and desktop play</summary>
+
+Choose from five bot difficulties in **Match setup**. Try **Cinema** lens effects in **Settings** and [choose a frame rate](GUIDE.md#choose-a-frame-rate) from Display, 60, 120, 240 or Unlimited.
+
+![Choosing a violet fox for Orbit’s insignia](screens/profile.jpg)
+
+Pick an insignia and look down at your glove. Keep three [local players](GUIDE.md#your-profile) and [export a player file](GUIDE.md#move-a-player-between-devices) before changing devices. A server with accounts also supports [passkeys](GUIDE.md#keep-access-to-your-profile).
 
 ![Crossfall on Mac with a saved courier and the night train unlocked](screens/desktop.jpg)
 
-Play the full story and solo modes offline in a Mac or Windows window. The game remembers your local players when you quit. From the title screen, press **Esc** or the controller’s east button to quit. [Build the desktop app](GUIDE.md#desktop-app) or keep playing in your browser for hosted rooms and sign-in.
+[Build the desktop app](GUIDE.md#desktop-app) for offline play on Mac or Windows.
 
 </details>
 
-## Run locally
+### Run locally
 
-Use Node.js 22.13 or later and a WebGL 2 browser. Start from this branch.
+The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is the earlier five-arena release. For the current server, use Node.js 22.13 or later.
 
 ```sh
 git clone --branch astra/grounded-motion https://github.com/parsakhaz/crossfall.git
@@ -205,10 +148,18 @@ npm test
 npm run preview
 ```
 
-[Open the game](http://localhost:8731/) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10) · [Story](http://localhost:8731/?story)
+[Open Crossfall](http://localhost:8731/) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10) · [Story](http://localhost:8731/?story)
 
-Use two tabs on the same computer to try a duel, party or Sky Mail. A localhost invitation stays on that computer. The preview keeps online profiles in a private SQLite file. Stick to the same address to keep your browser saves together.
+<details>
+<summary>Development and checks</summary>
 
-Run `npm run test:rooms` for 250 isolated local rooms and `npm run package:offline` to refresh the standalone file. The [build guide](GUIDE.md#build) covers the shared server and database.
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Builds the standalone game and room server. |
+| `npm test` | Checks gameplay, rendering, profiles, invitations and rooms. |
+| `npm run test:rooms` | Simulates 250 isolated rooms on one machine. |
+| `npm run package:offline` | Refreshes the downloadable HTML in `play/`. |
 
-Crossfall is an independent game built with Three.js, Web Audio and WebAssembly. [Design and credits](GUIDE.md#reference-notes) · [Stereo sample](play/Crossfall-stereo.wav) · [Development handoff](ASTRA_HANDOFF.md)
+Use two tabs to try a room on localhost. Friends on other computers need a server they can both reach. The preview keeps profiles in a private SQLite file. See the [build guide](GUIDE.md#build) for the shared server and database.
+
+</details>
