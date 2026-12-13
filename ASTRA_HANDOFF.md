@@ -30,6 +30,7 @@ Open http://localhost:8731 in two tabs. The preview saves to SQLite on disk. Use
 | Character rigs, poses and first-person models | `models.js`, `animateActor` and `render` in `game.js` |
 | GPU rendering | `scripts/renderer.cpp`, `cinema.js`, `finish.js`, `sun.js` |
 | Scenery and geometry | `world.js`, `cargo.js`, `terrain.js`, `grove.js`, `flora.js`, `districts.js`, `coast.js` |
+| Arena list and the five new locations | `arenas.js`, `saffron.js`, `vesper.js`, `caldera.js`, `orchard.js`, `annex.js` |
 | Synthesized stereo sound | `audio.js`, [20-second listening sample](play/Crossfall-stereo.wav) |
 | Player saves, account service and insignia | `roster.js`, `progress.js`, `accounts.js`, `locker.js`, `badges.js`, `drizzle/0001_players.sql` |
 | Parties, seating and match snapshots | `party.js`, `party-rules.js`, `party-state.js`, `friends.js`, `scripts/party.mjs` |
@@ -40,7 +41,7 @@ C++17 compiled to WebAssembly schedules GPU passes, supplies GLSL and computes v
 
 ## Acceptance checks
 
-- Play every arena. Use Alder Mill for foliage, Foundry for skylight shadows, Night Line for rain and reflections, Sunport for water and directional surf, and Spillway for outdoor sightlines. Compare the gameplay captures in `screens/` at the same camera angle, resolution and settings. Use gameplay with HUD for comparisons. Photo mode in Free roam is for scenery inspection.
+- Play every arena. Use Alder Mill for foliage, Foundry for skylight shadows, Night Line for rain and reflections, Sunport for water and directional surf, and Spillway for outdoor sightlines. Also check water and shade in Saffron, the orrery in Vesper, steam in Caldera, the glasshouse in Orchard and the model railway in Annex. Compare the gameplay captures in `screens/` at the same camera angle, resolution and settings. Use gameplay with HUD for comparisons. Photo mode in Free roam is for scenery inspection.
 - Preserve 3v3, 5v5 and 6v6 with bots, 100/200/500% health, adjustable FOV, right-click or Q toggle and Hold zoom, touch controls, camera switching and the 30 Supply entries. Verify keyboard, pointer lock, pause, resume and touch layouts in both orientations.
 - Create a room at 500% HP, join through its invite, ready up and start. Confirm synchronized health, movement, pause, outcomes, rematch and room closure. Check WebRTC and relay behavior. A duel has two human seats. A party has two to six, plus optional bots. Verify a mixed direct and relay party, guest departure, host exit, rematch, shared standings and individual saves.
 - Check an existing local slot, a new player and an online profile separately. Confirm a finished match survives a preview restart and a fresh sign-in. Sign out and check that the local player still has their own scores.

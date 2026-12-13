@@ -52,6 +52,9 @@ At Alder Mill, listen for wrens in the trees and the change from soft grass to g
 | --- | --- | --- |
 | Saffron | Take either staircase to the aqueduct or follow the market at street level. | Fountains, a paddle wheel and doves |
 | Vesper | Four staircases lead to two raised galleries. The brass orrery marks the center. | Clockwork, chimes, crickets and an owl |
+| Caldera | Four staircases lead to three bridges. Try the lower crossing beneath the turbine. | Steam, turbine blades and a winch |
+| Orchard | Cross beneath the glasshouse clock or climb to the freight cars on either side. | Moving baskets, birds and leaves |
+| Annex | Follow the letter racks to the balconies around the globe. | Model railway, scanners and lifts |
 | Alder Mill | The covered bridge crosses a forest path between two stacks of logs. | Grass, grit, birds and wood |
 | Night Line | Find the platform stairs on opposite sides of the pedestrian bridge. A train passes overhead. | Passing trains, rain, distant thunder and splashes |
 | Sunport | The market arches overlook the central square. The stairs by the water lead up to the terraces. | Surf and gulls |
@@ -134,7 +137,7 @@ During a direct session each browser sends peer updates roughly 30 times per sec
 
 ## Reference notes
 
-This is an independent game with seven original arenas, local AI, duels and invite-only parties. It has no online matchmaking. Movement and handling are tuned approximations. First to four, difficulty presets, early spawn grace, purchase prices and touch aim assist are Crossfall design choices.
+This is an independent game with ten original arenas, local AI, duels and invite-only parties. It has no online matchmaking. Movement and handling are tuned approximations. First to four, difficulty presets, early spawn grace, purchase prices and touch aim assist are Crossfall design choices.
 
 - [2011 match](https://www.youtube.com/watch?v=PJOFfvpcL-0&t=265s) shows the transition to a team win with separate rewards for surviving and winning. [2011 review screenshot](https://www.swiftworld.net/wp-content/uploads/2011/03/BeGone-Browser-FPS-gameplay.jpg) shows the outdoor lighting and foliage.
 - [2013 match](https://www.youtube.com/watch?v=PJrz5fDf0_U&t=255s) shows the change in view while sprinting. During one 30-step sample at about 4m16s, stamina dropped from 43 to 26 while the clock advanced one second. Crossfall uses a drain of 17 units per second. Video compression, duplicated frames, camera angle and unknown world scale limit precision. The chosen walk and sprint rates are 4.02 and 6.45 scene units per second. These are estimates. Mouse DPI and physical input distance cannot be recovered from screen recordings.

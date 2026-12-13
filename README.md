@@ -1,4 +1,4 @@
-# Crossfall opens the gates to Saffron and Vesper
+# Crossfall doubles the lineup to ten arenas
 
 **Challenge a friend in a rainstorm, at a sawmill or on a sunlit quay. All you need is a browser and a room link.**
 
@@ -10,9 +10,21 @@
 
 We built Crossfall for the kind of match you could squeeze in between classes. By the third round, you know exactly which friend keeps taking the stairs.
 
-## From noon to nightfall
+## Five new places to play
 
-This branch adds two arenas to the original five. Try them in **Match setup** or invite a friend. The public link above still points to the launch build.
+On this branch, [download the standalone game](play/Crossfall.html) for solo play or [host a game](#run-locally) for up to six friends. Pick any of ten arenas in **Match setup**. The public link above still points to the launch build.
+
+**Annex** takes you inside the offices of Morrow Air Post on a snowy afternoon. A flock of paper cranes circles a globe under the skylight. Watch the little train wind past the model houses, then duck between the shelves to reach the stairs.
+
+![Paper cranes above the sorting hall in Annex](screens/annex.jpg)
+
+**Orchard** is shipping its first fruit of the season. Follow the orange crates into the glasshouse, climb up to the freight cars and listen for the rattle of a passing basket.
+
+![A clock and an orange tree in the Orchard freight yard](screens/orchard.jpg)
+
+**Caldera** brings the fight to a mountain power station. Three bridges cross the turbine hall. Climb beside a plume of steam to see the rotor spin at eye level.
+
+![Steam rises beside the main stair on Caldera](screens/caldera.jpg)
 
 **Saffron** follows an aqueduct over a market. Climb the steps beside the rugs for a long view across town, or slip through the arches between fountains. Walk toward the wheel and you can hear each paddle catch the water.
 
