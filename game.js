@@ -549,7 +549,7 @@ function init() {
   }
 }
 // The menu can compare levels without building geometry or starting WebGL.
-const postcards = '@level_previews'.split(',')
+const postcards = '@level_previews'.split(',').map((image) => 'data:image/jpeg;base64,' + image)
 let warming
 function warmMenu() {
   warming = 0
@@ -562,7 +562,7 @@ function warmMenu() {
   warming = requestAnimationFrame(warmMenu)
 }
 function preview() {
-  $('thumb').src = 'data:image/jpeg;base64,' + postcards[S.map]
+  $('thumb').src = postcards[S.map]
   refreshScenery()
   if (!warming) warming = requestAnimationFrame(() => requestAnimationFrame(warmMenu))
 }
@@ -783,6 +783,8 @@ function opts(k, arr) {
   )
 }
 function buttons() {
+  for (const tile of $('panel').querySelectorAll('[data-key=map]'))
+    tile.firstElementChild.src = postcards[tile.dataset.v]
   $('panel')
     .querySelectorAll('[data-key]')
     .forEach(
@@ -838,11 +840,11 @@ function refreshScenery() {
 }
 function arenaPicker() {
   return (
-    '<div class="scenery"><img id="area" alt=""><div><small id="areaType"></small><strong id="location"></strong></div></div>' +
+    '<div class="atlas"><div class="scenery"><img id="area" alt=""><div aria-live="polite"><small id="areaType"></small><strong id="location"></strong></div></div>' +
     opts(
       'map',
-      maps.map((m, i) => [i, m]),
-    )
+      maps.map((m, i) => [i, '<img alt="" draggable="false"><span>' + m + '</span>']),
+    ) + '</div>'
   )
 }
 function modeOptions() {
@@ -3693,9 +3695,9 @@ function roomError(reason) {
 }
 function duelOptions(alias = '') {
   return (
-    '<div class="duelOptions"><div>' +
+    '<div class="duelOptions">' +
     arenaPicker() +
-    '</div><div>' +
+    '<div>' +
     modeOptions() +
     '<p id="duelBrief" class="note"></p>' +
     healthOptions() +
