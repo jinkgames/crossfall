@@ -18,6 +18,10 @@ Six deliveries take you from a snowbound post office to a greenhouse, a forest, 
 
 Your journal keeps every reply. Six more letters are tucked away off the route. Find them all to learn what Pip did with the last scrap of paper.
 
+Make **Story** your start screen in Settings. Your courier and Pip will be waiting on a balcony above Morrow. Tap Pip three times to hear the tune from your letter.
+
+![A courier in a Star Reader hat greeting Pip on the balcony](screens/story-home.jpg)
+
 [Start your journey](GUIDE.md#the-lost-hours)
 
 ## Five new places to play

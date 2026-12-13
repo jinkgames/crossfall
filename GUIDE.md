@@ -6,6 +6,12 @@ Use a WebGL 2 browser. [Run this build locally](README.md#run-locally) for the f
 
 Select **Story** on the home screen. It shows your current chapter once you’ve started. Open the first letter, choose a wish and press **Begin the story**. You can play all six chapters offline. There’s no combat or time limit on the deliveries.
 
+Want to come back to Morrow every time? Select **Settings → Start screen → Story**. Your outfit appears on the balcony, and the first button opens your journal. **Quick match** stays one tap away. Choose **Match** to put **Play now** first again.
+
+In a browser, append `?story` to the game address for a Story bookmark. It opens that view without changing your saved preference. On the regular title screen you can preview the balcony by hovering over **Story** or focusing it with the controller.
+
+Tap Pip, press **Q** or select the bird with your controller. Try three beats about half a second apart. Reduced motion keeps the image still while the bells play.
+
 - **Dress up** opens the fitting room. Drag your courier to see the back of a coat, try **Surprise me** or pick each detail yourself. Your scarf shares its color with your player badge. A new hat arrives with each reply.
 - **Journey** keeps your place. Each of the four diamonds is a checkpoint. Finish a task before you leave to keep that diamond. A partly finished group of objects resets when you return. Select **Pause → Return to story** to change clothes, reread a reply or revisit a place.
 - **Letters** keeps the original wish and any blue envelopes you find. After a delivery, choose the corresponding letter for a clue and **Find letter**. A blue marker appears close to the hiding place. Use **Visit** on a finished chapter to explore it in color, or **Replay** to do the delivery again. Replaying keeps your progress.
