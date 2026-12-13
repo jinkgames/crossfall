@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict'
 import { profile, reconcile } from '../progress.js'
+import { challenge, courseLink, readTime } from '../circuit.js'
 import app from '../worker.js'
 import { adapter as DB } from './db.mjs'
+
+// A shared time must also work from a picture. No session details should
+// travel with it, even if this page was originally a private invitation.
+const target = challenge(new URLSearchParams('circuit=night-line&beat=6530'))
+assert.equal(target.stop.map, 3)
+assert.equal(target.target, 6530)
+assert.equal(readTime('1:05.30'), 6530)
+assert.equal(readTime('65,3'), 6530)
+assert.equal(readTime('1:62'), null)
+assert.equal(
+  courseLink('https://test.invalid/arena/?party=private#details', target.stop, 6530),
+  'https://test.invalid/arena/?circuit=night-line&beat=6530',
+)
+assert.equal(courseLink('file:///Private/Crossfall.html', target.stop, 6530), '')
 
 // Both devices started with three wins. A later win in each match
 // brings that to five. A shared result must not appear twice.
@@ -14,6 +29,7 @@ const tablet = profile({
   post: 3,
   keepsakes: 1,
   coat: 2,
+  records: [8535, 9880, 0, 5502],
   kills: 24,
   history: [{ when: 40, map: 0, kills: 3, score: 4, other: 0 }, earlier],
 })
@@ -24,6 +40,7 @@ const laptop = profile({
   post: 5,
   keepsakes: 2,
   hat: 3,
+  records: [0, 8328, 5091, 6952],
   kills: 31,
   history: [{ when: 30, map: 2, kills: 10, race: true, score: 1, other: 6 }, earlier],
 })
@@ -38,6 +55,8 @@ assert.equal(merged.coat, 2)
 assert.equal(merged.hat, 3)
 assert.equal(merged.wins, 5)
 assert.equal(merged.kills, 34)
+// Keep each course's fastest finish, also when just one device has a time.
+assert.deepEqual(merged.records.slice(0, 4), [8535, 8328, 5091, 5502])
 assert.deepEqual(
   merged.history.map((m) => [m.map, m.kills]),
   [

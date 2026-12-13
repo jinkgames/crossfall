@@ -3,6 +3,8 @@ import { callsign, historySize } from './progress.js'
 import { locker } from './locker.js'
 import { arenas } from './arenas.js'
 import * as race from './race.js'
+import { challenge, today, watch as stopwatch } from './circuit.js'
+import { tour, finishSlip } from './challenge.js'
 import { gamepad } from './gamepad.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
@@ -110,7 +112,12 @@ const difficulties = [
 const maps = arenas.map((arena) => arena.name)
 const save = (result = false) => {
   if (result === true) {
+    const run = circuitRun ? Math.max(1, Math.round(-time * 100)) : 0
+    if (run && me.k === race.stages.length && (!S.records[mapID] || run < S.records[mapID])) {
+      S.records[mapID] = run
+    }
     S.history.unshift({
+      ...(run ? { run } : {}),
       when: Date.now(),
       map: mapID,
       race: gunGame,
@@ -127,6 +134,7 @@ const save = (result = false) => {
 let wardrobe
 function refresh() {
   wardrobe?.identity()
+  $('daily').classList.toggle('cleared', !!S.records[today().map])
   $('newMode').hidden = !!S.mode
   $('storyLabel').textContent = !S.post
     ? 'The Lost Hours'
@@ -298,8 +306,11 @@ function requestAim(down, toggle = S.toggleAim) {
   $('scope').classList.toggle('active', ads)
 }
 
+// A circuit run temporarily replaces the solo rules, never the profile.
+let circuitRun = null
+const soloRules = () => circuitRun?.stop ?? S
 function maxHP() {
-  return room?.hp || party?.rules.health || S.health || 100
+  return room?.hp || party?.rules.health || soloRules().health || 100
 }
 function healthOptions() {
   return (
@@ -538,12 +549,12 @@ function init() {
     const self = partyActors[party.you]
     people = [self, ...partyActors.filter((a) => a !== self)]
   } else
-    people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
+    people = Array.from({ length: room ? 2 : roaming ? 1 : soloRules().size * 2 }, (_, i) =>
       newAgent(room && i ? S.size : i),
     )
-  // The room owns the arena for this match. Only the menu changes the
+  // A room or circuit stop owns this arena. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
-  const arena = room?.map ?? party?.rules.map ?? story?.map ?? S.map
+  const arena = room?.map ?? party?.rules.map ?? story?.map ?? soloRules().map
   const rebuild = mapID !== arena || level.cheap !== (mobile || S.quality === 1)
   if (rebuild) {
     if (level) {
@@ -825,7 +836,7 @@ function pause() {
           : ' · Free roam'
         : ' · ' +
           (gunGame
-            ? 'Gun Game · ' + (room ? '1v1' : people.length + ' players')
+            ? (circuitRun ? 'Circuit · ' : 'Gun Game · ') + (room ? '1v1' : people.length + ' players')
             : (room
                 ? 'Friend duel'
                 : party
@@ -838,7 +849,7 @@ function pause() {
             ? ''
             : party
               ? ' · Paused for everyone'
-              : ' · ' + difficulties[S.diff + 1][0] + ' bots')) +
+              : ' · ' + difficulties[soloRules().diff + 1][0] + ' bots')) +
       '</p>' +
       (roaming
         ? (scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
@@ -875,6 +886,7 @@ function pause() {
     : home
 }
 function home() {
+  circuitRun = null
   if (story) {
     story.close()
     story = null
@@ -1364,7 +1376,7 @@ function options() {
       $('audioTest').textContent = 'Muted · Raise master volume'
       return
     }
-    fx.test(room?.map ?? party?.rules.map ?? S.map)
+    fx.test(room?.map ?? party?.rules.map ?? soloRules().map)
   }
   bindSliders(sliders)
   buttons()
@@ -1417,19 +1429,39 @@ const book = journal({
   postcards,
   refresh,
 })
+const circuit = tour({
+  panel,
+  action,
+  option,
+  resume,
+  postcards,
+  S,
+  difficulties,
+  startRun(stop, target) {
+    circuitRun = { stop, target }
+    start()
+  },
+})
+function openCircuit(stop = today(), target = 0) {
+  openProgress('circuit', 'Daily Circuit', () => circuit.open(stop, target))
+}
+$('daily').onclick = () => openCircuit()
 function openStory() {
   if (!warming) warming = requestAnimationFrame(warmMenu)
+  openProgress('journal', 'The Lost Hours', book.open)
+}
+function openProgress(id, title, show) {
   if (roster.loading) {
-    panel('journal', 'The Lost Hours', '<p id="reading">Opening your journal…</p>')
+    panel(id, title, '<p id="reading">Opening your save…</p>')
     const waiting = $('reading')
     const ready = () => {
       if (waiting.isConnected && !$('dialog').hidden) {
         resume()
-        book.open()
+        show()
       }
     }
     roster.loading.then(ready, ready)
-  } else book.open()
+  } else show()
 }
 function beginStory(chapter, entry = 'continue') {
   if (entering || phase !== 'menu') return
@@ -1452,7 +1484,10 @@ wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
 $('player').onclick = wardrobe.open
 roster.canSwitch = () => phase === 'menu' && !modal && !room && !party && !entering
 roster.dismiss = () => {
-  if (phase === 'menu' && ['name', 'saves', 'history', 'confirm', 'journal', 'passkeys'].includes(modal))
+  if (
+    phase === 'menu' &&
+    ['name', 'saves', 'history', 'confirm', 'journal', 'passkeys', 'circuit'].includes(modal)
+  )
     resume()
 }
 roster.onUpdate = (changed) => {
@@ -2211,7 +2246,7 @@ let entering = false
 function start(event, explore = false) {
   if (entering) return
   enableAudio()
-  const destination = story?.map ?? S.map
+  const destination = story?.map ?? soloRules().map
   if (room || party || (mapID === destination && level?.cheap === (mobile || S.quality === 1)))
     return enterMatch(explore)
   entering = true
@@ -2219,7 +2254,9 @@ function start(event, explore = false) {
   $('entryMark').innerHTML = story ? engraving(story.chapter) : ''
   $('entry').querySelector('small').textContent = story
     ? '0' + (story.chapter + 1) + '  /  ' + stops[story.chapter].place
-    : 'Loading arena'
+    : circuitRun
+      ? 'Daily Circuit'
+      : 'Loading arena'
   $('entryName').textContent = story?.title ?? maps[destination]
   $('entryArt').src = postcards[destination]
   $('entry').hidden = false
@@ -2240,7 +2277,8 @@ function start(event, explore = false) {
 function enterMatch(explore) {
   setScenic(false)
   roaming = explore
-  gunGame = !roaming && !!(room ? room.gunGame : (party?.rules.mode ?? S.mode))
+  gunGame = !roaming && !!(circuitRun || (room ? room.gunGame : (party?.rules.mode ?? S.mode)))
+  if (circuitRun) circuitRun.best = S.records[circuitRun.stop.map]
   try {
     init()
   } catch (e) {
@@ -2271,6 +2309,12 @@ function enterMatch(explore) {
   $('touch').hidden = !mobile
   $('hud').classList.toggle('mobile', mobile)
   $('hud').classList.toggle('racing', gunGame)
+  const goal = circuitRun && (circuitRun.target || circuitRun.best)
+  $('pace').hidden = !circuitRun
+  if (circuitRun)
+    $('pace').textContent = goal
+      ? (circuitRun.target ? 'Beat ' : 'Best ') + stopwatch(goal)
+      : 'Daily Circuit'
   $('hud').classList.toggle('delivering', !!story)
   hand.visible = !story
   resetInput()
@@ -2321,7 +2365,7 @@ function resetLoadout() {
 }
 function spawn(a, i) {
   const flip = round % 2 ? 1 : -1
-  let j = a.laneIndex ?? i % S.size,
+  let j = a.laneIndex ?? i % soloRules().size,
     s = a.team ? -1 : 1
   Object.assign(a, {
     hp: maxHP(),
@@ -2601,45 +2645,48 @@ function end() {
   panel(
     'end',
     title,
-    (gunGame
-      ? standings()
-      : '<div class="recap"><div class="duelScore"><strong class="blue">' +
-        side[0] +
-        '</strong><div><small>' +
-        maps[mapID] +
-        '</small><br>' +
-        round +
-        ' rounds</div><strong class="red">' +
-        side[1] +
-        '</strong></div><div class="ribbon">' +
-        (me.results || [])
-          .map(
-            ({ team, seconds }, i) =>
-              '<span style="animation-delay:' +
-              Math.min(i * 54, 550) +
-              'ms" class="' +
-              (team === 0 ? 'blue' : team === 1 ? 'red' : 'draw') +
-              '"><small>R' +
-              (i + 1) +
-              '</small>' +
-              (team === 0 ? 'W' : team === 1 ? 'L' : 'D') +
-              '<small>' +
-              seconds +
-              's</small></span>',
-          )
-          .join('') +
-        '</div><div class="row"><span>' +
-        me.k +
-        ' kills</span><span>' +
-        me.d +
-        ' deaths</span><span>' +
-        Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
-        's avg. round</span></div></div>') +
+    (circuitRun ? finishSlip(circuitRun, S.history[0]) : '') +
+      (gunGame
+        ? standings()
+        : '<div class="recap"><div class="duelScore"><strong class="blue">' +
+          side[0] +
+          '</strong><div><small>' +
+          maps[mapID] +
+          '</small><br>' +
+          round +
+          ' rounds</div><strong class="red">' +
+          side[1] +
+          '</strong></div><div class="ribbon">' +
+          (me.results || [])
+            .map(
+              ({ team, seconds }, i) =>
+                '<span style="animation-delay:' +
+                Math.min(i * 54, 550) +
+                'ms" class="' +
+                (team === 0 ? 'blue' : team === 1 ? 'red' : 'draw') +
+                '"><small>R' +
+                (i + 1) +
+                '</small>' +
+                (team === 0 ? 'W' : team === 1 ? 'L' : 'D') +
+                '<small>' +
+                seconds +
+                's</small></span>',
+            )
+            .join('') +
+          '</div><div class="row"><span>' +
+          me.k +
+          ' kills</span><span>' +
+          me.d +
+          ' deaths</span><span>' +
+          Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
+          's avg. round</span></div></div>') +
       (room || party
         ? ''
-        : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
+        : circuitRun
+          ? option('toTour', 'All stops')
+          : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
       option('exit', 'Main menu') +
-      action('go', party ? 'Back to party' : 'Rematch'),
+      action('go', party ? 'Back to party' : circuitRun ? 'Retry course' : 'Rematch'),
     home,
   )
   $('go').onclick = start
@@ -2648,6 +2695,12 @@ function end() {
   else if (party) {
     party.finish()
     $('go').onclick = returnToParty
+  } else if (circuitRun) {
+    $('toTour').onclick = () => {
+      const { stop, target } = circuitRun
+      home()
+      openCircuit(stop, target)
+    }
   } else
     $('nextArena').onclick = () => {
       S.map = (S.map + 1) % maps.length
@@ -2983,7 +3036,7 @@ function bot(a, dt) {
   // rounds by itself and would rarely survive the Elite opening.
   let p = a.p,
     dir = a.team ? 1 : -1,
-    skill = party ? party.rules.diff : a.team ? S.diff : 1 + (S.diff - 1) * 0.68,
+    skill = party?.rules.diff ?? (a.team ? soloRules().diff : 1 + (S.diff - 1) * 0.68),
     pace = 1 + (skill - 1) * 0.14,
     item = gunGame ? race.current(a) : 2,
     close = item === 0
@@ -3981,6 +4034,10 @@ function hud(self, a) {
   if (gunGame) {
     let rival = people[1]
     for (let b of people) if (b !== me && race.compare(b, rival) < 0) rival = b
+    if (circuitRun) {
+      const goal = circuitRun.target || circuitRun.best
+      $('pace').classList.toggle('passed', !!goal && Math.round(-time * 100) >= goal)
+    }
     html('us', 'YOU')
     html('them', rival.name)
     html('blue', String(me.k))
@@ -5104,6 +5161,13 @@ if (invitation && /^[a-f0-9]{32}$/.test(invitation))
   restored.then(() => {
     if (phase === 'menu' && !modal && !entering) duelMenu(invitation, query.has('party'))
   })
+else if (!invitation) {
+  const request = challenge(query)
+  if (request)
+    restored.then(() => {
+      if (phase === 'menu' && !modal && !entering) openCircuit(request.stop, request.target)
+    })
+}
 
 let clock,
   soundPrompt = false

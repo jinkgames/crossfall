@@ -1,4 +1,5 @@
 import { arenas } from './arenas.js'
+import { runTime } from './circuit.js'
 import { hatCount, stops, wishes } from './journey.js'
 
 export const callsign = (s) =>
@@ -26,6 +27,7 @@ function match(m) {
     other: Math.min(12, count(m.other)),
     kills: mark(m.kills),
     deaths: mark(m.deaths),
+    ...(m.race && !m.friends && runTime(m.run) ? { run: m.run } : {}),
   }
 }
 
@@ -63,6 +65,8 @@ export function profile(raw = {}) {
     reticle: between(raw.reticle, 0, 3, 0),
     kills: mark(raw.kills),
     wins: mark(raw.wins),
+    // Records outlive the eight most recent results. Zero means no win here yet.
+    records: arenas.map((_, i) => runTime(raw.records?.[i])),
     history: Array.isArray(raw.history)
       ? raw.history
           .slice(0, historySize)
@@ -77,13 +81,17 @@ export function profile(raw = {}) {
 export function reconcile(base, local, remote) {
   const next = { ...remote }
   for (const key of Object.keys(base)) {
-    if (key === 'history') continue
+    if (key === 'history' || key === 'records') continue
     if (key === 'wins' || key === 'kills') next[key] += Math.max(0, local[key] - base[key])
     // Checkpoints are ordered, while found letters can arrive in any order.
     else if (key === 'post') next.post = Math.max(local.post, remote.post)
     else if (key === 'keepsakes') next.keepsakes |= local.keepsakes
     else if (local[key] !== base[key]) next[key] = local[key]
   }
+  next.records = local.records.map((time, i) => {
+    const other = remote.records[i]
+    return time && other ? Math.min(time, other) : time || other
+  })
   const events = new Map(remote.history.map((m) => [m.when, m]))
   for (const row of local.history)
     if (!base.history.some((m) => m.when === row.when)) events.set(row.when, row)

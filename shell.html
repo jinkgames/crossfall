@@ -1310,6 +1310,61 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #soundTip{position:fixed;left:50%;top:clamp(49px,10vh,96px);transform:translateX(-50%);z-index:15;background:#081924e8;border:1px solid #ffc27599;padding:7px 12px;border-radius:4px;height:auto;color:#ffdb9d;white-space:nowrap;font:500 clamp(10px,1.86vh,13px) Plex,monospace;letter-spacing:.04em;animation:wakeAudio 9s both}
 @keyframes wakeAudio{0%,4%,100%{opacity:0;visibility:hidden}6%,95%{visibility:visible;opacity:1}}
 #soundTip[hidden]{display:none}
+/* Circuit tickets sit alongside the home controls, keeping Play in place. */
+#daily{padding:0 14px;border:1px solid #ffc37d85;gap:7px;background:linear-gradient(110deg,#372411f0,#131e24e6);color:#ffd69b;font:19px Barlow,sans-serif;letter-spacing:.035em;white-space:nowrap}
+#daily svg{width:21px;height:21px;color:#ffad5a}
+#daily em{font-style:normal}
+#daily.cleared{border-color:#77f0ecb3;color:#b5faf5;background:linear-gradient(110deg,#11454be3,#10232cf0)}
+#daily.cleared svg{color:var(--cyan)}
+@media(hover:hover){#daily:hover{background:#533622}.routeGrid button:hover{color:#fff;background:#325161}}
+@media(max-width:650px),(max-height:580px){#daily{padding-inline:9px;font-size:16px;gap:4px}#daily em{display:none}.head>div{gap:6px}#home .head{gap:12px}}
+@media(max-width:480px){#home #edit{display:none}.head .icon{width:37px;height:37px}#daily{padding-inline:7px}#daily svg{width:17px;height:18px}}
+@media(max-width:374px){#daily span{display:none}#daily svg{width:20px;height:20px}#daily{padding-inline:7px}}
+#panel:has(.travel){width:min(644px,96vw);padding:clamp(15px,3vh,32px)}
+#panel:has(.travel)>.row{margin:0 0 clamp(9px,1.75vh,18px)}
+.travel{position:relative;isolation:isolate;display:flex;justify-content:space-between;align-items:flex-end;min-height:clamp(122px,24vh,228px);overflow:hidden;border-bottom:3px solid #ffa151;background:#17252f;padding:clamp(12px,2.4vh,23px)}
+.travel img,.travel:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.travel:before{content:'';z-index:-1;background:linear-gradient(22deg,#030e15fa 5%,#081624ce 20%,transparent 68%),linear-gradient(90deg,#07131b9e,transparent 78%)}
+.travel small{color:#ffbf81;display:block}
+.travel strong{font:normal clamp(31px,min(6vh,9vw),64px)/1.15 Anton,sans-serif;text-transform:uppercase;display:block;transform:skew(-6deg);text-shadow:0 3px 7px #10192277;margin:.11em auto}
+.travel span{letter-spacing:.04em;font-size:clamp(15px,2.5vh,21px)}
+.travel em{align-self:flex-start;font:normal clamp(31px,min(8vh,13vw),86px)/1 Anton,sans-serif;transform:skew(-6deg);color:#ffffffa1;mix-blend-mode:screen}
+.routeHead,.routeGrid,.timings,.startLine,.finishSlip{display:flex;justify-content:space-between;align-items:center}
+.routeHead{padding:clamp(11px,2.2vh,20px) 0 9px}
+.routeHead small{font-size:clamp(9px,2.7vw,12px)}
+.routeHead small:last-child{color:var(--cyan)}
+.routeGrid{display:grid;grid-template-columns:repeat(10,1fr);gap:min(.7vw,6px)}
+.routeGrid button{position:relative;min-width:0;height:clamp(34px,5.7vh,52px);padding:0;font:clamp(11px,3.4vw,16px) Plex,monospace;color:#c5d7df;background:#152d37;border:1px solid #fff3}
+.routeGrid button.featured:before{content:'';position:absolute;top:-4px;left:50%;width:7px;height:7px;background:#ff9845;transform:translateX(-50%) rotate(45deg);border:1px solid #192b34}
+.routeGrid button.cleared{color:var(--cyan);box-shadow:inset 0 -3px var(--cyan)}
+.routeGrid button[aria-pressed=true]{background:#ffc182;color:#131d24;border-color:#ffca91}
+.timings{margin-top:clamp(10px,2.2vh,20px);gap:12px}
+.timings div{display:flex;align-items:center;justify-content:space-between;flex:1;gap:8px;background:#0d161dcc;border-left:2px solid #74ced0;padding:8px clamp(5px,1.5vw,14px); min-width:0}
+.timings div+div{border-color:#fca962}
+#panel .timings #paceTime{width:9ch;max-width:100%;color:#ffd99e;margin:0;padding:0 2px;text-align:right;border:0;background:transparent;border-bottom:1px solid #f0ad6d96;outline-offset:0;letter-spacing:0}
+#panel .timings #paceTime::placeholder{color:#bdc9cb;opacity:.9;font-size:.78em}
+#panel .timings #paceTime[aria-invalid=true]{border-color:#fd8e82}
+#panel:has([aria-invalid=true]) .routeNote{color:#ffbf9b}
+.timings small{font-size:clamp(10px,2vw,12px);color:#c1d9de;letter-spacing:.06em}
+.timings span,.timings #paceTime,.finishSlip strong{font:500 clamp(16px,3vh,22px) Plex,monospace}
+#panel .routeNote{font-size:clamp(15px,2.4vh,18px);color:#c6d8dc;margin:clamp(8px,1.9vh,18px) 0;line-height:1.25}
+.startLine{gap:10px}
+#panel .startLine :is(.opt,.primary){flex:1;min-width:0;justify-content:center;height:clamp(42px,7.6vh,56px);margin:0;font-size:clamp(16px,4vw,21px);letter-spacing:.035em;padding:0 6px}
+#runLink{width:100%;margin-top:8px}
+#pace{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding:.28em .8em;font-size:clamp(10px,1.5vh,14px);color:#ffcf8a;background:#0a141add;white-space:nowrap}
+#pace.passed{color:#c0cbce}
+.routeHead.complete small:last-child{background:#184950;padding:3px 6px 2px}
+@media(prefers-reduced-motion:no-preference){
+ .travel .arrive{animation:pullIn .42s ease-out}
+ @keyframes pullIn{from{transform:scale(1.06);opacity:.5}}
+ .finishSlip{animation:ink .35s ease-out}
+ @keyframes ink{from{opacity:.1;transform:translateX(-8px)}}
+}
+#panel .finishSlip{grid-column:1/-1;border-left:3px solid var(--cyan);padding:8px 12px;margin-bottom:7px;background:#132f38;gap:10px;flex-wrap:wrap}
+.finishSlip strong{color:var(--cyan)}
+.finishSlip small{letter-spacing:.04em}
+@media(max-width:550px){#panel .timings #paceTime{text-align:left}.timings div{align-items:flex-start;flex-direction:column;gap:2px}.travel em{position:absolute;top:11px;right:12px}.travel small{font-size:10px;max-width:70%}.routeGrid{grid-template-columns:repeat(5,1fr);gap:6px}.routeGrid button{font-size:15px;height:37px}}
+@media(max-height:460px) and (orientation:landscape){#panel:has(.travel){width:min(780px,96vw);display:grid;grid-template-columns:2fr 3fr;gap:6px 13px;padding:10px 13px}#panel:has(.travel)>.row{grid-column:1/-1;margin-bottom:0}.travel{grid-row:2/5;min-height:100%;padding:10px}.travel em{position:absolute;right:10px;top:8px}.travel small{font-size:10px;max-width:75%}.travel strong{font-size:min(5vw,28px)}.routeHead,.timings,.startLine,.routeGrid,.routeNote{grid-column:2/-1;margin:0;padding:0}.routeGrid button{height:30px;font-size:12px}.timings div{flex-direction:column;gap:2px;padding:3px}#panel .timings #paceTime{text-align:center}#panel .routeNote{margin:0;font-size:14px;grid-column:1/2;grid-row:5}#panel .startLine button.opt,#panel .startLine button.primary{font-size:16px;min-width:0;padding:0 3px}.routeGrid{grid-template-columns:repeat(10,1fr);gap:2px}#runLink{grid-column:1/-1}}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -1318,7 +1373,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><span id="entryMark" aria-hidden="true"></span><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
 <div id="hud" class="screen" hidden>
 <div class="mono" hidden id="fps"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas>
-<div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span><div id="track"></div></div>
+<div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span><div id="track"></div><small id="pace" hidden></small></div>
 <div id="feed"></div><div id="letterHUD" hidden></div>
 <div id="vitals"><button id="utility" hidden></button><div id="hpBox"><div id="health"></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="energy"></i></div><div id="funds"></div></div></div>
 <div id="gunBox"><div id="held"></div><div id="ammo"></div><div id="nextItem"></div></div>
@@ -1335,7 +1390,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div id="home" class="screen">
 <div class="shade screen"></div><canvas id="dust"></canvas>
 <div class="head"><button id="player" aria-label="Player profile"><svg viewBox="0 0 48 44"><path d="M1 3h46l-5 8H6zM8 15h15l-4 7h-7zm20 0h12L24 42l-6-10z"/></svg><div><small id="identity">Local profile</small><span id="name"></span></div><span id="edit" data-icon="edit"></span></button>
-<div><button class="icon" id="sound" aria-label="Toggle audio" title="Sound"></button><button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button></div></div>
+<div><button id="daily" aria-label="Daily Circuit" title="Daily Circuit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 2h4M12 2v3m6 2 2-2M12 9v4l-3 2"/><circle cx="12" cy="13" r="8.5"/></svg><span>Daily <em>Circuit</em></span></button><button class="icon" id="sound" aria-label="Toggle audio" title="Sound"></button><button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button></div></div>
 <div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b><span id="rulesName">TEAM ELIMINATION</span></div>
 <div id="menu"><button id="play" class="primary" data-icon="play">Play now</button><button class="plain" id="duel" data-icon="duel">Play with friends</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="story"><svg viewBox="0 0 32 26" aria-hidden="true"><path d="M1 4l12 6 5 7 7-14 6 6-5-2-7 15-8 2z" fill="#ffe2a1"/><path d="M1 4l17 13-7 7zm13 9l1-12 4 10-1 6z" fill="#c68e42"/></svg>Story <span id="storyLabel">The Lost Hours</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
 <footer><div id="stats" class="mono"></div><button id="mapCard"><img id="thumb" alt=""><div><small>Current map</small><strong id="mapName"></strong></div><span data-icon="swap"></span></button></footer></div>

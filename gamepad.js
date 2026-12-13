@@ -47,6 +47,7 @@ function initial(root, screen) {
     )
   if ((screen === 'pause' || screen === 'end') && available(root.querySelector('#go:enabled')))
     return root.querySelector('#go')
+  if (screen === 'circuit') return root.querySelector('#beginRun:enabled') || root.querySelector('#back')
   if (screen === 'confirm') return document.getElementById('back')
   if (screen === 'journal') {
     const first =
