@@ -5,7 +5,7 @@ let ctx,
   world,
   ui,
   bed,
-  wind,
+  activeZone,
   noise,
   motor,
   motorPan,
@@ -28,14 +28,14 @@ let rail,
   nextBreath = 0,
   nextBuoy = 0,
   zone = 0,
-  woods,
   songs,
   indoors = false,
   running = false,
   nextHover = 0
 const bank = new Map(),
   rooms = [],
-  voices = new Set()
+  voices = new Set(),
+  loops = []
 const random = Math.random,
   tau = Math.PI * 2
 function gain(parent, level = 1) {
@@ -54,7 +54,7 @@ export function volume(v, background = 0.7, feedback = 0.8) {
   if (!master) return
   fade(master, v)
   fade(ui, cues)
-  fade(bed, running ? ambience : 0, 0.09)
+  mix(0.09)
 }
 function panTo(node, p) {
   if (!ctx.createStereoPanner) return node
@@ -63,76 +63,153 @@ function panTo(node, p) {
   stereo.connect(node)
   return stereo
 }
-function atmosphere() {
-  wind = gain(bed, 0)
-  motorPan = panTo(bed, 0)
-  motor = gain(motorPan, 0)
-  woods = gain(bed, 0)
-  rainFilter = ctx.createBiquadFilter()
-  rainFilter.type = 'lowpass'
-  rainFilter.Q.value = -4
-  rainFilter.frequency.value = 15500
-  rainFilter.connect(bed)
-  rain = gain(rainFilter, 0)
-  gullPan = panTo(bed, 0)
-  surfPan = panTo(bed, 0)
-  surf = gain(surfPan, 0)
-  railPan = panTo(bed, 0)
-  rail = gain(railPan, 0)
-  railTone = ctx.createOscillator()
-  railTone.frequency.value = 83
-  railTone.connect(gain(rail, 0.072))
-  railTone.start()
-  screened = ctx.createBiquadFilter()
-  screened.type = 'lowpass'
-  screened.frequency.value = 1280
-  screened.Q.value = 0.2
-  screened.connect(world)
-  noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
-  const a = noise.getChannelData(0)
-  for (let i = 0; i < a.length; i++) a[i] = random() * 2 - 1
-  // Independent wind gusts and high spray at opposite ends of the spillway.
-  for (const [bus, pan, hz, depth, speed, v] of [
-    [rail, 0, 186, 78, 1.64, 0.47],
-    [rail, 0, 1210, 430, 0.49, 0.17],
-    [rain, -0.61, 4700, 570, 0.16, 0.067],
-    [rain, 0.77, 2460, 310, 0.13, 0.054],
-    [rain, -0.09, 570, 210, 0.114, 0.093],
-    [surf, -0.44, 830, 625, 0.156, 0.118],
-    [surf, 0.62, 468, 326, 0.116, 0.104],
-    [surf, 0.25, 2300, 1620, 0.151, 0.035],
-    [woods, -0.48, 770, 310, 0.118, 0.11],
-    [woods, 0.68, 2980, 1120, 0.166, 0.022],
-    [wind, -0.53, 380, 165, 0.093, 0.148],
-    [wind, 0.64, 1320, 370, 0.066, 0.062],
-    [motor, 0.26, 244, 48, 0.24, 0.126],
-    [motor, -0.16, 920, 173, 1.73, 0.037],
-  ]) {
-    const src = ctx.createBufferSource(),
-      filter = ctx.createBiquadFilter(),
-      lfo = ctx.createOscillator()
-    src.buffer = noise
-    src.loop = true
-    filter.type = 'bandpass'
-    filter.frequency.value = hz
-    filter.Q.value = 0.85
-    lfo.frequency.value = speed
-    lfo.connect(gain(filter.frequency, depth))
-    lfo.start()
-    src.connect(filter).connect(gain(panTo(bus, pan), v))
-    src.start(0, random() * 3)
+// A fresh bus gives map changes a short crossfade. Schedule every source's
+// release on the audio clock so background timer throttling cannot strand it.
+function mix(time) {
+  const play = running && volumeLevel && ambience
+  if (bed && play && zone === activeZone) {
+    fade(bed, ambience, time)
+    return
   }
-  // Machinery and a slow beating pair under the Foundry vents.
-  for (const [hz, v, pan] of [
-    [60, 0.018, -0.22],
-    [60.46, 0.01, 0.28],
-    [120, 0.009, 0.14],
-    [180.4, 0.003, -0.35],
-  ]) {
-    const o = ctx.createOscillator()
-    o.frequency.value = hz
-    o.connect(gain(panTo(motor, pan), v))
-    o.start()
+  if (bed) {
+    clearTimeout(songs)
+    fade(bed, 0, 0.09)
+    for (const node of loops) node.stop(ctx.currentTime + 0.72)
+    loops.length = 0
+    bed = null
+  }
+  if (!play) return
+  activeZone = zone
+  bed = gain(master, 0)
+  fade(bed, ambience, time)
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
+    const a = noise.getChannelData(0)
+    for (let i = 0; i < a.length; i++) a[i] = random() * 2 - 1
+  }
+  atmosphere(zone)
+}
+function gust(bus, pan, hz, depth, speed, v) {
+  const src = ctx.createBufferSource(),
+    filter = ctx.createBiquadFilter(),
+    lfo = ctx.createOscillator()
+  src.buffer = noise
+  src.loop = true
+  filter.type = 'bandpass'
+  filter.frequency.value = hz
+  filter.Q.value = 0.85
+  lfo.frequency.value = speed
+  lfo.connect(gain(filter.frequency, depth))
+  lfo.start()
+  src.connect(filter).connect(gain(panTo(bus, pan), v))
+  src.start(0, random() * 3)
+  loops.push(src, lfo)
+}
+function atmosphere(map) {
+  if (map === 0 || map === 4) {
+    surfPan = panTo(bed, 0)
+    surf = gain(surfPan, map === 4 ? 1 : 0.5)
+    gust(surf, -0.44, 830, 625, 0.156, 0.118)
+    gust(surf, 0.62, 468, 326, 0.116, 0.104)
+    gust(surf, 0.25, 2300, 1620, 0.151, 0.035)
+    if (map === 0) {
+      const wind = gain(bed, 0.74)
+      gust(wind, -0.53, 380, 165, 0.093, 0.148)
+      gust(wind, 0.64, 1320, 370, 0.066, 0.062)
+    } else gullPan = panTo(bed, 0)
+  }
+  if (map === 3) {
+    railPan = panTo(bed, 0)
+    rail = gain(railPan, 0)
+    railTone = ctx.createOscillator()
+    railTone.frequency.value = 83
+    railTone.connect(gain(rail, 0.072))
+    railTone.start()
+    loops.push(railTone)
+    lastJoint = undefined
+    gust(rail, 0, 186, 78, 1.64, 0.47)
+    gust(rail, 0, 1210, 430, 0.49, 0.17)
+    rainFilter = ctx.createBiquadFilter()
+    rainFilter.type = 'lowpass'
+    rainFilter.Q.value = -4
+    rainFilter.frequency.value = 15500
+    rainFilter.connect(bed)
+    rain = gain(rainFilter)
+    gust(rain, -0.61, 4700, 570, 0.16, 0.067)
+    gust(rain, 0.77, 2460, 310, 0.13, 0.054)
+    gust(rain, -0.09, 570, 210, 0.114, 0.093)
+  }
+  if (map === 1) {
+    motorPan = panTo(bed, 0)
+    motor = gain(motorPan)
+    gust(motor, 0.26, 244, 48, 0.24, 0.126)
+    gust(motor, -0.16, 920, 173, 1.73, 0.037)
+    // Machinery and a slow beating pair under the Foundry vents.
+    for (const [hz, v, pan] of [
+      [60, 0.018, -0.22],
+      [60.46, 0.01, 0.28],
+      [120, 0.009, 0.14],
+      [180.4, 0.003, -0.35],
+    ]) {
+      const o = ctx.createOscillator()
+      o.frequency.value = hz
+      o.connect(gain(panTo(motor, pan), v))
+      o.start()
+      loops.push(o)
+    }
+  }
+  if (map === 3 || map === 4) {
+    const call = () => {
+      const harbor = map === 4
+      const bus = harbor ? gullPan : rain
+      playAmbient(
+        bus,
+        harbor ? 0 : random() * 1.44 - 0.72,
+        harbor
+          ? [
+              [0, 0.37, 1110, 1480, 0.063, 0, 0.11],
+              [0.11, 0.52, 1425, 679, 0.062, 0, 0.06],
+              [0.12, 0.43, 2830, 1320, 0.018, 0, 0.11],
+              [0.49, 0.33, 1360, 1060, 0.031, 0, 0.07],
+            ]
+          : [
+              [0, 1.81, 209, 60, 0.32, 1, 0.061],
+              [0.15, 3.4, 106, 33, 0.43, 1, 0.126],
+              [0.54, 1.68, 470, 61, 0.19, 2, 0.076],
+              [0.86, 3.2, 139, 41, 0.38, 1, 0.28],
+              [1.34, 3.4, 96, 37, 0.39, 1, 0.34],
+            ],
+        0.82 + random() * 0.23,
+      )
+      songs = setTimeout(call, (harbor ? 8500 : 12100) + random() * 9000)
+    }
+    songs = setTimeout(call, 2300 + random() * 3800)
+  }
+  if (map === 2) {
+    const woods = gain(bed)
+    gust(woods, -0.48, 770, 310, 0.118, 0.11)
+    gust(woods, 0.68, 2980, 1120, 0.166, 0.022)
+    const sing = () => {
+      const pan = random() * 1.75 - 0.875
+      const rate = 0.75 + random() * 0.51
+      for (const delay of [0, 0.14, 0.28 + random() * 0.1]) {
+        const voice = ctx.createBufferSource()
+        if (!bank.has('wren'))
+          bank.set(
+            'wren',
+            synth([
+              [0, 0.158, 2390, 3850, 0.057, 0, 0.039],
+              [0.043, 0.139, 3400, 2010, 0.036, 0, 0.009],
+            ]),
+          )
+        voice.buffer = bank.get('wren')
+        voice.playbackRate.value = rate + random() * 0.09
+        voice.connect(panTo(woods, pan))
+        voice.start(ctx.currentTime + delay)
+      }
+      songs = setTimeout(sing, 5400 + random() * 8700)
+    }
+    songs = setTimeout(sing, 800 + random() * 1450)
   }
 }
 // Schedule long, infrequent sounds on the audio thread. A wave and a
@@ -190,7 +267,6 @@ function waterfront(p, yaw, gull) {
   const swell = 0.89 + 0.11 * Math.sin(clock * 1.04) + 0.065 * Math.sin(clock * 1.51)
   fade(surf, (0.33 + near * near * 1.09) * swell, 0.18)
   surfPan.pan?.setTargetAtTime(0.56 * pan, clock, 0.12)
-  if (!ambience || !volumeLevel) return
   if (gull && gullPan.pan) {
     // Keep the call locked to the gliding lead bird through a camera turn.
     const x = gull.x - p.x,
@@ -233,9 +309,9 @@ function waterfront(p, yaw, gull) {
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
 export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100) {
-  if (!ctx || !running || ctx.currentTime < acousticTick) return
+  if (!bed || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
-  if (stamina < 36 && volumeLevel && ambience && ctx.currentTime > nextBreath) {
+  if (stamina < 36 && ctx.currentTime > nextBreath) {
     const effort = (36 - stamina) / 36
     if (!bank.has('exhale'))
       bank.set(
@@ -289,7 +365,7 @@ export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100)
   const joint = Math.floor((train.x - 2.9) / 9.47) + Math.floor((train.x + 2.9) / 9.47)
   const crossed = lastJoint !== undefined && lastJoint !== joint
   lastJoint = joint
-  if (level > 0.024 && crossed && ambience && volumeLevel) {
+  if (level > 0.024 && crossed) {
     if (!bank.has('wheel'))
       bank.set(
         'wheel',
@@ -364,8 +440,11 @@ export function init() {
   master = gain(limiter, volumeLevel)
   world = gain(master)
   ui = gain(master, cues)
-  bed = gain(master, 0)
-  atmosphere()
+  screened = ctx.createBiquadFilter()
+  screened.type = 'lowpass'
+  screened.frequency.value = 1280
+  screened.Q.value = 0.2
+  screened.connect(world)
   air(running, zone)
 }
 export function air(on, map = zone) {
@@ -373,7 +452,7 @@ export function air(on, map = zone) {
   if (zone !== map && ctx) nextBuoy = ctx.currentTime + 2.5
   zone = map
   indoors = map === 1
-  if (!bed) return
+  if (!ctx) return
   if (ctx.createConvolver) {
     const i = +indoors
     rooms[i] ??= impulse(indoors)
@@ -388,69 +467,7 @@ export function air(on, map = zone) {
       world.connect(space).connect(master)
     }
   }
-  fade(bed, on ? ambience : 0, 0.14)
-  fade(wind, map === 0 ? 0.74 : 0, 0.1)
-  fade(rail, 0, 0.09)
-  fade(woods, map === 2 ? 1 : 0, 0.14)
-  fade(surf, map === 4 ? 1 : map === 0 ? 0.5 : 0, 0.23)
-  fade(rain, map === 3 ? 1 : 0, 0.21)
-  clearTimeout(songs)
-  if (on && (map === 3 || map === 4)) {
-    const call = () => {
-      if (!running || zone !== map) return
-      const harbor = map === 4
-      const bus = harbor ? gullPan : rain
-      if (volumeLevel && ambience)
-        playAmbient(
-          bus,
-          harbor ? 0 : random() * 1.44 - 0.72,
-          harbor
-            ? [
-                [0, 0.37, 1110, 1480, 0.063, 0, 0.11],
-                [0.11, 0.52, 1425, 679, 0.062, 0, 0.06],
-                [0.12, 0.43, 2830, 1320, 0.018, 0, 0.11],
-                [0.49, 0.33, 1360, 1060, 0.031, 0, 0.07],
-              ]
-            : [
-                [0, 1.81, 209, 60, 0.32, 1, 0.061],
-                [0.15, 3.4, 106, 33, 0.43, 1, 0.126],
-                [0.54, 1.68, 470, 61, 0.19, 2, 0.076],
-                [0.86, 3.2, 139, 41, 0.38, 1, 0.28],
-                [1.34, 3.4, 96, 37, 0.39, 1, 0.34],
-              ],
-          0.82 + random() * 0.23,
-        )
-      songs = setTimeout(call, (harbor ? 8500 : 12100) + random() * 9000)
-    }
-    songs = setTimeout(call, 2300 + random() * 3800)
-  }
-  if (on && map === 2) {
-    const sing = () => {
-      if (!running || zone !== 2) return
-      const pan = random() * 1.75 - 0.875
-      const rate = 0.75 + random() * 0.51
-      if (volumeLevel && ambience) {
-        for (const delay of [0, 0.14, 0.28 + random() * 0.1]) {
-          const voice = ctx.createBufferSource()
-          if (!bank.has('wren'))
-            bank.set(
-              'wren',
-              synth([
-                [0, 0.158, 2390, 3850, 0.057, 0, 0.039],
-                [0.043, 0.139, 3400, 2010, 0.036, 0, 0.009],
-              ]),
-            )
-          voice.buffer = bank.get('wren')
-          voice.playbackRate.value = rate + random() * 0.09
-          voice.connect(panTo(woods, pan))
-          voice.start(ctx.currentTime + delay)
-        }
-      }
-      songs = setTimeout(sing, 5400 + random() * 8700)
-    }
-    songs = setTimeout(sing, 800 + random() * 1450)
-  }
-  fade(motor, indoors ? 1 : 0, 0.1)
+  mix(0.14)
 }
 // Each layer specifies onset, length, start and end frequency, gain and texture.
 // Texture 0 is a swept sine. 1 and 2 are soft and bright filtered noise.
