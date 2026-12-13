@@ -195,7 +195,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .line input[type=range]{width:100%;margin:0;height:26px;cursor:pointer}
 .line b{text-align:right}
 #panel button{overflow-wrap:anywhere;min-width:0}
-#panel .pair button{padding-inline:5px}
+#panel .pair button{padding-inline:5px;transition-property:background-color,border-color,color,transform}
 #panel .pair:has([data-key=rate]){display:grid;grid-template-columns:1.45fr 1fr 1fr 1fr 1.7fr;gap:6px}
 #panel .pair [data-key=rate]{min-width:0;padding-inline:2px;font-size:clamp(14px,3.9vw,18px)}
 .settingNote{font-size:13px;line-height:1.4;margin:8px 0}
@@ -245,6 +245,15 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #panel .pair [data-key=map]{grid-column:span 2;padding:9px 3px;white-space:nowrap}
 #panel .pair [data-key=map]:nth-child(n+4){grid-column:span 3}
 #panel:has(.scenery) .choice{font-size:clamp(14px,4vw,18px)}
+#panel .pair:has([data-key=diff]){display:grid;grid-template-columns:1fr 1fr 1.18fr 1.18fr .84fr;gap:5px}
+#panel:has(#solo) .choice[data-key=diff]{padding-inline:1px;min-width:0;font-size:clamp(14px,3.7vw,17px)}
+#panel:has(#solo) #skillHint{font-size:13px;margin:6px 0 0}
+@media(max-width:367px){#panel .pair:has([data-key=diff]){grid-template-columns:repeat(6,1fr)}#panel [data-key=diff]{grid-column:span 2}#panel [data-key=diff]:nth-child(n+4){grid-column:span 3}}
+@media(max-width:420px) and (orientation:portrait){
+ #panel:has(#solo) h3{margin-top:14px}
+ #panel:has(#solo) .scenery{height:clamp(90px,16vh,152px);margin-top:12px}
+}
+@media(max-width:290px){#panel .pair:has([data-key=map]){gap:4px}#panel .pair [data-key=map]{padding-inline:0;font-size:13px}}
 @media(max-height:465px){.scenery{height:82px;margin-top:10px}.scenery strong{font-size:24px}.scenery div{padding:10px}}
 @media(max-width:570px) and (orientation:landscape){#topBtns{gap:4px}#topBtns button{width:31px;height:32px}}
 #fps{position:absolute;right:3%;top:17%;background:#0a141ac9;padding:4px 8px}

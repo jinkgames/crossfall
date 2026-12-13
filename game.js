@@ -111,6 +111,15 @@ settings.fovVersion = 2
 const S = settings
 if (![0, 60, 120, 240, -1].includes(S.rate)) S.rate = 0
 if (![100, 200, 500].includes(S.health)) S.health = 100
+// Preserve saved Casual, Regular and Veteran choices (0, 1 and 2).
+const difficulties = [
+  ['Rookie', 'Slow reactions and long pauses.'],
+  ['Casual', 'More breathing room between attacks.'],
+  ['Regular', 'Balanced reactions and movement.'],
+  ['Veteran', 'Quick pursuit and fewer misses.'],
+  ['Elite', 'Fast reactions and relentless pressure.'],
+]
+if (!Number.isInteger(S.diff) || !difficulties[S.diff + 1]) S.diff = 1
 S.name =
   String(S.name)
     .replace(/[^a-z0-9 _.-]/gi, '')
@@ -691,7 +700,8 @@ function pause() {
           (room ? 'Friend duel' : S.size + 'v' + S.size + ' elimination') +
           ' · First to 4 · ' +
           maxHP() +
-          '% HP') +
+          '% HP' +
+          (room ? '' : ' · ' + difficulties[S.diff + 1][0] + ' bots')) +
       '</p>' +
       (roaming
         ? (scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
@@ -764,6 +774,7 @@ function buttons() {
           save()
           refresh()
           if (k == 'map') preview()
+          if (k == 'diff') $('skillHint').textContent = difficulties[S.diff + 1][1]
           if (k == 'quality' || k == 'lens') {
             quality()
             if (k === 'quality') {
@@ -826,12 +837,14 @@ function setup() {
         [5, '5v5'],
         [6, '6v6'],
       ]) +
-      '<h3>Opponent skill</h3>' +
-      opts('diff', [
-        [0, 'Casual'],
-        [1, 'Regular'],
-        [2, 'Veteran'],
-      ]) +
+      '<h3>Bot difficulty</h3><div>' +
+      opts(
+        'diff',
+        difficulties.map(([name], i) => [i - 1, name]),
+      ) +
+      '<p id="skillHint" aria-live="polite">' +
+      difficulties[S.diff + 1][1] +
+      '</p></div>' +
       healthOptions() +
       '<p>One life per round · First to four. Purchases last the match.</p>' +
       option('solo', 'Free roam <b>No bots · No clock</b>') +
@@ -2265,24 +2278,33 @@ function bot(a, dt) {
   a.wait = Math.max(0, a.wait) - dt
   a.nav -= dt
   a.roam -= dt
+  // Scale both teams. A fixed-strength allied squad could clear Rookie
+  // rounds by itself and would rarely survive the Elite opening.
   let p = a.p,
     dir = a.team ? 1 : -1,
-    enemy = a.team ? S.diff : 1
+    skill = a.team ? S.diff : 1 + (S.diff - 1) * 0.68,
+    pace = 1 + (skill - 1) * 0.14
   if (a.think <= 0 || (!a.target?.hp && a.target)) {
-    a.think = 0.095 + rnd() * 0.1
+    a.think = (0.095 + rnd() * 0.1) / pace
     let old = a.target,
       best = 55
     a.target = null
     for (let b of people)
       if (b.team != a.team && b.hp) {
         let d = b.p.distanceTo(p)
+        // Experienced bots stay with a visible opponent unless someone gets closer.
+        if (b === old && skill > 1) d *= 1 - (skill - 1) * 0.14
         if (d < best && !(b === me && time > 86 && atBase()) && canSee(a, b)) {
           best = d
           a.target = b
         }
       }
     if (a.target && old != a.target) {
-      a.wait = Math.max(a.wait, 0.66 + rnd() * 0.45 - enemy * 0.14)
+      // Give players time to surprise a bot approaching from behind.
+      const to = a.target.p
+      const turn = Math.atan2(p.x - to.x, p.z - to.z) - a.yaw
+      const surprise = Math.max(0, -cos(turn)) * (0.3 / pace)
+      a.wait = Math.max(a.wait, 0.66 + rnd() * 0.45 - skill * 0.14 + surprise)
       a.burst = 0
     }
   }
@@ -2296,21 +2318,22 @@ function bot(a, dt) {
     a.yaw = Math.atan2(-v.x, -v.z)
     a.pitch = Math.atan2(b.p.y - p.y, d)
     if (a.roam < 0) {
-      a.roam = 0.56 + rnd() * 1.1
+      a.roam = (0.56 + rnd() * 1.1) / pace
       a.strafe *= -1
     }
     let push = d > 18 ? 1.65 : d < 3 ? -1 : 0.14
-    x = v.x * push + v.z * a.strafe * 1.42
-    z = v.z * push - v.x * a.strafe * 1.42
+    const step = a.strafe * 1.42 * pace
+    x = v.x * push + v.z * step
+    z = v.z * push - v.x * step
     if (a.wait <= 0 && canSee(a, b)) {
       a.pulse = 1
       a.burst++
-      a.wait += a.burst % 4 ? 0.123 : 0.69 + rnd() * 0.49
+      a.wait += a.burst % 4 ? 0.123 : (0.69 + rnd() * 0.49) / pace
       let source = eye(a)
       source.y -= 0.22
       let target = eye(b)
       target.y -= 0.38
-      let chance = (0.31 + enemy * 0.099) * clamp(1.24 - d * 0.027, 0.35, 1) * (b == me ? 0.78 : 1)
+      let chance = (0.31 + skill * 0.099) * clamp(1.24 - d * 0.027, 0.35, 1) * (b == me ? 0.78 : 1)
       let good = rnd() < chance
       if (!good) target.add(vec((rnd() - 0.5) * 3, (rnd() - 0.45) * 2.4, (rnd() - 0.5) * 3))
       let delta = target.sub(source),
@@ -2318,7 +2341,7 @@ function bot(a, dt) {
       delta.normalize()
       let dist = wall(source, delta, length + 2)
       trace(source, delta, Math.min(length, dist), '#ffd78a')
-      if (good && dist >= length - 0.02) damage(a, b, b == me ? 14 + enemy * 2 : 19)
+      if (good && dist >= length - 0.02) damage(a, b, b == me ? 14 + skill * 2 : 19)
       let offset = source.clone().sub(focus.p),
         r = offset.length(),
         pan = soundPan(offset, r)
@@ -2327,7 +2350,7 @@ function bot(a, dt) {
   } else {
     if (a.opening && (p.z * dir > -2 || time < 80)) a.opening = false
     if (a.nav <= 0 || !a.route.length) {
-      a.nav = 0.57 + rnd() * 0.53
+      a.nav = (0.57 + rnd() * 0.53) / pace
       if (a.opening) a.route = route(p, a.lane, dir * 3)
       else {
         let other = people
@@ -2341,7 +2364,7 @@ function bot(a, dt) {
     if (a.route.length) {
       let n = a.route.at(-1),
         d = Math.hypot(n.x - p.x, n.z - p.z),
-        speed = 3.22 + (a.lane + 14) * 0.032
+        speed = 3.22 + (a.lane + 14) * 0.032 + (skill - 1) * 0.14
       x = ((n.x - p.x) * speed) / d
       z = ((n.z - p.z) * speed) / d
       a.yaw = Math.atan2(-x, -z)

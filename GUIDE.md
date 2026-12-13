@@ -51,6 +51,8 @@ The **Frame counter** shows how many frames the game renders per second. Your br
 
 Choose **Play now** for 5v5 elimination against bots. Each round lasts up to 90 seconds. The first team to four wins takes the match. Your purchases last for the match. At timeout the team with more survivors wins. If the counts match, the team with more health left wins. Equal health draws the round. Choose **Match setup** to change the arena, skill level, and squad size. **Free roam** opens any arena without a clock or opponents.
 
+In **Match setup → Bot difficulty**, choose **Rookie**, **Casual**, **Regular**, **Veteran** or **Elite**. Start with Rookie for a slower pace or Regular for the default match. At higher levels opponents react sooner, change direction more often and follow you more closely. Your teammates adjust too, to a lesser extent. Starting health is a separate choice. Crossfall remembers your selection and shows it on pause. Difficulty has no effect on friend duels or Free roam.
+
 If you’re eliminated in a bot match, you can watch a surviving teammate. Click, scroll or use the left and right arrow keys to switch players. On touchscreens tap the scene or **Next**. The camera button and **V** work while spectating.
 
 **Photo mode** is available in Free roam. Press **H** or choose **Pause → Photo mode**. Walk and look around as usual. Press **P** or tap the pause icon and choose **Save photo → Download JPEG** to save a picture at your current rendering resolution. The exported image leaves out the interface, touch controls and first-person gear. Use **H** or **Exit photo mode** to return to normal play.
