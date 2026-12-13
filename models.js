@@ -1,5 +1,6 @@
 import { finish, lightProbe, eyeSpace, noiseTexture } from './finish.js'
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { vec, mesh, group, box, rod, bake } from './world.js'
 const black = 0x161c21,
   steel = 0x374249,
@@ -189,6 +190,11 @@ export function gun(k) {
 }
 // Each section is an elliptical profile with its own centre and radius.
 function loft(g, rows, c, n = 12) {
+  const part = mesh(profile(rows, n), new T.MeshStandardMaterial({ color: c }), g, 0, 0, 0)
+  part.userData.coarse = profile(rows, 8)
+  return part
+}
+function profile(rows, n) {
   let verts = [],
     idx = [],
     uv = []
@@ -208,7 +214,7 @@ function loft(g, rows, c, n = 12) {
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setIndex(idx)
   geo.computeVertexNormals()
-  return mesh(geo, new T.MeshStandardMaterial({ color: c }), g, 0, 0, 0)
+  return geo
 }
 function oval(g, x, y, z, w, h, d, c) {
   let o = mesh(new T.SphereGeometry(1, 12, 8), new T.MeshStandardMaterial({ color: c }), g, x, y, z)
@@ -236,9 +242,34 @@ function limb(g, start, end, r, r1, c) {
   o.quaternion.setFromUnitVectors(vec(0, 1, 0), v.normalize())
   return o
 }
+// Bake two versions from the same pieces. At a distance, keep the shape,
+// team colors and joint origins, but omit stitching, cords and bevels.
+const plain = new T.BoxGeometry(),
+  round = new T.SphereGeometry(1, 6, 4)
 function ready(g) {
+  const pieces = g.children.slice()
   bake(g, false)
   let o = g.children[0]
+  const proxy = group()
+  for (const part of pieces) {
+    const { type, parameters } = part.geometry
+    if (part.userData.coarse) part.geometry = part.userData.coarse
+    else if (type === 'BoxGeometry' || type === 'RoundedBoxGeometry') {
+      const { x, y, z } = part.scale
+      if (Math.max(x * y, y * z, x * z) < 0.0036) continue
+      part.geometry = plain
+    } else if (type === 'SphereGeometry') {
+      if (part.scale.length() < 0.088) continue
+      part.geometry = round
+    } else if (type === 'CylinderGeometry') {
+      const { radiusTop, radiusBottom, height } = parameters
+      if (radiusTop < 0.016) continue
+      part.geometry = new T.CylinderGeometry(radiusTop, radiusBottom, height, 6, 1, true)
+    }
+    proxy.add(part)
+  }
+  bake(proxy, false)
+  o.geometry.userData.distant = proxy.children[0].geometry
   o.material = finish(o.material, 'agent')
   o.receiveShadow = true
   return g
@@ -519,6 +550,22 @@ function rig(enemy) {
   })
   return { torso, legs }
 }
+// A rigid joint per vertex keeps the entire distant figure to a single
+// draw. The same transforms drive its feet, cloth, reflection and shadow.
+function silhouette(joints) {
+  const shapes = joints.map((joint) => joint.geometry.userData.distant)
+  const merged = mergeGeometries(shapes)
+  const bones = new Uint8Array(merged.attributes.position.count)
+  let base = 0
+  for (const [i, shape] of shapes.entries()) {
+    const n = shape.attributes.position.count
+    bones.fill(i, base, base + n)
+    base += n
+  }
+  merged.setAttribute('joint', new T.BufferAttribute(bones, 1))
+  merged.boundingSphere = new T.Sphere(vec(0, 0.84, 0), 1.52)
+  return merged
+}
 let shadowMap
 export function soldier(p, enemy) {
   let src = (templates[enemy] ??= rig(enemy)),
@@ -547,9 +594,23 @@ export function soldier(p, enemy) {
     0,
   )
   blob.rotation.x = -Math.PI / 2
-  let proxy = (simplified[enemy] ??= distant(enemy)).clone()
+  const joints = []
+  root.traverse((o) => {
+    if (o.isMesh) joints.push(o)
+  })
+  // Local transforms keep frustum culling in the same space as the near rig.
+  const pose = joints.map(() => new T.Matrix4())
+  const material = new T.MeshStandardMaterial({ vertexColors: true })
+  material.userData.pose = pose
+  const proxy = new T.Mesh((src.skin ??= silhouette(joints)), finish(material, 'agent'))
+  const inverse = new T.Matrix4()
+  proxy.onBeforeRender = () => {
+    inverse.copy(root.matrixWorld).invert()
+    for (let i = 0; i < joints.length; i++) pose[i].multiplyMatrices(inverse, joints[i].matrixWorld)
+  }
+  proxy.receiveShadow = true
   root.add(proxy)
-  return { root, body, legs, blob, proxy, head: body.children[1], arms: body.children[2] }
+  return { root, body, legs, blob, proxy, joints, head: body.children[1], arms: body.children[2] }
 }
 // The floor under a boot can be one or two treads below the collider.
 function tread(a, x, z, arc, blocks) {
@@ -606,26 +667,6 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
   const dip = (-0.029 * speed - 0.041 * weight - 0.176 * m.downhill) * (1 - 0.57 * a.low) + 0.84 * m.heel
   a.proxy.visible = far
   a.body.visible = a.legs[0].visible = a.legs[1].visible = !far
-  if (far) {
-    const torso = a.proxy.children[0]
-    torso.rotation.set(m.pitch * 0.35, m.turn * 0.48, -m.lean * 0.052, 'YXZ')
-    torso.position.set(0, -0.89, -0.036).applyQuaternion(torso.quaternion)
-    torso.position.x += 0.036 * transfer
-    torso.position.y += 0.89 + dip
-    torso.position.z += 0.036
-    for (let i = 0; i < 2; i++) {
-      const l = a.proxy.children[i + 1],
-        s = i ? 1 : -1
-      const swing = -s * Math.cos(t + 0.41) * speed
-      l.position.set(s * 0.114, 0.89 + dip + 0.08 * m.air, 0.036)
-      l.rotation.set(
-        swing * m.drive * 0.42 + s * (0.127 * (1 - speed) + 0.36 * m.air),
-        s * 0.09,
-        s * 0.113 + swing * m.lean * 0.32,
-      )
-    }
-    return
-  }
   // The pelvis stays between the hip joints even at the limits of look pitch.
   // Let the neck and arms finish the turn while the pack follows the spine.
   const angle = T.MathUtils.lerp(
@@ -697,74 +738,9 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0) {
       yaw,
       toe,
     )
-    if (contact && !a.p.y && (plant === s || plant === 'both')) {
+    if (contact && !far && !a.p.y && (plant === s || plant === 'both')) {
       const force = plant === 'both' ? 1.3 : Math.min(1.11, 0.36 + 0.126 * a.speed)
       contact(boot.localToWorld(vec(0, -0.117, -0.046)), force)
     }
   }
 }
-// Silhouette rig for distant figures. Three draws and no per-pixel fabric pass.
-function distant(enemy) {
-  let g = group(),
-    s = enemy ? 0xa87d50 : 0x4d6173,
-    h = enemy ? 0x594935 : 0x273845,
-    c = enemy ? 0xff691f : 0x3fdcff
-  loft(
-    g,
-    [
-      [0.79, 0, 0, 0.174, 0.115],
-      [0.96, 0, 0, 0.194, 0.157],
-      [1.1, 0, 0, 0.169, 0.151],
-      [1.375, 0, -0.03, 0.249, 0.184],
-      [1.46, 0, -0.07, 0.172, 0.12],
-    ],
-    s,
-    8,
-  )
-  box(g, 0, 1.21, -0.01, 0.383, 0.431, 0.43, h)
-  box(g, 0, 1.28, 0.212, 0.283, 0.28, 0.102, h)
-  box(g, 0, 1.37, 0.269, 0.16, 0.05, 0.014, c)
-  loft(
-    g,
-    [
-      [1.421, 0, -0.097, 0.085, 0.08],
-      [1.627, 0, -0.09, 0.136, 0.143],
-      [1.735, 0, -0.09, 0.143, 0.151],
-      [1.804, 0, -0.09, 0.082, 0.097],
-    ],
-    h,
-    8,
-  )
-  box(g, 0, 1.623, -0.231, 0.227, 0.052, 0.047, c)
-  for (let i of [-1, 1]) {
-    let elbow = vec(0.246 * i, 1.19, -0.197)
-    rod(g, vec(0.223 * i, 1.406, -0.045), elbow, 0.105, s, 0.071, 7)
-    rod(g, vec(0.227 * i, 1.369, -0.073), vec(0.234 * i, 1.288, -0.117), 0.106, c, 0.102, 7)
-    rod(g, elbow, vec(0.038, 1.325, -0.412 + i * 0.127), 0.074, h, 0.064, 6)
-  }
-  box(g, 0.051, 1.377, -0.477, 0.103, 0.126, 0.567, black)
-  box(g, 0.051, 1.459, -0.318, 0.069, 0.088, 0.153, black)
-  bake(g, false)
-  let legs = [-1, 1].map((s) => {
-    let l = group()
-    loft(
-      l,
-      [
-        [-0.88, 0, 0, 0.066, 0.078],
-        [-0.52, 0, 0, 0.084, 0.105],
-        [-0.43, 0, -0.055, 0.081, 0.099],
-        [-0.234, 0, -0.01, 0.096, 0.122],
-        [0.03, 0, 0, 0.113, 0.112],
-      ],
-      h,
-      7,
-    )
-    box(l, 0, -0.84, -0.06, 0.142, 0.105, 0.28, black)
-    bake(l, false)
-    return l
-  })
-  for (let x of [g, ...legs]) x.children[0].material = new T.MeshLambertMaterial({ vertexColors: true })
-  g.add(...legs)
-  return g
-}
-const simplified = []

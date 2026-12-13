@@ -454,9 +454,9 @@ function init() {
     hand.add(flash)
   }
   decals.count = 0
-  // Include the near and distant character materials in the loading pass,
-  // even when everyone spawns behind cover or outside the first view.
+  // Include both teams in the loading pass, even if they spawn behind cover.
   for (let a of people) {
+    a.proxy.material.dispose()
     scene.remove(a.root)
     dispose(a.blob)
   }
@@ -2590,7 +2590,6 @@ function render() {
     }
     a.root.position.y -= a.rise
     a.root.scale.y = 1
-    a.proxy.scale.y = 1 - a.low * 0.29
     const collapse = a.hp ? 0 : T.MathUtils.smoothstep(1 - a.dying / 0.55, 0, 1)
     a.root.rotation.set(-collapse * 1.13, wearer ? a.yaw : a.anim.yaw, collapse * 0.53, 'YXZ')
     pose(

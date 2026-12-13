@@ -11,16 +11,18 @@ export function shadows(renderer) {
   // Actors share their rig geometry. Send each part once with the world
   // transforms for its visible poses, including the first-person shadow.
   const casters = new T.Scene()
-  const batches = new Map()
-  function cast(node) {
-    if (!node.isMesh) return
-    let batch = batches.get(node.geometry)
+  const batches = []
+  function cast(node, index) {
+    // The light atlas only needs the silhouette, even close to the camera.
+    // Both teams use the same shapes and joint order. The color attribute
+    // differs, but the depth material has no use for it.
+    let batch = batches[index]
     if (!batch) {
-      batch = new T.InstancedMesh(node.geometry, silhouettes, 12) // up to 6v6
+      batch = new T.InstancedMesh(node.geometry.userData.distant, silhouettes, 12) // up to 6v6
       batch.frustumCulled = false
       batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
       batch.count = 0
-      batches.set(node.geometry, batch)
+      batches[index] = batch
       casters.add(batch)
     }
     batch.setMatrixAt(batch.count++, node.matrixWorld)
@@ -28,7 +30,11 @@ export function shadows(renderer) {
   let atlas
   renderer.domElement.addEventListener('webglcontextlost', () => {
     atlas?.dispose()
-    for (const batch of batches.values()) batch.dispose()
+    silhouettes.dispose()
+    for (const batch of batches) {
+      batch.geometry.dispose()
+      batch.dispose()
+    }
   })
   return function draw(people, sun, resolution) {
     texel.value = 0
@@ -45,13 +51,13 @@ export function shadows(renderer) {
     light.lookAt(0, 0, 0)
     light.updateMatrixWorld()
     transform.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-    for (const batch of batches.values()) batch.count = 0
+    for (const batch of batches) batch.count = 0
     for (const actor of people) {
       if (!actor.hp && actor.dying <= 0) continue
       actor.root.updateMatrixWorld(true)
-      for (const part of actor.root.children) part.traverseVisible(cast)
+      actor.joints.forEach(cast)
     }
-    for (const batch of batches.values()) {
+    for (const batch of batches) {
       batch.visible = batch.count > 0
       if (batch.visible) batch.instanceMatrix.needsUpdate = true
     }

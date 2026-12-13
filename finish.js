@@ -72,7 +72,9 @@ export function finish(material, style, marks) {
   material.roughness = held ? 0.46 : 0.82
   material.metalness = held ? 0.36 : 0.04
   if (marks) material.addEventListener('dispose', () => marks.dispose())
-  material.customProgramCacheKey = () => (marks ? style + '-floor' : style)
+  const pose = material.userData.pose
+  material.customProgramCacheKey = () =>
+    pose ? 'distant' + pose.length : marks ? style + '-floor' : style
   material.onBeforeCompile = (s) => {
     s.uniforms.patina = { value: noiseTexture() }
     if (!held) s.uniforms.bounce = visibility
@@ -105,9 +107,21 @@ export function finish(material, style, marks) {
      : ''
  }
  rawPoint=position; faceN=normal;localUV=uv;
- probe=(modelMatrix*vec4(position+normal*.28,1.)).xyz;
+ probe=(modelMatrix*vec4(transformed+objectNormal*.28,1.)).xyz;
  `,
       )
+    if (pose) {
+      // These joints are rigid. Fetch one local transform per vertex.
+      s.uniforms.joints = { value: pose }
+      s.vertexShader =
+        `attribute float joint;uniform mat4 joints[${pose.length}];\n` +
+        s.vertexShader
+          .replace(
+            '#include <beginnormal_vertex>',
+            'mat4 bone=joints[int(joint)];vec3 objectNormal=mat3(bone)*normal;',
+          )
+          .replace('#include <begin_vertex>', 'vec3 transformed=(bone*vec4(position,1.)).xyz;')
+    }
     s.fragmentShader =
       (marks ? 'uniform sampler2D markings;\n' : '') +
       (held
