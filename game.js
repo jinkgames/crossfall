@@ -1,3 +1,4 @@
+import { arenas } from './arenas.js'
 import * as race from './race.js'
 import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
@@ -129,7 +130,7 @@ S.name =
     .replace(/[^a-z0-9 _.-]/gi, '')
     .slice(0, 14) || 'Rookie'
 mobile = S.touch === undefined ? touchDevice : !!S.touch
-const maps = ['Spillway', 'Foundry', 'Alder Mill', 'Night Line', 'Sunport']
+const maps = arenas.map((arena) => arena.name)
 if (!Number.isInteger(S.map) || !maps[S.map]) S.map = 0
 const save = () => {
   try {
@@ -815,16 +816,9 @@ function buttons() {
 function refreshScenery() {
   const area = $('area')
   if (!area) return
-  const captions = [
-    'Hydroelectric yard',
-    'West casting hall',
-    'Highland sawmill',
-    'Central station  /  Rain',
-    'South quay  /  Clear',
-  ]
   area.src = $('thumb').src
   $('location').textContent = maps[S.map]
-  $('areaType').textContent = captions[S.map]
+  $('areaType').textContent = arenas[S.map].caption
   if (!reduced.matches)
     area.animate?.(
       [
@@ -2421,7 +2415,8 @@ function player(dt) {
     Math.abs(Math.abs(a.p.x) - 18) < 0.69 &&
     Math.abs(Math.abs(a.p.z) - 16.94) < 0.42 &&
     vz * s < -0.45 &&
-    a.p.y < roof
+    a.p.y < roof &&
+    blocks.some((b) => b.max.y === roof && overlap(b, a.p.x, 16.05 * s, 0))
   ) {
     a.vy = 4.5
     if (a.p.y + dt * 4.5 >= roof) {

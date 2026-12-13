@@ -1,3 +1,4 @@
+import { arenas, slug } from './arenas.js'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
@@ -25,7 +26,8 @@ const result = await build({
   write: false,
   target: 'es2020',
 })
-const previews = ['spillway', 'foundry', 'alder-mill', 'night-line', 'sunport']
+const previews = arenas
+  .map(slug)
   .map((id) => fs.readFileSync('screens/previews/level-' + id + '.jpg').toString('base64'))
   .join(',')
 const js = result.outputFiles[0].text
@@ -47,7 +49,14 @@ if (fs.existsSync('.openai/hosting.json'))
   fs.copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json')
 else fs.writeFileSync('dist/.openai/hosting.json', JSON.stringify({ d1: 'DB' }))
 fs.cpSync('drizzle', 'dist/drizzle', { recursive: true })
+const worker = await build({
+  entryPoints: ['worker.js'],
+  bundle: true,
+  format: 'esm',
+  write: false,
+  target: 'es2020',
+})
 fs.writeFileSync(
   'dist/server/index.js',
-  'const GAME_PAGE=' + JSON.stringify(read('dist/index.html')) + ';\n' + read('worker.js'),
+  'const GAME_PAGE=' + JSON.stringify(read('dist/index.html')) + ';\n' + worker.outputFiles[0].text,
 )

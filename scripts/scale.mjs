@@ -1,3 +1,4 @@
+import { arenas } from '../arenas.js'
 // Local correctness and throughput exercise. Never sends traffic to a site.
 import { duel } from '../worker.js'
 import { adapter } from './db.mjs'
@@ -8,7 +9,7 @@ const rooms = Array.from({ length: 250 }, (_, i) => ({
   id: key(),
   host: key(),
   guest: key(),
-  map: i % 5,
+  map: i % arenas.length,
 }))
 const timings = []
 async function action(row, host, action, seq) {

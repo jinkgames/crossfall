@@ -1,3 +1,4 @@
+import { arenas } from '../arenas.js'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 const h = () => randomBytes(16).toString('hex')
@@ -16,7 +17,7 @@ async function call(action, who, body = {}, expect = 200) {
   assert.equal(resp.status, expect)
   return resp.json()
 }
-for (let map of [0, 1, 2, 3, 4]) {
+for (let map of arenas.keys()) {
   id = h()
   await call('create', key, { map })
   let info = await call('join', guest)

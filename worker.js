@@ -1,3 +1,4 @@
+import { arenas } from './arenas.js'
 // Bounded two-seat rendezvous. Only the latest state of each seat is retained.
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -29,7 +30,7 @@ export async function duel(request, db) {
       id,
       key,
       now,
-      [0, 1, 2, 3, 4].includes(msg.map) ? msg.map : 0,
+      Number.isInteger(msg.map) && arenas[msg.map] ? msg.map : 0,
       now,
     ).run()
     return reply({ ok: true })

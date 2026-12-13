@@ -1,6 +1,7 @@
 // WebGL 2 bridge for scripts/renderer.cpp. All passes share a single context.
 // Fail open to direct rendering on WebViews without Wasm or linear HDR targets.
 import * as T from 'three'
+import { arenas } from './arenas.js'
 import { multisample, visibility, lightProbe, eyeSpace, canopy, cameraToLight } from './finish.js'
 
 function loadRenderer(gpu) {
@@ -118,7 +119,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
       if (!canopy.value) return
       u.eyeInverse.value.copy(camera.projectionMatrixInverse)
       u.sunInEye.value.copy(sun.position).transformDirection(camera.matrixWorldInverse)
-      const zone = world.userData.district.value
+      const zone = arenas[world.userData.district.value].grade
       u.sunlight.value.copy(sun.color).multiplyScalar(zone === 2 ? 0.0095 : zone === 1 ? 0.005 : 0.0023)
       u.sceneZ.value = targets[a].depthTexture
       medium = targets[id]
@@ -284,7 +285,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
       try {
         shaders[3].uniforms.rain.value.set(time, zone === 3 && lens === 2 ? water : 0)
         medium = null
-        engine.frame(w, h, mode, zone, +foreground, lens === 2 ? 1 : 0.35)
+        engine.frame(w, h, mode, arenas[zone].grade, +foreground, lens === 2 ? 1 : 0.35)
       } catch (e) {
         console.warn('GPU fallback', e.message)
         hdr = false

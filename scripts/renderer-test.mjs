@@ -1,3 +1,4 @@
+import { arenas, slug } from '../arenas.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
@@ -42,12 +43,12 @@ assert(data[probe(0, 3, 0)] > 0)
 assert(data[probe(0, 2, 0) + 1] > 110)
 assert.equal(data[probe(0, 5, 0) + 1], 0)
 assert.equal(data[probe(11, 2, 11) + 1], 0)
-for (let map = 0; map < 5; map++)
+for (const { grade } of arenas)
   for (let mode = 0; mode <= 3; mode++) {
     calls.length = 0
-    mod.frame(845, 391, mode, map, 1, 1)
+    mod.frame(845, 391, mode, grade, 1, 1)
     assert.deepEqual(calls[0], ['geometry', mode ? 1 : 0, 1])
-    const scattering = mode >= 2 && [1, 2, 4].includes(map)
+    const scattering = mode >= 2 && [1, 2, 4].includes(grade)
     assert.equal(calls.length, mode ? (scattering ? 8 : 7) : 1)
     if (scattering) assert.deepEqual(calls[1].slice(0, 3), [4, 7, 1])
     assert.equal(calls.at(-1)[1], 0)
@@ -114,13 +115,13 @@ for (let k = 0; k < 10; k++) {
   assert.equal(model.children.length, k >= 2 && k < 8 ? 2 : 1)
 }
 const page = readFileSync('dist/index.html', 'utf8')
-for (const map of ['night-line', 'alder-mill', 'foundry', 'spillway', 'sunport']) {
+for (const map of arenas.map(slug)) {
   assert(page.includes(readFileSync('screens/previews/level-' + map + '.jpg').toString('base64')))
 }
-console.log('PASS • indexed batches, all ten first-person models, five embedded previews')
+console.log('PASS • indexed batches, all ten first-person models, embedded arena previews')
 
 const { world } = await import('../world.js')
-for (let map = 0; map < 5; map++) {
+for (const map of arenas.keys()) {
   const { root, animate } = world(new T.Scene(), map, true)
   animate?.(1.7)
   root.updateMatrixWorld(true)
@@ -139,4 +140,4 @@ for (let map = 0; map < 5; map++) {
   })
   assert(meshes > 0)
 }
-console.log('PASS • animated scene transforms, vertex positions and indices in five arenas')
+console.log('PASS • animated scene transforms, vertex positions and indices in all arenas')
