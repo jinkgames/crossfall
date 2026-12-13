@@ -1,38 +1,29 @@
 import * as T from 'three'
 import { noiseTexture, visibility } from './finish.js'
-// Batch flexible surfaces in a single draw call per material. Per-vertex
+// Batch flexible surfaces by material and area. Per-vertex
 // weights pin leaf bases and fabric seams in place, even in strong gusts.
 export function foliage(root, shade = false) {
-  const xyz = [],
-    rgb = [],
-    weight = [],
-    tri = [],
-    time = { value: 0 },
+  const cells = []
+  let cell
+  function region(key = 0) {
+    cell = cells[key] ??= { xyz: [], rgba: [], tri: [] }
+  }
+  region()
+  const half = T.DataUtils.toHalfFloat
+  const time = { value: 0 },
     visitor = { value: new T.Vector3(0, 100, 0) }
   const vertex = (p, c, w) => {
+    const { xyz, rgba } = cell
     xyz.push(p[0], p[1], p[2])
-    rgb.push(c.r, c.g, c.b)
-    weight.push(w)
-    return weight.length - 1
+    // Store the wind weight alongside linear HDR color. Leave positions
+    // at full precision so the edges of thin blades meet as they bend.
+    rgba.push(half(c.r), half(c.g), half(c.b), half(w))
+    return xyz.length / 3 - 1
   }
   function face(a, b, c) {
-    tri.push(a, b, c)
+    cell.tri.push(a, b, c)
   }
   function build() {
-    const g = new T.BufferGeometry()
-    for (const [k, a, n] of [
-      ['position', xyz, 3],
-      ['color', rgb, 3],
-      ['swing', weight, 1],
-    ])
-      g.setAttribute(k, new T.Float32BufferAttribute(a, n))
-    g.setIndex(tri)
-    // The animation callback outlives this build. Release the scratch
-    // arrays now that Three owns the typed vertex and index buffers.
-    xyz.length = rgb.length = weight.length = tri.length = 0
-    // For the field, derive the face normal after wind and foot contact
-    // on the GPU. Most of its triangles are thinner than a pixel.
-    if (shade) g.computeVertexNormals()
     const m = new T.MeshLambertMaterial({
       flatShading: !shade,
       vertexColors: true,
@@ -44,11 +35,12 @@ export function foliage(root, shade = false) {
       shader.uniforms.season = time
       shader.uniforms.visitor = visitor
       shader.vertexShader =
-        'uniform vec3 visitor;uniform float season;attribute float swing;\n' +
-        shader.vertexShader.replace(
+        'uniform vec3 visitor;uniform float season;\n' +
+        shader.vertexShader.replace('#include <color_vertex>', 'vColor = vec4(color.rgb, 1.);').replace(
           '#include <begin_vertex>',
           `
       #include <begin_vertex>
+      float swing=color.a;
       float d=dot(position.xz,vec2(.71,.42));
       float gust=sin(d+season*1.91)+.42*sin(d*2.21+season*3.5);
       transformed.xz+=swing*vec2(gust,.39*sin(season*1.5+d*2.4));
@@ -95,10 +87,24 @@ export function foliage(root, shade = false) {
             )
       }
     }
-    const o = new T.Mesh(g, m)
-    o.castShadow = shade
-    o.receiveShadow = true
-    root.add(o)
+    for (const part of cells) {
+      if (!part?.tri.length) continue
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', new T.Float32BufferAttribute(part.xyz, 3))
+      g.setAttribute('color', new T.Float16BufferAttribute(part.rgba, 4))
+      g.setIndex(part.tri)
+      if (shade) g.computeVertexNormals()
+      g.computeBoundingSphere()
+      g.boundingSphere.radius += 0.72 // allow for gusts and foot contact
+      const o = new T.Mesh(g, m)
+      o.renderOrder = 1 // let walls and trunks fill depth first
+      o.castShadow = shade
+      o.receiveShadow = true
+      root.add(o)
+    }
+    // The callbacks outlive construction, so drop the original arrays.
+    cells.length = 0
+    cell = null
     return (t, player) => {
       if (player) visitor.value.copy(player)
       time.value = t
@@ -223,15 +229,20 @@ export function foliage(root, shade = false) {
       }
     }
   }
-  return { build, vertex, face, palm, pennant, ivy, litter }
+  return { build, vertex, face, palm, pennant, ivy, litter, region }
 }
 
-export function meadow({ build, vertex, face, litter }, r, cheap, distance, covered) {
+export function meadow({ build, vertex, face, litter, region }, r, cheap, distance, covered) {
+  // Each patch stays in one region. The smaller buffers fit 16-bit
+  // indices, and Three can skip whole sections behind the camera.
+  const n = cheap ? 2 : 3
+  const area = (x, z) => region(1 + Math.floor((x / 42 + 0.5) * n) + n * Math.floor((z / 56 + 0.5) * n))
   for (let patch = 0; patch < (cheap ? 2300 : 4180); patch++) {
     const x = r() * 41 - 20.5,
       z = r() * 55 - 27.5,
       d = distance(x, z)
     if (d < 0.76 + r() * 0.86 || covered(x, z)) continue
+    area(x, z)
     const light = 0.76 + 0.23 * Math.sin(x * 1.84 + z * 0.7) * Math.cos(z * 1.41) + 0.28 * r()
     const base =
       (0.09 + r() * 0.32) *
@@ -354,6 +365,7 @@ export function meadow({ build, vertex, face, litter }, r, cheap, distance, cove
       z = r() * 55 - 27.5,
       a = r() * 6.28
     if (covered(x, z)) continue
+    area(x, z)
     const wood = new T.Color([0x60412a, 0x94683b, 0xb68741, 0x604420][i % 4]).multiplyScalar(
       0.5 + r() * 0.71,
     )
