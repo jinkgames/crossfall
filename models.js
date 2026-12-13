@@ -420,6 +420,9 @@ function rig(enemy) {
   ready(head)
   head.children[0].position.set(0, -1.455, 0.093)
   head.position.set(0, 1.455, -0.093)
+  b(-0.153, 1.402, 0.201, 0.02, 0.36, 0.021, black).rotation.z = 0.09
+  // Rotate the paired arms around the shoulder line independently of the pack.
+  const arms = group()
   for (const s of [-1, 1]) {
     b(s * 0.13, 1.44, -0.02, 0.074, 0.057, 0.256, web)
     b(s * 0.15, 1.224, 0.268, 0.032, 0.294, 0.021, black).rotation.x = -0.14
@@ -427,30 +430,32 @@ function rig(enemy) {
     let shoulder = [s * 0.219, 1.378, -0.044],
       elbow = s > 0 ? [0.299, 1.186, -0.207] : [-0.167, 1.172, -0.263],
       fist = s > 0 ? [0.081, 1.334, -0.315] : [0.016, 1.369, -0.576]
-    oval(torso, ...shoulder, 0.102, 0.102, 0.11, suit)
-    limb(torso, shoulder, elbow, 0.097, 0.074, suit)
+    oval(arms, ...shoulder, 0.102, 0.102, 0.11, suit)
+    limb(arms, shoulder, elbow, 0.097, 0.074, suit)
     let v = vec(...elbow).sub(vec(...shoulder))
     rod(
-      torso,
+      arms,
       vec(...shoulder).addScaledVector(v, 0.24),
       vec(...shoulder).addScaledVector(v, 0.49),
       0.101,
       band,
       0.095,
     )
-    oval(torso, ...elbow, 0.078, 0.081, 0.083, gear)
-    limb(torso, elbow, fist, 0.074, 0.054, suit)
-    oval(torso, ...fist, 0.06, 0.068, 0.076, black)
+    oval(arms, ...elbow, 0.078, 0.081, 0.083, gear)
+    limb(arms, elbow, fist, 0.074, 0.054, suit)
+    oval(arms, ...fist, 0.06, 0.068, 0.076, black)
   }
-  b(-0.153, 1.402, 0.201, 0.02, 0.36, 0.021, black).rotation.z = 0.09
-  b(0.075, 1.408, -0.307, 0.084, 0.105, 0.476, black)
-  b(0.045, 1.409, -0.561, 0.074, 0.078, 0.286, steel)
-  b(0.076, 1.453, -0.23, 0.085, 0.081, 0.153, black)
-  b(0.065, 1.499, -0.382, 0.058, 0.073, 0.1, black)
-  b(0.055, 1.296, -0.436, 0.065, 0.165, 0.088, black).rotation.x = 0.14
-  rod(torso, vec(0.045, 1.41, -0.67), vec(0.045, 1.41, -0.851), 0.019, black)
+  box(arms, 0.075, 1.408, -0.307, 0.084, 0.105, 0.476, black)
+  box(arms, 0.045, 1.409, -0.561, 0.074, 0.078, 0.286, steel)
+  box(arms, 0.076, 1.453, -0.23, 0.085, 0.081, 0.153, black)
+  box(arms, 0.065, 1.499, -0.382, 0.058, 0.073, 0.1, black)
+  box(arms, 0.055, 1.296, -0.436, 0.065, 0.165, 0.088, black).rotation.x = 0.14
+  rod(arms, vec(0.045, 1.41, -0.67), vec(0.045, 1.41, -0.851), 0.019, black)
+  ready(arms)
+  arms.position.set(0, 1.378, -0.044)
+  arms.children[0].position.copy(arms.position).negate()
   ready(torso)
-  torso.add(head)
+  torso.add(head, arms)
   const legs = [-1, 1].map((s) => {
     let thigh = group(),
       calf = group()
@@ -592,7 +597,7 @@ function legPose(thigh, x, y, z, yaw, toe) {
   return boot
 }
 
-export function pose(a, far, blocks, contact) {
+export function pose(a, far, blocks, contact, reloadTilt = 0) {
   const m = a.anim,
     t = a.walk,
     plant = m.plant
@@ -607,9 +612,10 @@ export function pose(a, far, blocks, contact) {
   if (far) {
     const torso = a.proxy.children[0]
     torso.rotation.set(m.pitch * 0.35, m.turn * 0.48, -m.lean * 0.052, 'YXZ')
-    torso.position.set(0, -1.18, 0).applyQuaternion(torso.quaternion)
+    torso.position.set(0, -0.89, -0.036).applyQuaternion(torso.quaternion)
     torso.position.x += 0.036 * transfer
-    torso.position.y += 1.18 + dip
+    torso.position.y += 0.89 + dip
+    torso.position.z += 0.036
     for (let i = 0; i < 2; i++) {
       const l = a.proxy.children[i + 1],
         s = i ? 1 : -1
@@ -623,28 +629,37 @@ export function pose(a, far, blocks, contact) {
     }
     return
   }
-  const angle = m.pitch * 0.67 - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air
-  const turn = Math.sin(t) * 0.087 * speed + m.turn * 0.47
+  // The pelvis stays between the hip joints even at the limits of look pitch.
+  // Let the neck and arms finish the turn while the pack follows the spine.
+  const angle =
+    m.pitch * (m.pitch < 0 ? 0.17 : 0.29) - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air
+  const twist = Math.sin(t) * 0.087 * speed
   const roll = transfer * 0.031 - m.lean * 0.048 - m.turn * 0.09
-  a.body.rotation.set(angle, turn, roll, 'YXZ')
-  const head = a.body.children[1]
+  a.body.rotation.set(angle, twist + m.turn * 0.47, roll, 'YXZ')
+  const hip = a.body.position.set(0, -0.92, -0.054).applyQuaternion(a.body.quaternion)
+  hip.x += transfer * 0.026
+  hip.y += 0.884 - 0.426 * a.low + dip + Math.sin(m.breath) * 0.007 - 0.023 * m.air - a.alert * 0.16
+  hip.z += 0.054
+  const [, head, arms] = a.body.children
   const glance = 0.029 * Math.sin(0.63 * m.breath) * (1 - speed)
   head.rotation.set(
-    0.26 * m.pitch + 0.061 * speed * m.drive + 0.016 * weight + 0.009 * Math.sin(m.breath),
-    0.51 * m.turn - 0.056 * Math.sin(t) * speed + glance,
+    0.78 * m.pitch - angle + 0.016 * weight + 0.009 * Math.sin(m.breath) - reloadTilt * 0.14,
+    0.51 * m.turn - 0.64 * twist + glance,
     -0.73 * roll + 0.022 * m.turn,
     'YXZ',
   )
-  a.body.position.set(
-    transfer * 0.026 + 1.26 * Math.sin(roll),
-    -0.036 -
-      0.45 * a.low +
-      dip +
-      Math.sin(m.breath) * 0.007 -
-      0.032 * m.air -
-      a.alert * 0.19 +
-      1.26 * (1 - Math.cos(angle)),
-    -1.26 * Math.sin(angle),
+  const hurry = T.MathUtils.smoothstep(m.velocity, 4.1, 6.45)
+  const lower = 0.28 * T.MathUtils.smoothstep(a.draw, 0, 0.19) + 0.21 * hurry + 0.11 * m.air
+  const pulse = Math.sin(a.pulse * Math.PI) * a.pulse * 0.11
+  arms.rotation.set(
+    T.MathUtils.clamp(
+      0.88 * m.pitch - angle - lower + pulse + reloadTilt * 0.17 + 0.026 * weight + m.heel,
+      -0.63,
+      0.86,
+    ),
+    0.29 * m.turn - 0.55 * twist + 0.13 * hurry - 0.12 * reloadTilt,
+    -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt,
+    'YXZ',
   )
   // During support the sole travels backwards exactly as far as the player
   // moves. A smooth return arc continues that velocity at both ends.

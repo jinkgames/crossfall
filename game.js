@@ -1738,6 +1738,7 @@ function nextRound() {
       burst: 0,
       dying: 0,
       alert: 0,
+      pulse: 0,
       strafe: rnd() > 0.5 ? 1 : -1,
       roam: 0,
       opening: true,
@@ -1923,6 +1924,7 @@ function shoot() {
   const k = me.kit
   if (w.burst && !k.burst) k.burst = Math.min(w.burst, ammo[slot] + 1)
   delay = k.burst && !--k.burst ? w.pause : w.rate
+  me.pulse = 1
   fx.shot(slot)
   flashT = 0.055
   let spread =
@@ -2146,6 +2148,7 @@ function bot(a, dt) {
     x = v.x * push + v.z * a.strafe * 1.42
     z = v.z * push - v.x * a.strafe * 1.42
     if (a.wait <= 0 && canSee(a, b)) {
+      a.pulse = 1
       a.burst++
       a.wait = a.burst % 4 ? 0.123 : 0.69 + rnd() * 0.49
       let source = eye(a)
@@ -2233,6 +2236,7 @@ function update(dt) {
     a.draw = Math.max(0, a.draw - dt)
     a.lookLift *= Math.exp(-dt * 12)
     a.alert = Math.max(0, a.alert - dt)
+    a.pulse = Math.max(0, a.pulse - dt * 9)
     a.dying = Math.max(0, a.dying - dt)
   }
   hit -= dt
@@ -2407,6 +2411,9 @@ function render() {
     aiming,
   )
   cam.updateProjectionMatrix()
+  const progress = reload && self ? 1 - reload / me.duration : 0
+  const smooth = T.MathUtils.smoothstep
+  const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
   const dynamicShadows =
     S.quality === 1 || skipCinema || (mobile && S.quality !== 2)
       ? 0
@@ -2472,14 +2479,12 @@ function render() {
         distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming),
       blocks,
       !reduced.matches && level.root.userData.contact,
+      a === me ? tilt : 0,
     )
   }
   let k = self ? slot : 2
   let hide = scenic || shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
   if (!hide) {
-    const progress = reload && self ? 1 - reload / me.duration : 0
-    const smooth = T.MathUtils.smoothstep
-    const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
     // Independent support arm motion. Keep the elbow anchored while the wrist
     // releases, arcs below the frame, returns and settles into the grip.
     const release = smooth(progress, 0.045, 0.29) * (1 - smooth(progress, 0.63, 0.925))
@@ -3334,6 +3339,7 @@ function receiveFriend(s) {
     if (prev !== Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
   }
   if (s.shots > lastShot) {
+    other.pulse = 1
     lastShot = s.shots
     const src = eye(other),
       v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
