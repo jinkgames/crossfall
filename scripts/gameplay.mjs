@@ -68,6 +68,21 @@ for(let m of [0,1,2,3,4]){
  me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
  me.energy=100;me.vy=0;me.ground=.1;me.p.set(0,0,23);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
  if(m===1){
+   // The original 60 Hz walk covered 3.884 m in its first second at
+   // this spawn. The jump from rest peaked at 1.317 m.
+   for(const hz of [120,240,480]){
+     round=0;nextRound()
+     keys={KeyW:true}
+     for(let i=0;i<hz;i++)player(1/hz)
+     assert(Math.abs(24.5-me.p.z-3.884)<.005,'first second of walking at '+hz+' Hz')
+     round=0;nextRound();keys={};jumpT=.16
+     let peak=0
+     for(let i=0;i<hz;i++){
+       player(1/hz)
+       peak=Math.max(peak,me.p.y)
+     }
+     assert(Math.abs(peak-1.317)<.004&&me.p.y===0,'jump and landing at '+hz+' Hz')
+   }
    // Foundry spawn is level concrete. Check the rendered mesh against that floor,
    // including the leg that produces each audible contact while strafing.
    round=0;nextRound()

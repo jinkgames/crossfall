@@ -41,6 +41,12 @@ Select **Pause → Field of view** during play to see the scene as you adjust it
 
 **Auto** starts at 76° vertically on wide screens and widens to as much as 88° on narrow screens. A manual choice from 53° to 110° holds the vertical angle steady when you resize the window. Each browser saves its own settings where local storage is available. Previous saves at the old 67° default start on Auto. Other custom values carry forward.
 
+## Choose a frame rate
+
+Open **Settings → Frame rate** before a match or while paused. **Display** follows the browser’s refresh callbacks and is the default. **60**, **120** and **240** set targets in frames per second. **Unlimited** removes the game’s cap. Each browser saves its own choice. Extra frames use more power, especially on a laptop or phone.
+
+The **Frame counter** shows how many frames the game renders per second. Your browser and display determine how many you see. Try **Fast** for the highest rate, **Adaptive** to adjust resolution to the selected target, or **Detail** for a fixed rendering scale. Display and Unlimited keep Adaptive’s usual 60 FPS goal for scaling. None of these choices change the match clock or the rate of network updates.
+
 ## Play
 
 Choose **Play now** for 5v5 elimination against bots. Each round lasts up to 90 seconds. The first team to four wins takes the match. Your purchases last for the match. At timeout the team with more survivors wins. If the counts match, the team with more health left wins. Equal health draws the round. Choose **Match setup** to change the arena, skill level, and squad size. **Free roam** opens any arena without a clock or opponents.

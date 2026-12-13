@@ -1,3 +1,4 @@
+import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
 import { atmosphere } from './terrain.js'
@@ -96,6 +97,7 @@ let touchDevice = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPo
     quality: 0,
     lens: 2,
     fps: 0,
+    rate: 0,
   }
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('crossfall-v1')))
@@ -107,6 +109,7 @@ if (!Number.isFinite(settings.fov) || (!settings.fovVersion && settings.fov === 
 else settings.fov = clamp(Math.round(settings.fov), fovMin, fovMax)
 settings.fovVersion = 2
 const S = settings
+if (![0, 60, 120, 240, -1].includes(S.rate)) S.rate = 0
 if (![100, 200, 500].includes(S.health)) S.health = 100
 S.name =
   String(S.name)
@@ -412,6 +415,7 @@ function init() {
     // still need real scene data before the next playable frame.
     view.addEventListener('webglcontextlost', () => {
       if (!paused()) pause()
+      clock?.reset()
       recovery.showModal()
       // Detach Three's disposal listeners now so a later arena change
       // cannot try to delete old handles from the restored context.
@@ -768,6 +772,7 @@ function buttons() {
               $('panel').scrollTop = scroll
             }
           }
+          if (k === 'rate') quality()
           if (k == 'fps') $('fps').hidden = !S.fps
           if (k == 'touch') {
             const scroll = $('panel').scrollTop
@@ -1004,6 +1009,15 @@ function options() {
         : S.quality === 1
           ? '<p>Fast mode bypasses lens effects.</p>'
           : '') +
+      '<h3>Frame rate <span class="mono">FPS</span></h3>' +
+      opts('rate', [
+        [0, 'Display'],
+        [60, '60'],
+        [120, '120'],
+        [240, '240'],
+        [-1, 'Unlimited'],
+      ]) +
+      '<p class="settingNote">Display follows your screen. Higher rates can reduce input delay and use more power. Your browser and screen limit visible frames.</p>' +
       '<h3>Frame counter</h3>' +
       opts('fps', [
         [0, 'Off'],
@@ -1059,6 +1073,7 @@ function options() {
       quality: 0,
       lens: 2,
       fps: 0,
+      rate: 0,
       mute: false,
     })
     quality()
@@ -1590,8 +1605,10 @@ function move(a, dt, x, z) {
       }
   }
   let old = p.y
+  // Integrate the arc over the whole step. Using only the final
+  // velocity made the same jump higher at a faster frame rate.
+  p.y += (a.vy - 0.5 * gravity * dt) * dt
   a.vy -= gravity * dt
-  p.y += a.vy * dt
   let floor = 0,
     center = 0,
     ahead = 0,
@@ -1989,7 +2006,7 @@ function shoot() {
   if (slot) ammo[slot]--
   const k = me.kit
   if (w.burst && !k.burst) k.burst = Math.min(w.burst, ammo[slot] + 1)
-  delay = k.burst && !--k.burst ? w.pause : w.rate
+  delay += k.burst && !--k.burst ? w.pause : w.rate
   me.pulse = 1
   fx.shot(slot)
   let spread =
@@ -2082,21 +2099,28 @@ function player(dt) {
     !spy &&
     (!mobile || !keys.KeyC)
   let fast = run
-  a.low = lerp(a.low, keys.KeyC && !run ? 1 : 0, Math.min(1, dt * 14))
-  aim = lerp(aim, (ads && slot && !reload) || spy ? 1 : 0, Math.min(1, dt * (perk[7] ? 25.5 : 17)))
-  sprint = lerp(sprint, fast ? 1 : 0, Math.min(1, dt * 12))
+  a.low = lerp(a.low, keys.KeyC && !run ? 1 : 0, 1 - Math.exp(-dt * 15.0))
+  aim = lerp(aim, (ads && slot && !reload) || spy ? 1 : 0, 1 - Math.exp(-dt * (perk[7] ? 29.2 : 18.51)))
+  sprint = lerp(sprint, fast ? 1 : 0, 1 - Math.exp(-dt * 12.73))
   let speed =
     (fast ? 6.45 : 4.02) * (1 - a.low * (perk[6] ? 0.35 : 0.48)) * (1 - 0.4 * aim) * (slot ? 1 : 1.08)
   let vx = (x * cos(a.yaw) - z * sin(a.yaw)) * speed,
     vz = (-z * cos(a.yaw) - x * sin(a.yaw)) * speed
-  a.vx = lerp(a.vx, vx, Math.min(1, dt * (a.ground > 0 ? 23 : 6)))
-  a.vz = lerp(a.vz, vz, Math.min(1, dt * (a.ground > 0 ? 23 : 6)))
+  // Integrate the ease toward the desired velocity, matching the old
+  // 60 Hz stopping distance at any cadence. Use the mean for movement
+  // and keep the end velocity for the next tick.
+  const response = (a.ground > 0 ? 29.52 : 6.36) * dt
+  const blend = -Math.expm1(-response)
+  const moveX = lerp(vx, a.vx, blend / response)
+  const moveZ = lerp(vz, a.vz, blend / response)
+  a.vx = lerp(a.vx, vx, blend)
+  a.vz = lerp(a.vz, vz, blend)
   a.energy = clamp(a.energy + (fast ? (perk[3] ? -12.75 : -17) : perk[5] ? 26.6 : 19) * dt, 0, 100)
   if (k.active && k.utility === 1) a.energy = 100
   if (a.energy <= 0) a.tired = true
   if (a.energy > 24) a.tired = false
   if (jumpT > 0 && a.ground > 0) {
-    a.vy = a.energy < 20 ? 4.3 : 6.97
+    a.vy = Math.sqrt(2 * gravity * (a.energy < 20 ? 0.494 : 1.318))
     a.energy = Math.max(0, a.energy - (perk[4] ? 10 : 20))
     a.ground = -1
     jumpT = 0
@@ -2122,7 +2146,7 @@ function player(dt) {
   }
   let oldX = a.p.x,
     oldZ = a.p.z
-  move(a, dt, a.vx, a.vz)
+  move(a, dt, moveX, moveZ)
   a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
   const foot = footfall(a, a.speed * dt, dt)
   if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, tread(a), foot)
@@ -2141,7 +2165,7 @@ function player(dt) {
         }
       }
     if (t) {
-      let k = Math.min(1, dt * 5.9),
+      let k = 1 - Math.exp(-dt * 6.07),
         angle = Math.atan2(-t.x, -t.z) - a.yaw
       a.yaw += Math.atan2(sin(angle), cos(angle)) * k
       a.pitch = lerp(a.pitch, Math.asin(t.y), k)
@@ -2160,11 +2184,15 @@ function player(dt) {
   }
   if (spy) k.charge = k.burst = 0
   if (k.charge > 0) {
-    k.charge = Math.max(0, k.charge - dt)
-    if (!k.charge) shoot()
+    k.charge -= dt
+    if (k.charge <= 0) {
+      delay = k.charge
+      k.charge = 0
+      shoot()
+    }
   } else if (fire || queued || k.burst) {
     if (weapons[slot].wind && !reload && delay <= 0 && !spy && ammo[slot]) {
-      k.charge = weapons[slot].wind
+      k.charge = weapons[slot].wind + delay
       fx.charge()
     } else shoot()
   }
@@ -2195,7 +2223,7 @@ function footSound(a, foot, speed = 0) {
 }
 function bot(a, dt) {
   a.think -= dt
-  a.wait -= dt
+  a.wait = Math.max(0, a.wait) - dt
   a.nav -= dt
   a.roam -= dt
   let p = a.p,
@@ -2238,7 +2266,7 @@ function bot(a, dt) {
     if (a.wait <= 0 && canSee(a, b)) {
       a.pulse = 1
       a.burst++
-      a.wait = a.burst % 4 ? 0.123 : 0.69 + rnd() * 0.49
+      a.wait += a.burst % 4 ? 0.123 : 0.69 + rnd() * 0.49
       let source = eye(a)
       source.y -= 0.22
       let target = eye(b)
@@ -2319,7 +2347,8 @@ function update(dt) {
   }
   hit -= dt
   injury = Math.max(0, injury - dt * 1.9)
-  delay -= dt
+  // Keep the remainder of the current tick across consecutive actions.
+  delay = Math.max(0, delay) - dt
   noticeT -= dt
   hintT -= dt
   recoil *= Math.exp(-dt * 12)
@@ -3181,8 +3210,9 @@ function profile(dt) {
     smoothed = smoothed ? 0.5 * smoothed + 0.5 * fps : fps
     let r = renderer.getPixelRatio()
     if (S.quality == 0) {
-      if (smoothed < 49 && fps < 55) slow = Math.max(0, slow) + 1
-      else if (smoothed > 58) slow = Math.min(slow, 0) - 1
+      const target = S.rate > 0 ? S.rate / 60 : 1
+      if (smoothed < 49 * target && fps < 55 * target) slow = Math.max(0, slow) + 1
+      else if (smoothed > 58 * target) slow = Math.min(slow, 0) - 1
       else slow = 0
       // On a large display the initial pixel budget can already put us
       // below CSS resolution. Keep the same range of headroom there.
@@ -3193,7 +3223,7 @@ function profile(dt) {
         trial = null
         retry = 4
       }
-      if (slow > 1 || (trial && fps < 40)) {
+      if (slow > 1 || (trial && fps < 40 * target)) {
         if (trial) {
           // This particular upgrade tipped the scene over budget. Return
           // to the last stable size and leave longer gaps between probes.
@@ -3754,6 +3784,7 @@ addEventListener('pagehide', () => room?.close())
 let invitation = new URLSearchParams(location.search).get('duel')
 if (invitation && /^[a-f0-9]{32}$/.test(invitation)) duelMenu(invitation)
 
+let clock
 function frame(t) {
   let delta = Math.max(0, (t - last) / 1000),
     dt = Math.min(0.09, delta)
@@ -3774,7 +3805,13 @@ function frame(t) {
   } else if (repaint && focus?.anim && !recovery.open) paint(0)
   repaint = false
   if (room && duelMatch) publishState()
-  requestAnimationFrame(frame)
+  if (S.rate && !paused() && !partnerPause && !document.hidden && !recovery.open) {
+    clock ??= pacer(renderer.getContext(), frame)
+    clock.next(t, S.rate)
+  } else {
+    clock?.reset()
+    requestAnimationFrame(frame)
+  }
 }
 requestAnimationFrame(frame)
 preview()

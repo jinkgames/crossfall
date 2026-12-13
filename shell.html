@@ -196,6 +196,11 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .line b{text-align:right}
 #panel button{overflow-wrap:anywhere;min-width:0}
 #panel .pair button{padding-inline:5px}
+#panel .pair:has([data-key=rate]){display:grid;grid-template-columns:1.45fr 1fr 1fr 1fr 1.7fr;gap:6px}
+#panel .pair [data-key=rate]{min-width:0;padding-inline:2px;font-size:clamp(14px,3.9vw,18px)}
+.settingNote{font-size:13px;line-height:1.4;margin:8px 0}
+#panel h3 .mono{font-size:12px;color:#becdd1}
+@media(max-width:340px){#panel .pair:has([data-key=rate]){grid-template-columns:repeat(6,1fr)}#panel .pair [data-key=rate]{grid-column:span 2}#panel .pair [data-key=rate][data-v="0"],#panel .pair [data-key=rate][data-v="-1"]{grid-column:span 3;grid-row:2}}
 #panel>.row>.icon{flex:none}
 #dialog input[type=text]{touch-action:auto;user-select:text;-webkit-user-select:text}
 @media(max-width:480px){
