@@ -7,6 +7,7 @@ const req = createRequire(import.meta.url)
 const read = (p) => fs.readFileSync(p, 'utf8')
 let h = read('shell.html'),
   notes = read(dirname(req.resolve('three')) + '/../LICENSE')
+notes += '\n' + read(dirname(req.resolve('@simplewebauthn/browser')) + '/../LICENSE.md')
 for (const [font, weight] of [
   ['anton', 400],
   ['barlow-condensed', 700],
@@ -53,6 +54,7 @@ const worker = await build({
   entryPoints: ['worker.js'],
   bundle: true,
   format: 'esm',
+  minify: true,
   write: false,
   target: 'es2020',
 })

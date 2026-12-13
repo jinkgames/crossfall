@@ -1,14 +1,37 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
-const db = new DatabaseSync(':memory:')
-db.exec(fs.readFileSync('drizzle/0000_duels.sql', 'utf8'))
-export const adapter = {
-  prepare(sql) {
-    let st = db.prepare(sql)
-    return {
-      bind(...args) {
-        return { run: () => st.run(...args), first: () => st.get(...args) }
-      },
-    }
-  },
+import path from 'node:path'
+
+// Tests use a fresh database. The preview can open a private local file
+// and run exactly the numbered D1 migrations it hasn't seen yet.
+export function database(file = ':memory:') {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  const db = new DatabaseSync(file)
+  db.exec('PRAGMA foreign_keys=ON; BEGIN IMMEDIATE')
+  try {
+    const { user_version } = db.prepare('PRAGMA user_version').get()
+    const migrations = fs
+      .readdirSync('drizzle')
+      .filter((f) => /^\d+_.*\.sql$/.test(f))
+      .sort()
+    for (const filename of migrations.slice(user_version))
+      db.exec(fs.readFileSync(path.join('drizzle', filename), 'utf8'))
+    db.exec('PRAGMA user_version=' + migrations.length + '; COMMIT')
+  } catch (e) {
+    db.exec('ROLLBACK')
+    db.close()
+    throw e
+  }
+  return {
+    close: () => db.close(),
+    prepare(sql) {
+      const st = db.prepare(sql)
+      return {
+        bind(...args) {
+          return { run: () => st.run(...args), first: () => st.get(...args) }
+        },
+      }
+    },
+  }
 }
+export const adapter = database()

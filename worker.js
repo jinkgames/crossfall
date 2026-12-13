@@ -1,23 +1,49 @@
+import { player } from './accounts.js'
 import { arenas } from './arenas.js'
 // Bounded two-seat rendezvous. Only the latest state of each seat is retained.
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 const valid = (s) => typeof s == 'string' && /^[a-f0-9]{32}$/.test(s)
 const lifetime = 3600000
-export async function duel(request, db) {
-  if (request.method != 'POST' || !request.headers.get('content-type')?.startsWith('application/json'))
+export const requestLimit = 21000
+
+async function read(request, db, handle) {
+  if (
+    request.method !== 'POST' ||
+    request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json' ||
+    !request.body
+  )
     return reply({ error: 'Invalid request' }, 400)
   const origin = request.headers.get('origin')
   if (origin && origin !== new URL(request.url).origin) return reply({ error: 'Invalid origin' }, 403)
-  if (Number(request.headers.get('content-length')) > 21000) return reply({}, 413)
-  const body = await request.text()
-  if (body.length > 21000) return reply({}, 413)
+  if (Number(request.headers.get('content-length')) > requestLimit) return reply({}, 413)
+  // The length header can be absent on a streamed request.
+  const reader = request.body.getReader(),
+    decoder = new TextDecoder()
+  let size = 0,
+    text = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > requestLimit) {
+      await reader.cancel()
+      return reply({}, 413)
+    }
+    text += decoder.decode(value, { stream: true })
+  }
   let msg
   try {
-    msg = JSON.parse(body)
+    msg = JSON.parse(text + decoder.decode())
   } catch {
     return reply({}, 400)
   }
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return reply({}, 400)
+  return handle(request, db, msg)
+}
+
+export const duel = (request, db) => read(request, db, match)
+async function match(request, db, msg) {
   if (!msg || !valid(msg.id) || !valid(msg.key)) return reply({ error: 'Invalid invite' }, 400)
   const { id, key, action, state, signal, seq } = msg,
     now = Date.now()
@@ -104,7 +130,11 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname
     if (path === '/duel') return duel(request, env.DB)
-    if (path === '/' || path === '/index.html')
+    if (path === '/player') return read(request, env.DB, player)
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      (path === '/' || path === '/index.html')
+    )
       return new Response(GAME_PAGE, {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',

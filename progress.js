@@ -1,0 +1,77 @@
+import { arenas } from './arenas.js'
+
+export const callsign = (s) =>
+  (typeof s === 'string' &&
+    s
+      .replace(/[^a-z0-9 _.-]/gi, '')
+      .slice(0, 14)
+      .trim()) ||
+  'Rookie'
+
+const count = (x, fallback = 0) => (Number.isSafeInteger(x) && x >= 0 ? x : fallback)
+const mark = (v) => Math.min(999999999, count(v))
+const arena = (v, fallback) => (Number.isInteger(v) && arenas[v] ? v : fallback)
+
+// Keep just the player's own scores. Room ids, opponents and invites
+// never go into a save. Earlier versions already had lifetime counters.
+export const historySize = 8
+function match(m) {
+  return {
+    when: m.when,
+    map: m.map,
+    race: !!m.race,
+    friends: !!m.friends,
+    score: Math.min(12, count(m.score)),
+    other: Math.min(12, count(m.other)),
+    kills: mark(m.kills),
+    deaths: mark(m.deaths),
+  }
+}
+
+// This list is also the boundary between portable preferences and
+// device-specific controls, graphics and audio hardware.
+export function profile(raw = {}) {
+  if (!raw || typeof raw !== 'object') raw = {}
+  const between = (x, min, max, fallback) => (Number.isInteger(x) && x >= min && x <= max ? x : fallback)
+  return {
+    name: callsign(raw.name),
+    emblem: between(raw.emblem, 0, 5, 0),
+    tint: between(raw.tint, 0, 5, 0),
+    map: arena(raw.map, raw.map === undefined ? 2 : 0),
+    size: [3, 5, 6].includes(raw.size) ? raw.size : 5,
+    health: [100, 200, 500].includes(raw.health) ? raw.health : 100,
+    mode: raw.mode === 1 ? 1 : 0,
+    diff: between(raw.diff, -1, 3, 1),
+    sens: between(raw.sens, 15, 250, 100),
+    zoom: between(raw.zoom, 15, 125, 65),
+    bob: between(raw.bob, 0, 120, 80),
+    shoulder: +!!raw.shoulder,
+    toggleAim: raw.toggleAim === 0 ? 0 : 1,
+    assist: raw.assist === 0 ? 0 : 1,
+    reticle: between(raw.reticle, 0, 3, 0),
+    kills: mark(raw.kills),
+    wins: mark(raw.wins),
+    history: Array.isArray(raw.history)
+      ? raw.history
+          .slice(0, historySize)
+          .filter((m) => m && count(m.when) && m.when < 8640000000000000 && arena(m.map) !== undefined)
+          .map(match)
+      : [],
+  }
+}
+
+// Rebase the changes made here while a second device saved. Keep both
+// results, preserve untouched preferences, add only this tab's counters.
+export function reconcile(base, local, remote) {
+  const next = { ...remote }
+  for (const key of Object.keys(base)) {
+    if (key === 'history') continue
+    if (key === 'wins' || key === 'kills') next[key] += Math.max(0, local[key] - base[key])
+    else if (local[key] !== base[key]) next[key] = local[key]
+  }
+  const events = new Map(remote.history.map((m) => [m.when, m]))
+  for (const row of local.history)
+    if (!base.history.some((m) => m.when === row.when)) events.set(row.when, row)
+  next.history = [...events.values()].sort((a, b) => b.when - a.when)
+  return profile(next)
+}
