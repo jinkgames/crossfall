@@ -71,6 +71,7 @@ const devicePrefs = [
   'padSpeed',
   'padDead',
   'padFlip',
+  'storyFirst',
 ]
 function device(s) {
   return Object.fromEntries(devicePrefs.map((k) => [k, s[k]]))
@@ -102,6 +103,7 @@ export class Roster {
           ? earlier.padDead
           : 16,
       padFlip: +!!earlier.padFlip,
+      storyFirst: +!!earlier.storyFirst,
       touch: earlier.touch,
       quality: [0, 1, 2].includes(earlier.quality) ? earlier.quality : 0,
       lens: [0, 1, 2].includes(earlier.lens) ? earlier.lens : 2,

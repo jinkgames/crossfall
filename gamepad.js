@@ -37,7 +37,7 @@ function focus(el) {
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 function initial(root, screen) {
-  if (screen === 'home') return document.getElementById('play')
+  if (screen === 'home') return root.querySelector('#menu .primary')
   if (screen === 'shop') return root.querySelector('.aisles [aria-pressed=true]')
   if (screen === 'puzzle')
     return (

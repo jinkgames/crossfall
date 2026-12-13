@@ -1,3 +1,4 @@
+import { titleScene } from './lantern.js'
 import { Roster } from './roster.js'
 import { callsign, historySize } from './progress.js'
 import { locker } from './locker.js'
@@ -143,22 +144,30 @@ const save = (result = false) => {
   }
   roster.save()
 }
+const query = new URLSearchParams(location.search)
+// A bookmark can put Story first. Direct invites and Circuit links
+// keep their normal entry points, even when handed a mixed URL.
+const storyLink = query.has('story') && !['party', 'duel', 'circuit'].some((k) => query.has(k))
+const welcome = titleScene(S, releaseMesh, reduced, storyLink)
 let wardrobe
 function refresh() {
   wardrobe?.identity()
   $('daily').classList.toggle('cleared', !!S.records[today().map])
   $('newMode').hidden = !!S.mode
-  $('storyLabel').textContent = !S.post
-    ? 'The Lost Hours'
-    : complete(S)
-      ? 'Night train'
-      : 'Chapter ' + (1 + delivered(S)) + ' / ' + stops.length
-  html('rulesName', S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
-  html(
-    'format',
-    (S.mode ? S.size * 2 + ' PLAYERS' : S.size + 'V' + S.size + ' BOTS') +
-      (S.health === 100 ? '' : ' · ' + S.health + '% HP'),
-  )
+  const storyLabel = complete(S) ? 'Night train' : 'Chapter ' + (1 + delivered(S)) + ' / ' + stops.length
+  if (welcome.storyFirst) {
+    $('storyWord').textContent = S.post ? 'Open journal' : 'Begin story'
+    html('format', 'The Lost Hours')
+    html('rulesName', S.post ? storyLabel : 'Story')
+  } else {
+    $('storyLabel').textContent = S.post ? storyLabel : 'The Lost Hours'
+    html('rulesName', S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
+    html(
+      'format',
+      (S.mode ? S.size * 2 + ' PLAYERS' : S.size + 'V' + S.size + ' BOTS') +
+        (S.health === 100 ? '' : ' · ' + S.health + '% HP'),
+    )
+  }
   html('mapName', maps[S.map])
   $('camera').setAttribute('aria-pressed', String(!!S[story ? 'courierView' : 'shoulder']))
   html(
@@ -775,6 +784,7 @@ function resume() {
   }
 }
 function panel(id, title, body, back = resume) {
+  welcome.close()
   if (modal === 'journal') book.close()
   if (modal !== id && !reduced.matches)
     $('panel').animate?.(
@@ -968,6 +978,7 @@ function buttons() {
         (el.onclick = () => {
           let k = el.dataset.key
           S[k] = Number(el.dataset.v)
+          if (k === 'storyFirst') welcome.choose(!!S.storyFirst)
           el.parentElement.querySelectorAll('button').forEach((b) => {
             b.classList.toggle('on', el === b)
             b.setAttribute('aria-pressed', String(el === b))
@@ -1394,6 +1405,12 @@ function options() {
             [0, 'Off'],
           ])
         : '') +
+      '<h3>Start screen</h3>' +
+      opts('storyFirst', [
+        [0, 'Match'],
+        [1, 'Story'],
+      ]) +
+      '<p class="settingNote">Pick what appears first on this device. You can still play both.</p>' +
       option('restore', 'Restore defaults') +
       action('go', 'Done'),
     back,
@@ -1421,6 +1438,7 @@ function options() {
       padSpeed: 100,
       padDead: 16,
       padFlip: 0,
+      storyFirst: 0,
       zoom: 65,
       toggleAim: 1,
       reticle: 0,
@@ -1435,6 +1453,7 @@ function options() {
       rate: 0,
       mute: false,
     })
+    welcome.choose(false)
     quality()
     refresh()
     save()
@@ -1478,6 +1497,7 @@ function openCircuit(stop = today(), target = 0) {
 }
 $('daily').onclick = () => openCircuit()
 function openStory() {
+  welcome.preview(true)
   if (!warming) warming = requestAnimationFrame(warmMenu)
   openProgress('journal', 'The Lost Hours', book.open)
 }
@@ -1523,6 +1543,8 @@ roster.dismiss = () => {
 }
 roster.onUpdate = (changed) => {
   if (changed) {
+    // A restored account can arrive after the local courier is already visible.
+    welcome.close()
     refresh()
     preview()
   } else wardrobe.identity()
@@ -1548,6 +1570,7 @@ document.addEventListener(
     )
       return
     fx.init()
+    if (el.id === 'greetPip') return
     fx.menu(el.id === 'back' || el.id === 'leave' ? 'back' : 'tap')
   },
   true,
@@ -1790,6 +1813,17 @@ addEventListener('keydown', (e) => {
     }
     return
   }
+  if (
+    phase === 'menu' &&
+    !entering &&
+    k === 'KeyQ' &&
+    !e.repeat &&
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    $('home').classList.contains('post')
+  )
+    $('greetPip').click()
   if (k == 'KeyF' && !e.repeat) fullscreen()
   if (
     k === 'Escape' &&
@@ -2288,6 +2322,8 @@ function newAgent(i, entry) {
 let entering = false
 function start(event, explore = false) {
   if (entering) return
+  welcome.close()
+  welcome.preview(!!story)
   enableAudio()
   const destination = story?.map ?? soloRules().map
   if (room || party || (mapID === destination && level?.cheap === (mobile || S.quality === 1)))
@@ -5290,7 +5326,6 @@ addEventListener('pagehide', () => {
 addEventListener('pageshow', (event) => {
   if (event.persisted && (party || room || modal === 'return')) location.reload()
 })
-const query = new URLSearchParams(location.search)
 const invitation = query.get('party') || query.get('duel')
 openLink(takeSeat(query.get('party')))
 async function openLink(seat) {
@@ -5333,6 +5368,7 @@ function frame(t) {
     if (modal === 'journal' && !document.hidden) {
       book.draw(t)
     }
+    if (!modal && !entering && !document.hidden) welcome.draw(t)
     if (!modal && !reduced.matches && t - lastMenu > 32) {
       menuTick(t)
       lastMenu = t

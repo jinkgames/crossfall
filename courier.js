@@ -382,13 +382,13 @@ export function courier(parent, s) {
         -0.69 - speed * 0.614 - 0.089 * stride - 0.21 * rush - 0.133 * Math.sin(t * 3.82 + i) - air * 0.2
     }
   }
-  function preview(t) {
+  function preview(t, raise = 0) {
     body.position.y = Math.sin(t * 2.62) * 0.009
     body.rotation.y = 0.07 * Math.sin(t * 1.38)
     head.rotation.x = -0.058 + 0.045 * Math.sin(t * 2.31)
     head.rotation.z = 0.074 + 0.05 * Math.sin(t * 1.28)
     head.rotation.y = -0.12 * Math.sin(t * 1.38)
-    animate(t)
+    animate(t, 0, 0, 0, raise)
   }
   const joints = []
   root.traverse((o) => {

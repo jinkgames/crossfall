@@ -15,10 +15,11 @@ const span = 36,
 
 // Keep the moon and the last sliver of daylight in world space so they
 // stay in the same place when we look back along the track.
-function evening(scene) {
+function evening(scene, balcony = false) {
   const sky = mesh(
     new T.SphereGeometry(133, 32, 16),
     new T.ShaderMaterial({
+      uniforms: { moon: { value: balcony ? vec(-0.228, 0.278, -1) : vec(-0.366, 0.186, -1) } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `
@@ -28,6 +29,7 @@ function evening(scene) {
             gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
          }`,
       fragmentShader: `
+         uniform vec3 moon;
          varying vec3 ray;
 
          float ash(vec2 p) {
@@ -52,7 +54,7 @@ function evening(scene) {
             float wisp=smoothstep(.471,.659,wind);
             color+=mix(vec3(.343,.123,.066),vec3(.041,.026,.099),smoothstep(.022,.21,h))*wisp;
             color*=.934+.157*wind;
-            float r=length(d-normalize(vec3(-.366,.186,-1.)));
+            float r=length(d-normalize(moon));
             color+=vec3(.86,.421,.122)*(.43*exp(-9.*r)+.43*exp(-36.*abs(r-.063)));
             color+=vec3(.223,.116,.041)*exp(-430.*abs(r-.087));
             color=mix(color,vec3(1.02,.866,.552)+vec3(.12,.23,.22)*wind,1.-smoothstep(.063,.065,r));
@@ -74,8 +76,10 @@ function evening(scene) {
   sky.renderOrder = -100
   const rand = seedGen(1787)
   const spark = group()
-  for (let i = 0; i < 1141; i++) {
-    const a = rand() * tau
+  // From the balcony we never look behind the camera.
+  const count = balcony ? 398 : 1141
+  for (let i = 0; i < count; i++) {
+    const a = balcony ? 2.32 + rand() * 2.19 : rand() * tau
     const h = rand() * 0.79 + 0.101
     const z = Math.cos(a) * 104,
       x = Math.sin(a) * 104
@@ -208,7 +212,7 @@ function gate(g) {
   }
 }
 
-function lights(g, positions) {
+export function lights(g, positions) {
   const points = new T.BufferGeometry()
   points.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   const mat = new T.ShaderMaterial({
@@ -232,6 +236,7 @@ function lights(g, positions) {
        }`,
   })
   g.add(new T.Points(points, mat))
+  return mat.uniforms.pixels
 }
 function bridge(rand, portal) {
   const g = group()
@@ -287,6 +292,26 @@ function bridge(rand, portal) {
   lights(g, lamps)
   return g
 }
+// On the balcony over Morrow, the towers sit below the sightline
+// to Pip. Use the same roofs, windows and moon as the night train.
+export function* rooftops(scene) {
+  evening(scene, true)
+  yield
+  const city = group()
+  const rand = seedGen(417)
+  for (let row = 0; row < 3; row++) {
+    for (let n = -6; n <= 4; n++) {
+      const x = 4.87 * n + row * 2.437
+      const z = -11 - 9.3 * row - rand() * 2.1
+      const top = -3.66 + 3.14 * rand() + row * 0.93
+      roof(city, x, z, top, rand)
+    }
+    yield
+  }
+  enamel(city)
+  scene.add(city)
+}
+
 export function railway() {
   const scene = new T.Scene()
   scene.fog = new T.FogExp2(0x604f8b, 0.0279)
