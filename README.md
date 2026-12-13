@@ -2,7 +2,7 @@
 
 **The post office clock stopped at 4:17. There’s one letter left on the counter. You wrote it thirteen years ago.**
 
-[Download the standalone game](play/Crossfall.html) · [Run locally](#run-locally) · [Player guide](GUIDE.md) · [Play the original release](https://crossfall-spillway.parsakhaz.chatgpt.site)
+[Download the standalone game](play/Crossfall.html) · [Run locally](#run-locally) · [Build for desktop](GUIDE.md#desktop-app) · [Player guide](GUIDE.md) · [Play the original release](https://crossfall-spillway.parsakhaz.chatgpt.site)
 
 ![A courier holding a lantern beside the first letter](screens/the-lost-hours.jpg)
 
@@ -129,6 +129,12 @@ Set **Bot difficulty** in **Match setup** from Rookie to Elite. In **Settings**,
 Play with WASD and the mouse, or press a button on a [standard gamepad](GUIDE.md#play-with-a-controller). On a phone, turn it sideways and use the touch controls. Open **Pause → Field of view** to preview a wider angle while the match is paused.
 
 Send room links only to friends you trust. Direct connections can reveal your IP address to the other player. The [player guide](GUIDE.md) covers connection modes, controls and privacy.
+
+## Crossfall on desktop
+
+![Crossfall on Mac with a saved courier and the night train unlocked](screens/desktop.jpg)
+
+Play the full story and solo modes offline in a Mac or Windows window. The game remembers your local players when you quit. From the title screen, press **Esc** or the controller’s east button to quit. [Build the desktop app](GUIDE.md#desktop-app) or keep playing in your browser for hosted rooms and sign-in.
 
 ## Run locally
 
