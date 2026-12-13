@@ -66,6 +66,8 @@ Keep the match in the foreground. Both kinds of rooms expire after an hour. If d
 
 In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. Only the active arena plays background loops. Pausing, muting or turning Ambience to zero fades them out and stops them. With Ambience at zero, footsteps and other players are still audible.
 
+[Listen to 20 seconds of Free roam](play/Crossfall-stereo.wav). You’ll hear footsteps through Alder Mill, a train passing from right to left in Night Line and the surf as you turn at Sunport’s sea wall. The three gameplay recordings are crossfaded at a shared listening level.
+
 At Alder Mill, listen for wrens in the trees and the change from soft grass to grit as you cross the trail. On Night Line, follow the train in stereo as it crosses the station. Its headlights sweep the wet road, and each pair of wheels sets the rhythm over the rail joints. The rain softens under the bridge. At Sunport, turn as you approach the sea wall to hear the surf shift between your ears. The red bell buoy by each seawall moves with the waves. Turn while it rings and the note stays with the buoy. When stamina runs low, you can hear your breathing. A wall between you and another player mutes the high frequencies of their footsteps.
 
 ## Arena guide
@@ -141,7 +143,7 @@ Online storage includes a credential ID and public key, verification counter, ha
 
 ### Sky and map art
 
-The game includes a 4096 × 1024 upper-hemisphere cloud panorama. The sky renderer samples by view direction and varies haze and color by arena. Wind moves the individual grass blades and pennants. Night Line uses a lower-resolution reflected view of the scene on wet surfaces. The screenshots in `screens/` show the running game.
+The game includes a 4096 × 1024 upper-hemisphere cloud panorama. The sky renderer samples by view direction and varies haze and color by arena. Wind moves the grass, pennants and spruce boughs. In Spillway and Alder Mill, snow settles on the ledges of a procedurally built mountain range. With reduced motion enabled, the boughs stay still. Night Line uses a lower-resolution reflected view of the scene on wet surfaces. The screenshots in `screens/` show the running game.
 
 To regenerate the included sky on macOS, run these commands from the project root. The normal build uses the supplied JPEG.
 
