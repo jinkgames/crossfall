@@ -46,6 +46,39 @@ function windowGlass(g) {
   })
   mesh(new T.PlaneGeometry(0.141, 0.119), glass, g, 0, 0.177, -0.084)
 }
+// Ten enamel tabs encircle the final tag. Use the same silhouette on
+// the player's hand, on opponents and in the shadow atlas.
+function halo(g, x, y, z, near) {
+  const lit = new T.MeshStandardMaterial({ color: new T.Color(3.6, 0.88, 0.15) })
+  const yaw = near ? -0.64 : 0.38
+  const at = (a, r, d = 0) =>
+    vec(Math.cos(a) * r, Math.sin(a) * r, d)
+      .applyAxisAngle(vec(0, 1, 0), yaw)
+      .add(vec(x, y, z))
+  const ring = (r, t, c) => {
+    const o = mesh(
+      new T.TorusGeometry(r, t, near ? 8 : 5, near ? 40 : 20),
+      c.isMaterial ? c : new T.MeshStandardMaterial({ color: c }),
+      g,
+      x,
+      y,
+      z,
+    )
+    o.rotation.y = yaw
+  }
+  ring(0.102, 0.019, black)
+  ring(0.083, 0.009, lit)
+  if (near) ring(0.12, 0.004, trim)
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5
+    const o = box(g, ...at(a, 0.105).toArray(), 0.022, 0.045, 0.041, i === 7 ? trim : orange, near)
+    o.rotation.set(0, yaw, a, 'YXZ')
+    if (near) {
+      const diode = box(g, ...at(a, 0.105, 0.021).toArray(), 0.009, 0.022, 0.003, lit)
+      diode.rotation.copy(o.rotation)
+    }
+  }
+}
 export function gun(k) {
   const g = group(),
     b = (x, y, z, w, h, d, c = black) => box(g, x, y, z, w, h, d, c, true)
@@ -57,9 +90,21 @@ export function gun(k) {
       [, , , , , 0x864d30, 0x637044, 0x325962, 0x5a4076, 0x954c32][k] ||
       (long ? 0x81705b : base ? 0x404a50 : 0x334048)
   if (k == 0) {
-    b(0, 0, -0.26, 0.048, 0.077, 0.27, trim)
-    b(0, 0, -0.08, 0.053, 0.08, 0.15, black)
-    b(0, 0, -0.16, 0.056, 0.13, 0.025, steel)
+    halo(g, -0.008, 0.054, -0.244, true)
+    rod(g, vec(0.008, -0.178, 0.036), vec(-0.005, -0.044, -0.218), 0.034, black, 0.032, 14)
+    for (let i = 0; i < 4; i++) {
+      b(
+        0.001,
+        -0.104 + i * 0.012,
+        -0.096 - i * 0.022,
+        0.073,
+        0.055,
+        0.012,
+        i === 3 ? orange : trim,
+      ).rotation.x = 0.465
+    }
+    b(-0.007, -0.042, -0.216, 0.102, 0.046, 0.077, steel).rotation.z = -0.19
+    b(-0.003, -0.048, -0.177, 0.063, 0.021, 0.009, orange)
   } else {
     b(0, 0, -0.095, 0.105, 0.117, 0.36, accent)
     b(0, -0.055, -0.105, 0.1, 0.08, 0.32, black)
@@ -149,6 +194,13 @@ export function gun(k) {
   g.userData.rigged = true
   const right = g.children.length
   arm([0.295, -0.4, 0.39], [0.046, -0.21, 0.07], [0.007, -0.146, -0.011])
+  if (!k) {
+    for (let i = 0; i < 4; i++)
+      oval(g, -0.032, -0.158 + i * 0.012, 0.027 - i * 0.029, 0.027, 0.046, 0.019, rubber).rotation.x =
+        0.3
+    oval(g, 0.022, -0.092, -0.059, 0.032, 0.027, 0.059, cloth).rotation.x = 0.32
+    oval(g, 0.016, -0.083, -0.098, 0.029, 0.023, 0.037, rubber).rotation.x = 0.28
+  }
   const left = g.children.length
   if (k > 1 && !side) {
     arm([-0.455, -0.34, 0.28], [-0.15, -0.144, -0.235], [-0.068, -0.063, -0.345])
@@ -453,38 +505,80 @@ function rig(enemy) {
   head.position.set(0, 1.455, -0.093)
   b(-0.153, 1.402, 0.201, 0.02, 0.36, 0.021, black).rotation.z = 0.09
   // Rotate the paired arms around the shoulder line independently of the pack.
-  const arms = group()
   for (const s of [-1, 1]) {
     b(s * 0.13, 1.44, -0.02, 0.074, 0.057, 0.256, web)
     b(s * 0.15, 1.224, 0.268, 0.032, 0.294, 0.021, black).rotation.x = -0.14
     r(s * 0.206, 0.947, 0.061, 0.092, 0.148, 0.156, web)
-    let shoulder = [s * 0.219, 1.378, -0.044],
-      elbow = s > 0 ? [0.299, 1.186, -0.207] : [-0.167, 1.172, -0.263],
-      fist = s > 0 ? [0.081, 1.334, -0.315] : [0.016, 1.369, -0.576]
-    oval(arms, ...shoulder, 0.102, 0.102, 0.11, suit)
-    limb(arms, shoulder, elbow, 0.097, 0.074, suit)
-    let v = vec(...elbow).sub(vec(...shoulder))
-    rod(
-      arms,
-      vec(...shoulder).addScaledVector(v, 0.24),
-      vec(...shoulder).addScaledVector(v, 0.49),
-      0.101,
-      band,
-      0.095,
-    )
-    oval(arms, ...elbow, 0.078, 0.081, 0.083, gear)
-    limb(arms, elbow, fist, 0.074, 0.054, suit)
-    oval(arms, ...fist, 0.06, 0.068, 0.076, black)
   }
-  box(arms, 0.075, 1.408, -0.307, 0.084, 0.105, 0.476, black)
-  box(arms, 0.045, 1.409, -0.561, 0.074, 0.078, 0.286, steel)
-  box(arms, 0.076, 1.453, -0.23, 0.085, 0.081, 0.153, black)
-  box(arms, 0.065, 1.499, -0.382, 0.058, 0.073, 0.1, black)
-  box(arms, 0.055, 1.296, -0.436, 0.065, 0.165, 0.088, black).rotation.x = 0.14
-  rod(arms, vec(0.045, 1.41, -0.67), vec(0.045, 1.41, -0.851), 0.019, black)
-  ready(arms)
+  const arms = group()
+  // Share the same shoulder transform and keep both stances in the
+  // packed mesh, so advancing to Edge doesn't rebuild the rig.
+  for (const tag of [false, true]) {
+    const stance = group()
+    for (const s of [-1, 1]) {
+      let shoulder = [s * 0.219, 1.378, -0.044],
+        elbow = s > 0 ? [0.299, 1.186, -0.207] : [-0.167, 1.172, -0.263],
+        fist = tag
+          ? s > 0
+            ? [0.296, 1.365, -0.424]
+            : [-0.275, 1.249, -0.476]
+          : s > 0
+            ? [0.081, 1.334, -0.315]
+            : [0.016, 1.369, -0.576]
+      oval(stance, ...shoulder, 0.102, 0.102, 0.11, suit)
+      limb(stance, shoulder, elbow, 0.097, 0.074, suit)
+      let v = vec(...elbow).sub(vec(...shoulder))
+      rod(
+        stance,
+        vec(...shoulder).addScaledVector(v, 0.24),
+        vec(...shoulder).addScaledVector(v, 0.49),
+        0.101,
+        band,
+        0.095,
+      )
+      oval(stance, ...elbow, 0.078, 0.081, 0.083, gear)
+      limb(stance, elbow, fist, 0.074, 0.054, suit)
+      oval(stance, ...fist, 0.06, 0.068, 0.076, black)
+      if (tag) {
+        const [x, y, z] = fist
+        const wrist = vec(...elbow).lerp(vec(...fist), 0.67)
+        rod(stance, wrist, wrist.clone().lerp(vec(...fist), 0.43), 0.071, rubber, 0.067)
+        oval(stance, x - s * 0.042, y + 0.023, z - 0.026, 0.027, 0.034, 0.055, cloth).rotation.x =
+          -s * 0.31
+        for (let i = 0; i < 4; i++) {
+          const h = i - 1.5
+          box(
+            stance,
+            x + s * 0.012,
+            y + 0.028 * h,
+            z - 0.064 + 0.006 * h * h,
+            0.073,
+            0.024,
+            0.036,
+            i === 3 ? steel : rubber,
+            true,
+          ).rotation.z = s * 0.14
+        }
+      }
+    }
+    if (tag) {
+      rod(stance, vec(0.296, 1.365, -0.424), vec(0.296, 1.421, -0.595), 0.033, black)
+      halo(stance, 0.296, 1.516, -0.618, false)
+    } else {
+      box(stance, 0.075, 1.408, -0.307, 0.084, 0.105, 0.476, black)
+      box(stance, 0.045, 1.409, -0.561, 0.074, 0.078, 0.286, steel)
+      box(stance, 0.076, 1.453, -0.23, 0.085, 0.081, 0.153, black)
+      box(stance, 0.065, 1.499, -0.382, 0.058, 0.073, 0.1, black)
+      box(stance, 0.055, 1.296, -0.436, 0.065, 0.165, 0.088, black).rotation.x = 0.14
+      rod(stance, vec(0.045, 1.41, -0.67), vec(0.045, 1.41, -0.851), 0.019, black)
+    }
+    ready(stance)
+    const part = stance.children[0]
+    part.position.set(0, -1.378, 0.044)
+    part.visible = !tag
+    arms.add(part)
+  }
   arms.position.set(0, 1.378, -0.044)
-  arms.children[0].position.copy(arms.position).negate()
   ready(torso)
   torso.add(head, arms)
   const legs = [-1, 1].map((s) => {
@@ -599,10 +693,15 @@ export function soldier(p, enemy) {
     0,
   )
   blob.rotation.x = -Math.PI / 2
-  const joints = []
+  // Put the two arm stances at opposite ends of the index buffer.
+  // Whichever is active, all visible triangles form one contiguous draw.
+  const arms = body.children[2]
+  const [standard, tag] = arms.children
+  const joints = [standard]
   root.traverse((o) => {
-    if (o.isMesh) joints.push(o)
+    if (o.isMesh && o.parent !== arms) joints.push(o)
   })
+  joints.push(tag)
   // Both meshes are in actor space. Transform each joint relative to the root.
   const pose = joints.map(() => new T.Matrix4())
   const material = new T.MeshStandardMaterial({ vertexColors: true })
@@ -612,6 +711,10 @@ export function soldier(p, enemy) {
   const proxy = new T.Mesh(farGeometry, finish(material, 'agent'))
   const inverse = new T.Matrix4()
   proxy.onBeforeRender = () => {
+    const hidden = tag.visible ? standard : tag
+    const g = hidden.geometry
+    const count = (proxy.geometry === nearGeometry ? g : g.userData.distant).index.count
+    proxy.geometry.setDrawRange(tag.visible ? count : 0, proxy.geometry.index.count - count)
     inverse.copy(root.matrixWorld).invert()
     for (let i = 0; i < joints.length; i++) pose[i].multiplyMatrices(inverse, joints[i].matrixWorld)
   }
@@ -627,7 +730,7 @@ export function soldier(p, enemy) {
     farGeometry,
     joints,
     head: body.children[1],
-    arms: body.children[2],
+    arms,
   }
 }
 // The floor under a boot can be one or two treads below the collider.
@@ -673,7 +776,12 @@ function legPose(thigh, x, y, z, yaw, toe) {
   return boot
 }
 
-export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out = 0) {
+// A fast reach, an arcing follow-through and a longer recovery.
+export function tagSweep(pulse) {
+  const age = 1 - pulse
+  return T.MathUtils.smoothstep(age, 0, 0.2) * (1 - T.MathUtils.smoothstep(age, 0.26, 0.95))
+}
+export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out = 0, tag = false) {
   const m = a.anim,
     t = a.walk,
     plant = m.plant
@@ -734,20 +842,23 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out 
   )
   const hurry = T.MathUtils.smoothstep(m.velocity, 4.1, 6.45)
   const lower = 0.28 * T.MathUtils.smoothstep(a.draw, 0, 0.19) + 0.21 * hurry + 0.11 * m.air
-  const pulse = Math.sin(a.pulse * Math.PI) * a.pulse * 0.11
+  arms.children[0].visible = !tag
+  arms.children[1].visible = tag
+  const tap = tag ? tagSweep(a.pulse) : 0
+  const pulse = tag ? tap * 0.16 : Math.sin(a.pulse * Math.PI) * a.pulse * 0.11
   arms.rotation.set(
     T.MathUtils.clamp(
       0.88 * m.pitch - angle - lower + pulse + reloadTilt * 0.17 + 0.026 * weight + m.heel,
       -0.63,
       0.86,
     ),
-    0.29 * m.turn - 0.55 * twist + 0.13 * hurry - 0.12 * reloadTilt,
-    -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt,
+    0.29 * m.turn - 0.55 * twist + 0.13 * hurry - 0.12 * reloadTilt + tap * 0.52,
+    -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt - tap * 0.23,
     'YXZ',
   )
   arms.position.x = 0.023 * m.wallLean
   arms.position.y = 1.378 + 0.035 * rail + 0.024 * Math.max(0, rail - 1)
-  arms.position.z = -0.044 + 0.048 * brace - 0.025 * close
+  arms.position.z = -0.044 + 0.048 * brace - 0.025 * close - tap * 0.057
   arms.rotation.x = T.MathUtils.lerp(
     arms.rotation.x + 0.15 * rail + 0.285 * Math.max(0, rail - 1),
     -1.36,

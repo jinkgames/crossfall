@@ -60,7 +60,7 @@ If you’re out in team Elimination, you can watch a surviving teammate. Click, 
 
 Choose **Match setup → Gun Game**, pick 6, 10 or 12 players including yourself, then select **Play now**. Everyone plays for themselves. Each elimination advances you one stage. Crossfall switches your equipment automatically and gives you unlimited reserves. Reload between bursts. There’s no Supply, manual switching or time limit in this mode.
 
-The ten stages are Vector 32 → Kestrel → Torrent → Triptych → Helio → Summit → Gemini → Flare → Pulsar → Edge. The first player to finish with a single close-range Edge tag wins, even at 500% health.
+The ten stages are Vector 32 → Kestrel → Torrent → Triptych → Helio → Summit → Gemini → Flare → Pulsar → Edge. The first player to land a close-range Edge tag wins, even at 500% health. Look for an orange ring in a rival’s hand and the **EDGE** marker above them when they come into view.
 
 Against bots, you return after a knockout in under two seconds with your progress intact. Your shield lasts 1.25 seconds or until you attack. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
 

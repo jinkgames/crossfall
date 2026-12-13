@@ -8,7 +8,7 @@ import { cinema } from './cinema.js'
 import { Room } from './link.js'
 import * as T from 'three'
 import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
-import { gun, soldier, pose } from './models.js'
+import { gun, soldier, pose, tagSweep } from './models.js'
 import * as fx from './audio.js'
 const $ = (id) => document.getElementById(id)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -1333,6 +1333,7 @@ function doReload() {
 function equip(i) {
   if (gunGame || !me.hp || phase !== 'active' || slot === i) return
   loadModel(i)
+  me.pulse = 0
   me.kit.previous = slot
   me.kit.charge = me.kit.burst = 0
   me.draw = perk[8] ? 0.095 : 0.19
@@ -2009,6 +2010,7 @@ function racePoint(a, b) {
     else fx.tone(247, 0.26)
     return
   }
+  if (race.current(a) === 0) a.pulse = 0
   if (a === me) {
     slot = race.current(me)
     me.kit.charge = me.kit.burst = 0
@@ -2326,7 +2328,7 @@ function shoot() {
     }
     if (!room || room.host) damage(me, target, points, where == 2)
   }
-  if (!target && best < 87 && best !== 2.25) {
+  if (w.cap && !target && best < 87) {
     mark.position.copy(p).addScaledVector(v, best - 0.012)
     mark.lookAt(p)
     mark.updateMatrix()
@@ -2336,7 +2338,7 @@ function shoot() {
     nextMark = (nextMark + 1) % capacity
     decals.count = Math.min(decals.count + 1, capacity)
   }
-  if (!gunGame || w.cap) trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
+  if (w.cap) trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
   if (gunGame && weapons[slot] !== w) return
   recoil += slot
     ? (perk[11] ? 0.75 : 1) * (0.018 + (slot == 3 ? 0.033 : 0)) * (1 - 0.53 * aim) * (1 - 0.28 * me.low)
@@ -2642,13 +2644,16 @@ function spring(m, name, rate, target, w, dt) {
   m[name] = target + (x + c * dt) * f
   m[rate] = (m[rate] - w * c * dt) * f
 }
+function hasEdge(a) {
+  return a === me ? slot === 0 : room ? room.peer?.slot === 0 : gunGame && race.current(a) === 0
+}
 function update(dt) {
   for (let a of people) {
     if (a.shield > 0) a.shield = Math.max(0, a.shield - dt)
     a.draw = Math.max(0, a.draw - dt)
     a.lookLift *= Math.exp(-dt * 12)
     a.alert = Math.max(0, a.alert - dt)
-    a.pulse = Math.max(0, a.pulse - dt * 9)
+    a.pulse = Math.max(0, a.pulse - dt * (hasEdge(a) ? 2.5 : 9))
     a.dying = Math.max(0, a.dying - dt)
   }
   hit -= dt
@@ -3065,9 +3070,10 @@ function paint(dt) {
       a === me ? tilt : 0,
       a === focus ? leanOver * close : 0,
       reduced.matches ? 0 : out,
+      hasEdge(a),
     )
   }
-  let k = self ? slot : 2
+  let k = self ? slot : hasEdge(focus) ? 0 : 2
   loadModel(k)
   let hide = scenic || shoulder || (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
   if (!hide) {
@@ -3084,9 +3090,11 @@ function paint(dt) {
       )
       .multiplyScalar(reduced.matches ? 0 : 1)
     const settle = sin(progress * PI * 5) * tilt * 0.015
+    if (!k) run *= 0.37
     const draw = Math.max(self ? smooth(me.draw, 0, 0.19) : 0, rig.stow * (1 - aiming))
     const near = rig.standOff * amount * Math.max(0, 1 - aiming * 1.03) * (1 - run) * (1 - tilt)
-    const kick = self ? recoil : focus.pulse * 0.023 * amount
+    const kick = k ? (self ? recoil : focus.pulse * 0.023 * amount) : 0
+    const tap = k ? 0 : tagSweep(focus.pulse) * (reduced.matches ? 0.24 : 1)
     handCam.fov = 58 + (1 - narrow) * 14
     handCam.updateProjectionMatrix()
     hand.scale.setScalar(lerp(0.89, 1, aiming))
@@ -3099,8 +3107,9 @@ function paint(dt) {
         0.039 * near +
         0.09 * tilt -
         lean * 0.018 +
-        settle,
-      lerp(-0.302, weapons[k].side ? -0.114 : -0.179, aiming) +
+        settle +
+        (k ? 0 : (0.055 - (0.085 + 0.123 * narrow) * tap) * narrow),
+      lerp(k ? -0.302 : -0.224, weapons[k].side ? -0.114 : -0.179, aiming) +
         motion * -cos(2 * stride - 1.78) * 0.009 +
         (rig.heel * 0.94 - rig.lift) * amount * (1 - aiming) +
         breath +
@@ -3110,23 +3119,25 @@ function paint(dt) {
         settle -
         0.064 * run -
         0.075 * tilt -
-        0.018 * near,
+        0.018 * near +
+        0.119 * tap,
       lerp(-0.505, -0.39, aiming) +
         kick * 2 +
         0.081 * run +
         0.062 * near +
-        (k ? 0 : Math.max(0, delay) * -0.55),
+        (k ? 0 : -0.055 - tap * 0.223),
     )
     hand.rotation.set(
-      0.118 * (1 - aiming) + kick - 0.148 * near + tilt * 0.52 - draw * 0.6 + settle * 3,
-      0.18 * (1 - aiming) + run * 0.91 + 0.17 * near - 0.3 * tilt,
+      0.118 * (1 - aiming) + kick - 0.148 * near + tilt * 0.52 - draw * 0.6 + settle * 3 + 0.138 * tap,
+      0.18 * (1 - aiming) + run * 0.91 + 0.17 * near - 0.3 * tilt + 0.29 * tap,
       rig.roll * amount * (1 - aiming) +
         0.034 * wave * motion -
         0.22 * run -
         0.127 * near -
         0.53 * tilt -
         0.073 * lean -
-        0.3 * draw,
+        0.3 * draw -
+        0.71 * tap,
       'YXZ',
     )
     models.forEach((o, i) => (o.visible = i == k))
@@ -3195,6 +3206,27 @@ function raceMessage() {
   if (!me.hp) return 'OUT · ' + me.killer + '<small>RESPAWN IN ' + Math.ceil(me.returnIn) + '</small>'
   if (!room && !me.k && time > -1.75) return 'GUN GAME<small>10 STAGES · FINISH WITH EDGE</small>'
   return ''
+}
+// At the winning tag, echo the ten tabs on Edge as the ring opens.
+function podium(w, h) {
+  ctx.clearRect(0, 0, w, h)
+  if (reduced.matches || me.k !== race.stages.length || !me.pulse) return
+  const t = 1 - me.pulse
+  const size = Math.min(w, h)
+  ctx.save()
+  ctx.translate(w / 2, h / 2)
+  ctx.rotate(0.18 * t)
+  ctx.shadowBlur = 0
+  ctx.globalAlpha = 0.95 * Math.sin(Math.PI * Math.sqrt(t))
+  const r = size * (0.26 - 0.21 * me.pulse ** 2)
+  for (let i = 0; i < race.stages.length; i++) {
+    ctx.rotate((2 * PI) / race.stages.length)
+    ctx.fillStyle = '#ff8724'
+    ctx.fillRect(r, -2, size * 0.071 * me.pulse, 4)
+    ctx.fillStyle = '#ffe4a2'
+    ctx.fillRect(r, -1, size * 0.045 * me.pulse, 2)
+  }
+  ctx.restore()
 }
 function hud(self, a) {
   let w = width,
@@ -3396,6 +3428,9 @@ function hud(self, a) {
     ctx.lineWidth = 6
     ctx.stroke()
   }
+  const finished = gunGame && over
+  $('hud').classList.toggle('finished', finished)
+  if (finished) podium(w, h)
   ctx.shadowBlur = 0
   $('hurt').style.opacity = self ? injury * 0.7 + (me.hp && me.hp <= maxHP() * 0.25 ? 0.21 : 0) : 0
   let s = Math.ceil(Math.max(0, time))
@@ -4091,7 +4126,7 @@ function receiveFriend(s) {
     const src = eye(other),
       v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
     src.y -= 0.2
-    if (!gunGame || s.slot) trace(src, v, wall(src, v, 45), '#ffe4af')
+    if (s.slot) trace(src, v, wall(src, v, 45), '#ffe4af')
     let rel = src.clone().sub(me.p),
       dist = rel.length(),
       pan = rel.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw)))

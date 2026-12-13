@@ -25,7 +25,7 @@ export function shadows(renderer) {
       batches[index] = batch
       casters.add(batch)
     }
-    batch.setMatrixAt(batch.count++, node.matrixWorld)
+    if (node.visible) batch.setMatrixAt(batch.count++, node.matrixWorld)
   }
   let atlas
   renderer.domElement.addEventListener('webglcontextlost', () => {

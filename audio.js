@@ -678,7 +678,19 @@ export function shot(k = 2, v = 1, p = 0) {
   const variant = random() < 0.5 ? 0 : 1,
     rate = 0.963 + random() * 0.074
   if (!k) {
-    play('swish', [[0, 0.29, 2400, 340, 0.47, 2, 0.038]], v, p, rate)
+    // The quiet harmonic reaches its crest with the hand, 80 ms in.
+    play(
+      'swish',
+      [
+        [0, 0.29, 2400, 340, 0.47, 2, 0.038],
+        [0.012, 0.3, 490, 105, 0.23, 1, 0.049],
+        [0.053, 0.32, 950, 880, 0.102, 0, 0.027],
+        [0.058, 0.21, 1420, 1318, 0.045, 0, 0.021],
+      ],
+      v,
+      p,
+      rate,
+    )
     return
   }
   const f = [1, 1.3, 1.07, 0.76, 0.91, 1.19, 0.85, 0.69, 1.44, 0.98][k] || 1

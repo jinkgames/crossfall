@@ -46,16 +46,26 @@ Try **Settings → Lens effects → Cinema** for the full treatment. **Subtle** 
 
 Press **V** or tap the camera to switch between first person and a shoulder view. The camera pulls in at walls. Movement now blends through strides, sidesteps, jumps and landings. At the end of a match, see each round’s result and duration, choose a rematch or move your bot squad to the next arena.
 
+## Race through Gun Game
+
+One point left. Across the platform, the other player has the orange ring too.
+
+In this build, choose **Gun Game** in **Match setup** for a free-for-all with up to 12 players including bots, or host a head-to-head race in **Play a friend**. Every elimination moves you up a stage. Be the first to finish all ten with an Edge tag.
+
+[Download the standalone game](play/Crossfall.html) or [run it locally](#run-locally) to try the new mode. The hosted game updates separately.
+
 ## Pick the pace
 
 Play with the default **100 HP** or give everyone **200 or 500 HP** for longer encounters. The host sets health for friend duels. Both players see it in the lobby.
 
-Open **Supply** with B in a bot game. Choose from six primaries, three sidearms, three utilities, six optics and twelve upgrades. Every option is free to try in Free roam. Right-click once to zoom and again to pull back. If you prefer holding the button, choose **Settings → Zoom input → Hold**.
+Open **Supply** with B in team Elimination against bots. Choose from six primaries, three sidearms, three utilities, six optics and twelve upgrades. Every option is free to try in Free roam. Right-click once to zoom and again to pull back. If you prefer holding the button, choose **Settings → Zoom input → Hold**.
+
+Set **Bot difficulty** in **Match setup** from Rookie to Elite. In **Settings**, leave the frame rate on Display or choose 60, 120, 240 or Unlimited. Try the frame counter to see what your machine can sustain.
 
 ## Your first match
 
 - **Bring a friend.** Choose **Play a friend → Create room → Copy link**. Your friend opens the invite, joins and selects **Ready up**. Select **Start duel** when you're both ready.
-- **Jump into a team game.** Choose **Play now** for 5v5 with bots, or pick 3v3 or 6v6 in **Match setup**. Each round lasts up to 90 seconds.
+- **Jump into a team game.** New players start in 5v5 Elimination. Pick 3v3 or 6v6 in **Match setup**. **Play now** remembers your choice. Each round lasts up to 90 seconds.
 - **Learn the map.** Choose **Match setup → Free roam** to explore without a clock or opponents.
 
 On desktop, use WASD and the mouse. On a phone, turn it sideways and use the touch controls. Open **Pause → Field of view** to preview a wider angle while the match is paused.
