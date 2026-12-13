@@ -1035,7 +1035,7 @@ function controls() {
     (story
       ? '<p>Follow the gold stars. Shine on a seal when it lights up. Keep an eye out for a blue letter in every chapter. Each new postmark saves your place.</p>'
       : '<p>Win by eliminations or survivors at time. Remaining team health breaks ties. Sprinting and jumping use stamina. Crouch to steady your view.</p>') +
-      list.map((a) => '<div class="row binding">' + a[0] + '<b>' + a[1] + '</b></div>').join('') +
+      list.map((a) => '<div class="row keyRow">' + a[0] + '<b>' + a[1] + '</b></div>').join('') +
       action('go', 'Done'),
     back,
   )
