@@ -1,3 +1,4 @@
+import { mosaic, saffron } from './saffron.js'
 import { cables } from './cables.js'
 import { signage } from './signage.js'
 import { spillway } from './spillway.js'
@@ -6,7 +7,7 @@ import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove, forestFloor } from './grove.js'
 import { finish, noiseTiles } from './finish.js'
-import { landscape } from './terrain.js'
+import { landscape, seedGen } from './terrain.js'
 import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -279,6 +280,8 @@ export function warmWorld(arena) {
 export function world(scene, arena, cheap = false) {
   while (warmWorld(arena)) {}
   const indoor = arena === 1
+  const floorArt = indoor ? markings : arena === 5 ? mosaic : null
+  let pavement
   const spans = []
   function wire(a, b, sag, r = 0.018) {
     spans.push([a, b, sag, r])
@@ -292,8 +295,7 @@ export function world(scene, arena, cheap = false) {
     solid = group(root),
     vil = group(root),
     blocks = [],
-    seed = 1833
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    rand = seedGen(1833)
   const steel = 0x43545b,
     light = 0xcfd1c5,
     orange = 0xd86129,
@@ -315,6 +317,7 @@ export function world(scene, arena, cheap = false) {
   function block(x, y, z, w, h, d, c = concrete, collision = true) {
     let o = box(solid, x, y + h / 2, z, w, h, d, c)
     if (c.isMaterial) {
+      if (y < 0 && y + h === 0) pavement = c.map
       o.geometry = unit.clone()
       let { uv, normal } = o.geometry.attributes
       const phase = Math.abs(Math.sin(x * 9.31 + y * 1.51 + z * 6.72))
@@ -520,7 +523,24 @@ export function world(scene, arena, cheap = false) {
     for (let i = -w / 2; i <= w / 2 + 0.01; i += w / Math.ceil(w / 2))
       trim(x + (axis ? 0 : i), y + 0.5, z + (axis ? i : 0), 0.075, 1, 0.075, yellow)
   }
-  if (arena >= 3)
+  if (arena === 5)
+    animate = saffron({
+      root,
+      solid,
+      block,
+      trim,
+      overhead,
+      wire,
+      pipe,
+      crate,
+      wood,
+      sign,
+      collider,
+      cheap,
+      gravel,
+      rand,
+    })
+  else if (arena >= 3)
     animate = district({
       root,
       bake,
@@ -785,12 +805,12 @@ export function world(scene, arena, cheap = false) {
   if (indoor) animate = workshop({ root, cheap, pipe, trim, rand, steel, ink, orange })
   // Contact shading and grit at the foot of solids
   let layer = document.createElement('canvas')
-  layer.width = indoor && !cheap ? 1056 : 768
-  layer.height = indoor && !cheap ? 1392 : 1024
+  layer.width = floorArt && !cheap ? 1056 : 768
+  layer.height = floorArt && !cheap ? 1392 : 1024
   let a = layer.getContext('2d')
   a.scale(layer.width / 44, layer.height / 58)
   a.translate(22, 29)
-  if (indoor) markings(a, rand)
+  floorArt?.(a, rand)
   for (let b of blocks)
     if (b.min.y == 0) {
       for (let i = 1; i <= 12; i++) {
@@ -808,7 +828,7 @@ export function world(scene, arena, cheap = false) {
     a.restore()
   }
   const floorMap = new T.CanvasTexture(layer)
-  if (indoor) {
+  if (floorArt) {
     floorMap.colorSpace = T.SRGBColorSpace
     floorMap.anisotropy = 4
   } else {
@@ -834,8 +854,8 @@ export function world(scene, arena, cheap = false) {
   }
   if (indoor || arena >= 2)
     for (let o of solid.children) {
-      const paint = indoor && o.material.map === gravel.map ? floorMap : null
-      finish(o.material, ['', 'hall', 'grove', 'wet', 'port'][arena], paint)
+      const paint = floorArt && o.material.map === pavement ? floorMap : null
+      finish(o.material, ['', 'hall', 'grove', 'wet', 'port', 'sand'][arena], paint)
     }
   const ceilings = overhangs.map((o) => new T.Box3().setFromObject(o))
   return { blocks, root, animate, ceilings }

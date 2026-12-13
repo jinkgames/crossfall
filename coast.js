@@ -427,7 +427,7 @@ export function coast(root, updates, cheap, trim, pipe, bake) {
     }),
   )
   bellBuoys(root, updates, pipe, bake)
-  gulls(root, updates, cheap)
+  updates.push(flock(root, cheap))
   return fleet.map((b) => b.berth)
 }
 
@@ -580,15 +580,16 @@ function bellBuoys(root, updates, pipe, bake) {
   })
 }
 
-// Loose groups circle the harbour on offset ellipses. The geometry and
+// Loose groups circle on offset ellipses. The geometry and
 // the stereo call share the lead bird's position, including during a bank.
-function gulls(root, updates, cheap) {
+export function flock(root, cheap, doves = false) {
   const geometry = new T.BufferGeometry(),
     positions = [],
     colors = []
   function face(a, b, c, tint) {
     positions.push(...a, ...b, ...c)
     const color = new T.Color(tint)
+    if (doves) color.multiplyScalar(tint === 0xffffff ? 0.68 : 0.275)
     for (let i = 0; i < 3; i++) colors.push(color.r, color.g, color.b)
   }
   for (const s of [-1, 1]) {
@@ -648,24 +649,29 @@ function gulls(root, updates, cheap) {
         #include <colorspace_fragment>
       }`,
     }),
-    cheap ? 6 : 12,
+    doves ? (cheap ? 4 : 8) : cheap ? 6 : 12,
   )
   birds.frustumCulled = false
   root.add(birds)
-  const leader = (root.userData.gull = new T.Vector3())
+  const leader = (root.userData[doves ? 'dove' : 'gull'] = new T.Vector3())
   const pose = new T.Object3D()
-  updates.push((t) => {
-    clock.value = t
+  if (doves) pose.scale.set(0.445, 0.64, 0.62)
+  return (t) => {
+    clock.value = doves ? t * 1.79 : t
     for (let i = 0; i < birds.count; i++) {
       const group = Math.floor(i / 3),
         slot = i % 3
-      const angle = t * (0.27 + 0.034 * group) - slot * 0.216 + group * 2.24 - 0.42
-      const x = 19 + 2.5 * slot,
-        z = 15 + slot
+      const angle =
+        t * ((doves ? 0.43 : 0.27) + 0.034 * group) -
+        slot * (doves ? 0.123 : 0.216) +
+        group * 2.24 -
+        0.42
+      const x = doves ? 12 + 0.72 * slot : 19 + 2.5 * slot,
+        z = doves ? 13 + slot : 15 + slot
       pose.position.set(
         x * Math.sin(angle),
-        12.4 + slot * 1.91 + 1.33 * Math.sin(0.67 * t + i),
-        z * Math.cos(angle) + (group % 2 ? 15 : -15),
+        (doves ? 10.44 + 0.41 * slot : 12.4 + slot * 1.91) + 1.33 * Math.sin(0.67 * t + i),
+        z * Math.cos(angle) + (group % 2 ? 1 : -1) * (doves ? 6 : 15),
       )
       if (!i) leader.copy(pose.position)
       pose.rotation.set(
@@ -678,5 +684,5 @@ function gulls(root, updates, cheap) {
       birds.setMatrixAt(i, pose.matrix)
     }
     birds.instanceMatrix.needsUpdate = true
-  })
+  }
 }

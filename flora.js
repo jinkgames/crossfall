@@ -201,7 +201,7 @@ export function foliage(root, shade = false) {
       }
     }
   }
-  function palm(x, y, z, rng) {
+  function palm(x, y, z, rng, steps = 24) {
     for (let j = 0; j < 19; j++) {
       const a = j * 2.399,
         dx = Math.cos(a),
@@ -216,9 +216,9 @@ export function foliage(root, shade = false) {
         y + Math.sin(t * 3.06) * 1.05 + t * fall - f,
         z + span * dz * t + l * dx,
       ]
-      for (let i = 0; i < 24; i++) {
-        let t = i / 24,
-          b = t + 0.042,
+      for (let i = 0; i < steps; i++) {
+        let t = i / steps,
+          b = (i + 1) / steps,
           col = color.clone().multiplyScalar(0.77 + 0.35 * rng())
         let left = vertex(at(t, -0.034), col, t * 0.068),
           right = vertex(at(t, 0.034), col, t * 0.068),

@@ -6,6 +6,7 @@ let ctx,
   ui,
   bed,
   activeZone,
+  scenery,
   noise,
   motor,
   motorPan,
@@ -81,7 +82,7 @@ function mix(time) {
     fade(bed, 0, 0.09)
     for (const node of loops) node.stop(ctx.currentTime + 0.72)
     loops.length = 0
-    bed = null
+    bed = scenery = null
   }
   if (!play) return
   activeZone = zone
@@ -110,7 +111,123 @@ function gust(bus, pan, hz, depth, speed, v) {
   src.start(0, random() * 3)
   loops.push(src, lfo)
 }
+// Keep a moving source's loops and short accents on one bus. A finite
+// radius softens the pan as the player walks through the source.
+function emitter(radius) {
+  const stereo = panTo(bed, 0),
+    bus = gain(stereo, 0)
+  function place(p, yaw, x, y, z) {
+    const dx = x - p.x,
+      dz = z - p.z,
+      dy = y - p.y - 1.6
+    const square = dx * dx + dy * dy + dz * dz
+    const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.sqrt(square + 1.44)
+    stereo.pan?.setTargetAtTime(0.91 * side, ctx.currentTime, 0.048)
+    const v = 1 / (1 + square / (radius * radius))
+    fade(bus, v, 0.078)
+    return v
+  }
+  return { bus, place }
+}
+// Small air bubbles ring at different pitches just after impact. Reuse
+// one bed of irregular, rising pitches at different offsets and speeds.
+function trickle(bus, rate, level) {
+  if (!bank.has('trickle')) {
+    const drops = []
+    for (let i = 0; i < 475; i++) {
+      const f = 710 + 4396 * random() ** 1.38
+      const life = 0.011 + 0.021 * random()
+      const amount = 0.013 + 0.049 * random() ** 2
+      const start = random() * 2.43
+      drops.push([start, life, f, f * (1.03 + 0.39 * random()), amount, 0, 0.00048])
+      drops.push([start, 0.82 * life, f * 1.76, f * 0.74, amount * 1.41, 2, 0.00061])
+    }
+    bank.set('trickle', synth(drops))
+  }
+  const src = ctx.createBufferSource()
+  src.buffer = bank.get('trickle')
+  src.loop = true
+  src.playbackRate.value = rate
+  src.connect(gain(bus, level))
+  src.start(0, random() * 2.15)
+  loops.push(src)
+}
+function market() {
+  gust(bed, -0.48, 327, 153, 0.098, 0.095)
+  gust(bed, 0.63, 1210, 693, 0.073, 0.022)
+  const springs = [emitter(5.1), emitter(5.1)]
+  for (const { bus } of springs) {
+    trickle(bus, 0.826 + 0.08 * random(), 0.632)
+    trickle(bus, 1.1 + 0.06 * random(), 0.446)
+    gust(bus, -0.15, 924, 396, 0.71, 0.081)
+    gust(bus, 0.13, 3690, 867, 0.45, 0.048)
+  }
+  const mill = emitter(10.5),
+    bird = emitter(16)
+  trickle(mill.bus, 0.61, 0.41)
+  gust(mill.bus, 0.13, 149, 46, 0.362, 0.166)
+  gust(mill.bus, -0.12, 494, 255, 0.137, 0.07)
+  let last,
+    drip = 0,
+    call = ctx.currentTime + 2.2
+  return (p, yaw, { fountains, wheel, paddle, dove }) => {
+    if (!fountains) return
+    const t = ctx.currentTime
+    for (let i = 0; i < springs.length; i++) {
+      const [x, y, z] = fountains[i]
+      const s = springs[i]
+      const level = s.place(p, yaw, x, y + 0.39, z)
+      if (t >= drip && level > 0.31) {
+        playAmbient(
+          s.bus,
+          0,
+          [
+            [0, 0.106, 837, 2150, 0.054, 0, 0.004],
+            [0.034, 0.082, 1723, 2492, 0.026, 0, 0.006],
+            [0, 0.16, 3512, 1891, 0.092, 2, 0.012],
+          ],
+          0.64 + random() * 0.84,
+        )
+        drip = t + 0.18 + random() * 0.61
+      }
+    }
+    const volume = mill.place(p, yaw, wheel.x, wheel.y, wheel.z)
+    if (paddle !== last && last !== undefined && volume > 0.074) {
+      playAmbient(
+        mill.bus,
+        0,
+        [
+          [0, 0.729, 232, 106, 0.197, 2, 0.06],
+          [0.043, 0.84, 1785, 342, 0.126, 2, 0.065],
+          [0.014, 0.616, 121, 62, 0.066, 0, 0.035],
+          [0.132, 0.809, 277, 352, 0.037, 0, 0.095],
+          [0.149, 0.704, 553, 703, 0.013, 0, 0.091],
+          [0.292, 0.449, 1292, 653, 0.116, 2, 0.053],
+        ],
+        0.83 + 0.3 * random(),
+      )
+    }
+    last = paddle
+    bird.place(p, yaw, dove.x, dove.y, dove.z)
+    if (t > call) {
+      playAmbient(
+        bird.bus,
+        0,
+        [
+          [0, 0.25, 505, 616, 0.059, 0, 0.044],
+          [0.171, 0.63, 569, 404, 0.083, 0, 0.11],
+          [0.171, 0.63, 1138, 808, 0.023, 0, 0.092],
+          [0.68, 0.44, 371, 328, 0.049, 0, 0.05],
+          [1.02, 0.356, 366, 327, 0.049, 0, 0.038],
+        ],
+        0.86 + random() * 0.18,
+      )
+      call = t + 8.8 + random() * 9
+    }
+  }
+}
 function atmosphere(map) {
+  if (map === 5) scenery = market()
   if (map === 0 || map === 4) {
     surfPan = panTo(bed, 0)
     surf = gain(surfPan, map === 4 ? 1 : 0.5)
@@ -351,7 +468,7 @@ function waterfront(p, yaw, gull, buoys) {
 }
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, { train, sheltered, vents, gull, perches, buoys }, stamina = 100) {
+export function listen(p, yaw, scene, stamina = 100) {
   if (!bed || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && ctx.currentTime > nextBreath) {
@@ -373,6 +490,8 @@ export function listen(p, yaw, { train, sheltered, vents, gull, perches, buoys }
     breath.start()
     nextBreath = ctx.currentTime + 1.37 - 0.32 * effort
   }
+  if (scenery) return scenery(p, yaw, scene)
+  const { train, sheltered, vents, gull, perches, buoys } = scene
   if (zone === 2 && perches) return forest(p, yaw, perches)
   if (indoors && vents) {
     // Crossfade all four rotors. Passing the middle of a bay should not

@@ -30,7 +30,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1,2,3,4]){
+for(let m of [0,1,2,3,4,5]){
  mapID=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
@@ -62,14 +62,23 @@ for(let m of [0,1,2,3,4]){
  assert.equal(me.kit.used,false)
  const run=(t)=>{for(let i=0;i<Math.round(t*90);i++)player(1/90)}
  keys={ShiftLeft:true};run(.5);assert.equal(me.energy,100)
- assert(w.blocks.some(b=>b.surface==='wood'));if(m===2) assert.equal(me.surface,'grass');else if(m!==4)assert(w.blocks.some(b=>b.surface==='metal'))
+ assert(w.blocks.some(b=>b.surface==='wood'));if(m===2) assert.equal(me.surface,'grass');else if(m<4)assert(w.blocks.some(b=>b.surface==='metal'))
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- me.p.set(m===3?5:m===4?10.5:8,0,m===3?10:9);run(m===3?1.45:1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
- me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
- keys={KeyD:true,ShiftLeft:true};run(1.6)
- assert(me.p.x>19 && me.p.x<20.5 && me.p.y>7,'left arena from service roof on map '+m)
+ if(m===5){
+   // Follow the south steps onto the open canal, then sprint to the gate.
+   me.p.set(10.5,0,11);run(1.9)
+   assert.equal(me.p.y,4.5)
+   keys={KeyD:true,ShiftLeft:true};run(1.6)
+   assert(me.p.x>19 && me.p.x<20.5 && me.p.y===4.5,'left aqueduct at the east gate')
+ }else{
+   me.p.set(m===3?5:m===4?10.5:8,0,m===3?10:9);run(m===3?1.45:1.18);console.log('stairs',me.p.toArray());assert(me.p.y>=2.9)
+   me.p.set(18,0,18);run(2.3);console.log('ladder',me.p.toArray());assert(me.p.y>7)
+   keys={KeyD:true,ShiftLeft:true};run(1.6)
+   assert(me.p.x>19 && me.p.x<20.5 && me.p.y>7,'left arena from service roof on map '+m)
+ }
+ keys={KeyW:true,ShiftLeft:true}
  me.energy=100;me.vy=0;me.ground=.1;me.p.set(0,0,23);jumpT=.16;run(.4);console.log('jump',me.p.toArray());assert(me.p.y>1)
  if(m===1){
    // The original 60 Hz walk covered 3.884 m in its first second at

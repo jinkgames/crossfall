@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { leafEdges, noiseTexture } from './finish.js'
-function seedGen(s) {
+export function seedGen(s) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 // Draw individual boughs, twigs and needles into crossed tree cards.
@@ -225,7 +225,7 @@ export function atmosphere(s) {
          uv.x+=drift*smoothstep(0.,.18,d.y);
          vec3 fallback=mix(vec3(.87,.91,.94),vec3(.18,.39,.63),smoothstep(.0,.77,d.y));
          vec3 rgb=mix(fallback,texture2D(clouds,uv).rgb,ready);
-         vec3 dir=district==2.?vec3(-36.,26.,21.):vec3(-28.,37.,-17.);
+         vec3 dir=district==2.?vec3(-36.,26.,21.):vec3(-28.,district==5.?43.:37.,-17.);
          float sun=clamp(dot(d,normalize(dir)),0.,1.);
          rgb+=vec3(.115,.079,.023)*pow(sun,28.);
 
@@ -233,6 +233,9 @@ export function atmosphere(s) {
            float a=dot(rgb,vec3(.25,.6,.15));
            rgb=vec3(.045,.086,.159)+vec3(.36,.395,.48)*pow(a,3.);
            rgb+=vec3(.21,.116,.049)*exp(-d.y*6.);
+         }else if(district==5.){
+           vec3 blue=mix(vec3(.998,.826,.661),vec3(.18,.54,.81),smoothstep(.0,.62,d.y));
+           rgb=mix(blue,rgb,.15+.32*smoothstep(.71,.96,rgb.r)*smoothstep(0.,.65,d.y));
          }else if(district==4.){
            rgb=pow(rgb,vec3(1.54,1.,.81));
          }else if(district==2.){

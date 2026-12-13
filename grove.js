@@ -2,12 +2,11 @@ import { scatter } from './scatter.js'
 import { receive } from './sun.js'
 import { foliage, meadow } from './flora.js'
 import * as T from 'three'
-import { landscape } from './terrain.js'
+import { landscape, seedGen as seed } from './terrain.js'
 import { leafEdges, noiseTexture, visibility } from './finish.js'
 
 // Leaf clusters and undergrowth are drawn from a seeded stream. They share two
 // alpha-tested batches regardless of the number of branches in the clearing.
-const seed = (n) => () => (n = (n * 16807) % 2147483647) / 2147483647
 const tau = 2 * Math.PI
 let canopy, soil, turf, bunches, fir, bark
 function canvas(size) {

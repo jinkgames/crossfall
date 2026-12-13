@@ -200,10 +200,21 @@ export function finish(material, style, marks) {
      : ''
  }
  paint*=.725+coarse.r*.64+fine.g*.19;
+ ${
+   style === 'sand'
+     ? `
+ // Wind blows fine sand over the joints in the paving.
+ float drift=smoothstep(.591,.853,coarse.r+.18*grain.r+.12*fine.r);
+ float ripple=sin(pp.x*9.+pp.z*22.+coarse.r*8.+grain.r*3.);
+ paint=mix(paint,vec3(.825,.568,.317)*(.62+grain.r*.66+fine.g*.29+.024*ripple),drift);
+ `
+     : `
  float seam=min(abs(fract(pp.x/5.)-.5),abs(fract(pp.z/5.)-.5));
  float fw=fwidth(seam);
  paint*=.57+.43*smoothstep(.0001,.0018+fw,seam);
  paint=mix(paint,vec3(.067,.059,.051),smoothstep(.57,.81,coarse.r+grain.r*.24)*.72);
+ `
+ }
  }
  // Worn rims follow geometry, not texture repeats. Rust accumulates by the
  // bottom edge and abrasion is strongest on the exposed top lip of a step.
@@ -328,8 +339,17 @@ export function finish(material, style, marks) {
           '#include <opaque_fragment>',
           `
  ${
-   style === 'wet'
+   style === 'sand'
      ? `
+ // Reflected desert light. Keep the street shaded beneath the aqueduct.
+ float vault=1.-smoothstep(1.26,3.1,abs(pp.z+1.25));
+ float shade=vault*(1.-smoothstep(3.6,4.1,pp.y));
+ outgoingLight*=mix(vec3(1.),vec3(.62,.76,.89),shade);
+ outgoingLight+=diffuseColor.rgb*vec3(.17,.102,.052)*vertical*(.42+lower);
+ outgoingLight+=vec3(.038,.02,.009)*lower*stain;
+ `
+     : style === 'wet'
+       ? `
  vec2 cell=vec2(abs(pp.x)-4.68,min(abs(abs(pp.z)-6.),abs(abs(pp.z)-21.)));
  float pool=exp(-.111*dot(cell,cell))*clamp(1.25-.154*pp.y,.0,1.);
  vec2 edge=max(vec2(0.),abs(pp.xz)-vec2(5.92,2.19));
