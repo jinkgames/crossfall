@@ -197,7 +197,14 @@ export function cinema(renderer, world, camera, hands, closeup) {
       if (!renderer.extensions.has('KHR_parallel_shader_compile')) return
       renderer.setRenderTarget(env)
       renderer.compile(world, camera)
-      if (film && this.supported) renderer.compile(hands, closeup)
+      // Fast and lens-off draw straight to the sRGB canvas. Its programs
+      // differ from the linear probe's. Queue both sets before the first
+      // synchronous draw, including the hands in their actual target space.
+      if (!film || !this.supported) {
+        renderer.setRenderTarget(null)
+        renderer.compile(world, camera)
+      }
+      renderer.compile(hands, closeup)
       renderer.setRenderTarget(null)
     },
     capture(district, people) {
