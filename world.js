@@ -1,3 +1,5 @@
+import { meridian } from './almanac.js'
+import { vesper } from './vesper.js'
 import { mosaic, saffron } from './saffron.js'
 import { cables } from './cables.js'
 import { signage } from './signage.js'
@@ -280,7 +282,7 @@ export function warmWorld(arena) {
 export function world(scene, arena, cheap = false) {
   while (warmWorld(arena)) {}
   const indoor = arena === 1
-  const floorArt = indoor ? markings : arena === 5 ? mosaic : null
+  const floorArt = [null, markings, null, null, null, mosaic, meridian][arena]
   let pavement
   const spans = []
   function wire(a, b, sag, r = 0.018) {
@@ -523,60 +525,31 @@ export function world(scene, arena, cheap = false) {
     for (let i = -w / 2; i <= w / 2 + 0.01; i += w / Math.ceil(w / 2))
       trim(x + (axis ? 0 : i), y + 0.5, z + (axis ? i : 0), 0.075, 1, 0.075, yellow)
   }
-  if (arena === 5)
-    animate = saffron({
-      root,
-      solid,
-      block,
-      trim,
-      overhead,
-      wire,
-      pipe,
-      crate,
-      wood,
-      sign,
-      collider,
-      cheap,
-      gravel,
-      rand,
-    })
-  else if (arena >= 3)
-    animate = district({
-      root,
-      bake,
-      block,
-      trim,
-      overhead,
-      wire,
-      pipe,
-      crate,
-      wood,
-      steel,
-      sign,
-      collider,
-      cheap,
-      concrete,
-      brick,
-      gravel,
-      rand,
-      night: arena === 3,
-    })
-  else if (arena === 2)
-    animate = grove({
-      root,
-      block,
-      trim,
-      overhead,
-      wire,
-      pipe,
-      crate,
-      wood,
-      steel,
-      sign,
-      blocks,
-      collider,
-      cheap,
-    })
+  const site = {
+    root,
+    solid,
+    bake,
+    block,
+    trim,
+    overhead,
+    wire,
+    pipe,
+    crate,
+    wood,
+    steel,
+    sign,
+    blocks,
+    collider,
+    cheap,
+    concrete,
+    brick,
+    gravel,
+    rand,
+  }
+  if (arena === 6) animate = vesper(site)
+  else if (arena === 5) animate = saffron(site)
+  else if (arena >= 3) animate = district({ ...site, night: arena === 3 })
+  else if (arena === 2) animate = grove(site)
   else {
     block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
     if (!indoor)
@@ -855,7 +828,7 @@ export function world(scene, arena, cheap = false) {
   if (indoor || arena >= 2)
     for (let o of solid.children) {
       const paint = floorArt && o.material.map === pavement ? floorMap : null
-      finish(o.material, ['', 'hall', 'grove', 'wet', 'port', 'sand'][arena], paint)
+      finish(o.material, ['', 'hall', 'grove', 'wet', 'port', 'sand', 'vesper'][arena], paint)
     }
   const ceilings = overhangs.map((o) => new T.Box3().setFromObject(o))
   return { blocks, root, animate, ceilings }

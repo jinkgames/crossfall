@@ -522,13 +522,8 @@ function init() {
     fill.intensity = night ? 1.4 : 1.55
     lensWater = 0
     sun.position.set(woodlands ? -36 : -28, woodlands ? 26 : 37, woodlands ? 21 : -17)
-    scene.children.find((n) => n.isHemisphereLight).intensity = night
-      ? 0.82
-      : woodlands
-        ? 0.94
-        : arena === 1
-          ? 0.93
-          : 1.49
+    const horizon = scene.children.find((n) => n.isHemisphereLight)
+    horizon.intensity = night ? 0.82 : woodlands ? 0.94 : arena === 1 ? 0.93 : 1.49
     if (arena === 5) {
       scene.fog.color.set(0xf8d2aa)
       scene.fog.density = 0.0091
@@ -536,6 +531,18 @@ function init() {
       sun.color.set(0xffecd0)
       sun.intensity = 4.3
       fill.groundColor.set(0xf3b483)
+    }
+    if (arena === 6) {
+      scene.fog.color.set(0x9883ac)
+      scene.fog.density = 0.014
+      sun.position.set(-34, 24, -20)
+      sun.color.set(0xffac82)
+      sun.intensity = 3.67
+      lamp.intensity = 2.26
+      fill.color.set(0x8ebaff)
+      fill.groundColor.set(0xef916b)
+      fill.intensity = 1.14
+      horizon.intensity = 0.85
     }
     blocks = level.blocks
     composer.prepare(S.quality !== 1 && S.lens)
@@ -3212,7 +3219,10 @@ function paint(dt) {
       fill.groundColor.setRGB(0.21 + pool * 1.25, 0.28 + pool * 0.48 + stop * 0.74, 0.43 + stop)
     }
     const shade = !canopy.value && wall(eye(focus), sun.position.clone().normalize(), 48) < 38
-    const targetLight = (mapID === 3 ? 1.65 : mapID === 2 ? 4.2 : 3.65) * (shade ? 0.31 : 1)
+    const key =
+      level.root.userData.foreground?.(cam.position, fill) ??
+      (mapID === 3 ? 1.65 : mapID === 2 ? 4.2 : 3.65)
+    const targetLight = key * (shade ? 0.31 : 1)
     lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
     lamp.color.copy(sun.color)
     if (flash.visible && !reduced.matches) lamp.color.r += glow * 0.66

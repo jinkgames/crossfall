@@ -348,8 +348,27 @@ export function finish(material, style, marks) {
  outgoingLight+=diffuseColor.rgb*vec3(.17,.102,.052)*vertical*(.42+lower);
  outgoingLight+=vec3(.038,.02,.009)*lower*stain;
  `
-     : style === 'wet'
+     : style === 'vesper'
        ? `
+ // The two enameled lanterns cast different colors across the same
+ // mirrored plan. Fold both bookcases into one pair of warm wall lights.
+ vec3 d=vec3(pp.xz*sign(pp.z),pp.y);
+ vec3 blueLamp=d-vec3(4.46,4.2,2.66);
+ vec3 stacks=d-vec3(-2.,14.15,2.08);
+ stacks.x=abs(stacks.x)-2.91;
+ vec3 roof=d-vec3(10.62,9.23,2.87);
+ vec3 gate=d-vec3(0.,27.2,2.25);
+ gate.x=abs(gate.x)-3.03;
+ vec3 warm=vec3(1.,.41,.117);
+ vec3 lamps=(pp.z<0.?vec3(.063,.51,1.):warm)*(2.2*exp(-.16*dot(blueLamp,blueLamp)));
+ lamps+=warm*(2.8*exp(-.28*dot(stacks,stacks))+1.56*exp(-.091*dot(roof,roof))+2.4*exp(-.2*dot(gate,gate)));
+ float hearth=exp(-.032*dot(pp.xz,pp.xz));
+ outgoingLight+=lamps*(.046+.93*diffuseColor.rgb);
+ outgoingLight+=warm*hearth*(.049+diffuseColor.rgb*.48);
+ outgoingLight*=mix(vec3(.875,.861,1.),vec3(1.),smoothstep(.2,5.,pp.y));
+ `
+       : style === 'wet'
+         ? `
  vec2 cell=vec2(abs(pp.x)-4.68,min(abs(abs(pp.z)-6.),abs(abs(pp.z)-21.)));
  float pool=exp(-.111*dot(cell,cell))*clamp(1.25-.154*pp.y,.0,1.);
  vec2 edge=max(vec2(0.),abs(pp.xz)-vec2(5.92,2.19));

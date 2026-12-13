@@ -140,7 +140,28 @@ function paint(a, tile, arena) {
   a.restore()
 }
 
+// Painted plates use an inset on the source rectangle so distant
+// mip levels can reach the border without picking up a neighboring tile.
+export function plate(root, material, x, y, z, w, h, angle, u, v, width, height) {
+  const g = new T.PlaneGeometry(w, h),
+    uv = g.attributes.uv,
+    sheet = material.map.image
+  for (let i = 0; i < 4; i++) {
+    uv.setXY(
+      i,
+      (u + uv.getX(i) * width) / sheet.width,
+      1 - (v + (1 - uv.getY(i)) * height) / sheet.height,
+    )
+  }
+  const o = new T.Mesh(g, material)
+  o.position.set(x, y, z)
+  o.rotation.y = angle
+  root.add(o)
+  return o
+}
+
 export function signage(root, boards, arena) {
+  if (!boards.length) return
   // Identical faces share a strip. Size each strip to the board and leave
   // eight pixels of bleed on every edge for distant oblique views.
   const tiles = new Map()
@@ -173,17 +194,6 @@ export function signage(root, boards, arena) {
     material.emissiveIntensity = 0.95
   }
   for (const { x, y, z, w, h, angle, tile } of boards) {
-    const g = new T.PlaneGeometry(w, h),
-      uv = g.attributes.uv
-    for (let i = 0; i < 4; i++)
-      uv.setXY(
-        i,
-        (8 + uv.getX(i) * tile.width) / c.width,
-        1 - (tile.y + (1 - uv.getY(i)) * tile.height) / c.height,
-      )
-    const o = new T.Mesh(g, material)
-    o.position.set(x, y, z)
-    o.rotation.y = angle
-    root.add(o)
+    plate(root, material, x, y, z, w, h, angle, 8, tile.y + 8, tile.width, tile.height)
   }
 }

@@ -226,7 +226,99 @@ function market() {
     }
   }
 }
+// The escapement advances with the outer planet, even when the view
+// is turned away. Wind stays diffuse, the garden and clock stay put.
+function observatory() {
+  gust(bed, -0.53, 296, 143, 0.12, 0.089)
+  gust(bed, 0.68, 827, 395, 0.091, 0.037)
+  const clock = emitter(6.7),
+    garden = emitter(14),
+    owl = emitter(19)
+  gust(clock.bus, 0.11, 618, 212, 0.67, 0.06)
+  gust(clock.bus, -0.17, 143, 45, 0.34, 0.16)
+  const teeth = [
+    [0, 0.071, 2900, 790, 0.115, 2, 0.001],
+    [0.009, 0.106, 730, 660, 0.044, 0, 0.002],
+    [0.044, 0.054, 1033, 1638, 0.046, 2, 0.002],
+    [0.046, 0.261, 312, 279, 0.032, 0, 0.006],
+  ]
+  if (!bank.has('cricket')) {
+    const trills = []
+    for (let i = 0; i < 5; i++) {
+      const f = 3960 + 312 * random()
+      const amp = 0.49 + 0.51 * Math.sin((Math.PI * i) / 4)
+      const start = i * (0.017 + 0.004 * random())
+      trills.push(
+        [start, 0.036, f, f + 46, 0.024 * amp, 0, 0.0035],
+        [start + 0.0028, 0.034, f * 1.09, f * 0.919, 0.009 * amp, 0, 0.003],
+        [start, 0.05, f, f - 360, 0.041 * amp, 2, 0.005],
+      )
+    }
+    bank.set('cricket', synth(trills))
+  }
+  let last,
+    chirp = 0,
+    side = 1,
+    hoot = ctx.currentTime + 4.8,
+    tower = -1
+  return (p, yaw, { tooth }) => {
+    const now = ctx.currentTime
+    const close = clock.place(p, yaw, 0, 3.1, 0)
+    if (last !== tooth && last !== undefined && close > 0.056) {
+      playAmbient(clock.bus, 0, teeth, tooth % 2 ? 0.92 : 1.068, 0.78)
+      if (tooth % 24 === 6) {
+        // Three strikes, with the upper partials going quiet first.
+        const phrase = tooth % 48 === 6 ? [392, 587.33, 493.88] : [440, 392, 293.66]
+        const notes = phrase.flatMap((f, i) => {
+          const t = [0, 0.342, 0.894][i]
+          return [
+            [t, 2.46, f, f * 0.999, 0.081, 0, 0.006],
+            [t, 1.72, f * 2.014, f * 2.01, 0.025, 0, 0.009],
+            [t, 0.624, f * 3.147, f * 3.129, 0.017, 0, 0.001],
+            [t + 0.137, 2.38, f * 0.5, f * 0.501, 0.028, 0, 0.023],
+          ]
+        })
+        playAmbient(clock.bus, 0, notes)
+      }
+    }
+    last = tooth
+    if (now >= chirp) {
+      side = random() < 0.31 ? -side : side
+      const pitch = (side > 0 ? 1.076 : 0.952) + (random() - 0.5) * 0.08
+      const count = 1 + Math.floor(random() * 4)
+      let delay = 0
+      for (let i = 0; i < count; i++) {
+        const trill = ctx.createBufferSource()
+        trill.buffer = bank.get('cricket')
+        trill.playbackRate.value = pitch + 0.024 * random()
+        trill.connect(garden.bus)
+        trill.start(now + delay)
+        delay += 0.124 + 0.081 * random()
+      }
+      chirp = now + delay + 0.51 + random() * 1.78
+    }
+    garden.place(p, yaw, side * 21.4, 2.7, side * 12)
+    if (now >= hoot) {
+      tower *= -1
+      hoot = now + 12 + random() * 13
+      playAmbient(
+        owl.bus,
+        0,
+        [
+          [0, 0.62, 438, 312, 0.096, 0, 0.079],
+          [0, 0.614, 882, 632, 0.022, 0, 0.082],
+          [0.374, 1.12, 426, 323, 0.089, 0, 0.155],
+          [0.38, 1.05, 872, 644, 0.024, 0, 0.131],
+          [1.04, 0.452, 372, 311, 0.052, 0, 0.046],
+        ],
+        0.91 + random() * 0.13,
+      )
+    }
+    owl.place(p, yaw, -12 * tower, 8.7, 17 * tower)
+  }
+}
 function atmosphere(map) {
+  if (map === 6) scenery = observatory()
   if (map === 5) scenery = market()
   if (map === 0 || map === 4) {
     surfPan = panTo(bed, 0)

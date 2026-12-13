@@ -442,6 +442,9 @@ function batch(root, map, list, shadows) {
   root.add(o)
   return clock
 }
+export function branches(root, clusters, cast = false) {
+  return batch(root, (canopy ??= leafCluster()), clusters, cast)
+}
 export function grove({
   root,
   block,
@@ -863,7 +866,7 @@ export function grove({
     wire([x, 6.83, 2.15 * s], [u, 6.45, v], 1.04, 0.027)
   }
   const pineClock = batch(root, (fir ??= firTree()), spruce, true)
-  const clock = batch(root, (canopy ??= leafCluster()), leaves, true)
+  const clock = branches(root, leaves, true)
   if (!cheap) {
     scatter(root, clock)
     leafFall(

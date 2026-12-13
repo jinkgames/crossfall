@@ -8,5 +8,6 @@ export const arenas = [
   { name: 'Night Line', caption: 'Central station  /  Rain', grade: 3 },
   { name: 'Sunport', caption: 'South quay  /  Clear', grade: 4 },
   { name: 'Saffron', caption: 'Aqueduct market  /  Noon', grade: 4 },
+  { name: 'Vesper', caption: 'Hilltop observatory  /  Dusk', grade: 3 },
 ]
 export const slug = (arena) => arena.name.toLowerCase().replaceAll(' ', '-')

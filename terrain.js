@@ -215,6 +215,35 @@ export function atmosphere(s) {
        uniform sampler2D clouds;
        uniform float ready;
        uniform float drift;uniform float district;
+       // A fixed field in celestial coordinates. Only the thin cloud layer drifts.
+       vec3 twilight(vec3 d,vec2 sky,vec3 cloud){
+         float h=max(d.y,0.);
+         float west=max(0.,dot(d,normalize(vec3(-34.,8.,-20.))));
+         vec3 rose=mix(vec3(.804,.48,.47),vec3(1.01,.54,.25),pow(west,3.));
+         vec3 night=mix(vec3(.127,.091,.316),vec3(.019,.043,.151),smoothstep(.32,.87,h));
+         vec3 body=mix(rose,night,1.-exp(-5.9*h));
+         float wisp=smoothstep(.51,.96,cloud.r);
+         body+=vec3(.31,.085,.063)*wisp*(.1+.94*exp(-h*4.));
+         body+=vec3(1.02,.42,.12)*pow(west,38.);
+         // Jitter within each cell and fade at the poles, where longitude is ambiguous.
+         vec2 tile=sky*vec2(250.,69.);
+         vec3 seed=fract(floor(tile).xyx*vec3(.1937,.1561,.1421));
+         seed+=dot(seed,seed.yzx+21.67);
+         seed=fract((seed.xxy+seed.zyx)*seed.yzx);
+         vec2 gap=fract(tile)-.5-.55*(seed.xy-.5);
+         gap.x*=max(.38,length(d.xz));
+         float radius=mix(.023,.084,seed.x*seed.y);
+         float antialias=clamp(fwidth(tile.y)*.53,.007,.13);
+         float fleck=1.-smoothstep(radius*.22,radius+antialias,length(gap));
+         float flicker=.89+.11*sin(drift*4245.+seed.y*76.);
+         body+=vec3(.91,.88,1.)*fleck*flicker*smoothstep(.74,.925,seed.z)*smoothstep(.19,.48,h)*(1.-smoothstep(.93,.99,h));
+         vec3 moon=normalize(vec3(.47,.498,-.88));
+         float arc=length(d-moon);
+         float disc=1.-smoothstep(.054,.057,arc);
+         float penumbra=smoothstep(.047,.05,length(d-moon-vec3(.007,.019,.016)));
+         body+=vec3(.51,.546,.825)*(.25*exp(-arc*6.)+.28*exp(-arc*22.));
+         return body+disc*(mix(vec3(.034,.038,.063),vec3(2.2,1.84,1.24),penumbra)-body*.55);
+       }
        void main(){
          vec3 d=normalize(ray);
          vec2 uv=vec2(.5+atan(d.x,-d.z)*.159154943,asin(clamp(d.y,0.,1.))*.636619772);
@@ -222,6 +251,7 @@ export function atmosphere(s) {
            uv.x+=.17074;
            uv.y+=.183*smoothstep(0.,.355,uv.y)*(1.-smoothstep(.355,1.,uv.y));
          }
+         vec2 skyUV=uv;
          uv.x+=drift*smoothstep(0.,.18,d.y);
          vec3 fallback=mix(vec3(.87,.91,.94),vec3(.18,.39,.63),smoothstep(.0,.77,d.y));
          vec3 rgb=mix(fallback,texture2D(clouds,uv).rgb,ready);
@@ -243,7 +273,8 @@ export function atmosphere(s) {
          }
          vec3 light=pow(max(rgb,vec3(.0)),vec3(2.2));
          float thin=smoothstep(.56,1.06,rgb.r);
-         if(district!=3.){
+         if(district==6.) light=twilight(d,skyUV,rgb);
+         else if(district!=3.){
            light+=vec3(1.,.805,.41)*(.29*pow(sun,52.)+.65*pow(sun,833.)+6.8*smoothstep(.99975,.999962,sun))*(.34+.66*thin);
          }else{
            vec3 moon=normalize(vec3(.52,.44,-.78));

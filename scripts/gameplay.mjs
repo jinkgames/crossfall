@@ -30,7 +30,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1,2,3,4,5]){
+for(let m of [0,1,2,3,4,5,6]){
  mapID=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
@@ -66,7 +66,14 @@ for(let m of [0,1,2,3,4,5]){
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- if(m===5){
+ if(m===6){
+   // Climb the gallery, turn east on the landing and follow the parapet north.
+   me.p.set(7.5,0,19);run(1.65)
+   assert.equal(me.p.y,3.6)
+   keys={KeyD:true,ShiftLeft:true};run(1.05)
+   keys={KeyW:true,ShiftLeft:true};run(1.36)
+   assert(me.p.z<2 && me.p.y===3.6,'lost the upper gallery')
+ }else if(m===5){
    // Follow the south steps onto the open canal, then sprint to the gate.
    me.p.set(10.5,0,11);run(1.9)
    assert.equal(me.p.y,4.5)
