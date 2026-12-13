@@ -14,7 +14,13 @@ function printCard(canvas, image, player, result) {
     ice = '#fef9e9'
   const color = tints[player.tint][1]
   const stop = circuit.findIndex((s) => s.map === map)
-  const mode = run ? 'DAILY CIRCUIT' : race ? 'GUN GAME' : 'ELIMINATION'
+  const mode = run
+    ? 'DAILY CIRCUIT'
+    : race
+      ? result.stages === 20
+        ? 'GUN GAME · 20'
+        : 'GUN GAME'
+      : 'ELIMINATION'
   const place = race ? '#' + score + ' / ' + other : score + ' – ' + other
   const day = new Date(when)
     .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })

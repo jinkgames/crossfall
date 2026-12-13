@@ -104,21 +104,23 @@ assert.equal(geom.attributes.color.getY(0), 1)
 assert.equal(geom.attributes.color.getX(24), 1)
 assert.equal(geom.attributes.margin.getX(0) + geom.attributes.margin.getY(0), 4)
 assert.equal(geom.attributes.position.getX(24) - geom.attributes.position.getX(0), 5)
-for (let k = 0; k < 10; k++) {
+const { weapons } = await import('../armory.js')
+for (const [k, item] of weapons.entries()) {
+  const primary = !!item.cap && !item.side
   const model = gun(k)
   const g = model.children[0].geometry
   const weights = g.attributes.armIndex.array
   assert(weights.includes(1))
-  assert.equal(weights.includes(2), k >= 2 && k < 8)
+  assert.equal(weights.includes(2), primary)
   assert(g.index.array.every((i) => i < weights.length))
   assert(g.attributes.position.array.every(Number.isFinite))
-  assert.equal(model.children.length, k >= 2 && k < 8 ? 2 : 1)
+  assert.equal(model.children.length, primary ? 2 : 1)
 }
 const page = readFileSync('dist/index.html', 'utf8')
 for (const map of arenas.map(slug)) {
   assert(page.includes(readFileSync('screens/previews/level-' + map + '.jpg').toString('base64')))
 }
-console.log('PASS • indexed batches, all ten first-person models, embedded arena previews')
+console.log('PASS • indexed batches, all first-person models, embedded arena previews')
 
 const { world } = await import('../world.js')
 for (const map of arenas.keys()) {

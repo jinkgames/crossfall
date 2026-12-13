@@ -1,6 +1,8 @@
-// Gun Game uses one stage per existing item. Kills are the completed stages.
-export const stages = [2, 4, 6, 5, 7, 3, 8, 9, 1, 0]
-export const current = (a) => stages[Math.min(a.k, stages.length - 1)]
+// A score counts completed stages. Classic also defines the timed Circuit.
+export const classic = [2, 4, 6, 5, 7, 3, 8, 9, 1, 0]
+export const marathon = [10, 2, 11, 4, 12, 6, 14, 5, 16, 7, 15, 3, 18, 8, 17, 9, 13, 1, 19, 20]
+export const course = (mode) => (mode === 2 ? marathon : classic)
+export const mode = (value) => (value === 2 || value === 1 ? value : 0)
 export const compare = (a, b) => b.k - a.k || a.d - b.d
 
 // Reuse the reachable part of the navigation mesh. A few dozen candidates

@@ -42,6 +42,7 @@ export class Room {
     this.host = !id
     this.hp = this.host ? hp : null
     this.gunGame = this.host ? !!gunGame : null
+    this.marathon = this.host && gunGame === 2
     this.id = id || roomID()
     this.key = roomID()
     this.map = map
@@ -56,6 +57,17 @@ export class Room {
     this.closed = false
     this.state = { mode: 'lobby' }
     this.created = Date.now()
+  }
+  // Guests echo the rules after their first host packet. Wait for
+  // that reply before treating a missing course as an older client.
+  get needsUpdate() {
+    const p = this.peer
+    return (
+      this.host &&
+      this.gunGame &&
+      !!(p?.maxHP || p?.ready) &&
+      (p.gunGame !== true || (this.marathon && p.marathon !== true))
+    )
   }
   get url() {
     return location.origin + location.pathname + '?duel=' + this.id
@@ -142,6 +154,7 @@ export class Room {
       arena: this.party ? undefined : this.map,
       maxHP: this.hp,
       gunGame: this.gunGame,
+      marathon: this.marathon || undefined,
       name: this.name,
       emblem: this.emblem,
       tint: this.tint,
@@ -203,6 +216,7 @@ export class Room {
     if (!this.host && this.hp === null) {
       this.hp = [100, 200, 500].includes(s.maxHP) ? s.maxHP : 100
       this.gunGame = s.gunGame === true
+      this.marathon = this.gunGame && s.marathon === true
     }
     s.name = clean(s.name)
     this.peer = s

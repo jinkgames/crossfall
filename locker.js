@@ -142,7 +142,9 @@ export function locker(roster, { panel, resume, action, option, refresh, postcar
           '</strong><small>' +
           (m.run
             ? 'Circuit · ' + watch(m.run)
-            : (m.race ? 'Gun Game' : 'Elimination') + ' · ' + (m.friends ? 'Friends' : 'Bots')) +
+            : (m.stages === 20 ? 'Gun Game · 20' : m.race ? 'Gun Game' : 'Elimination') +
+              ' · ' +
+              (m.friends ? 'Friends' : 'Bots')) +
           '</small></div>' +
           '<div class="takedowns">' +
           m.kills +

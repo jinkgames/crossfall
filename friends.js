@@ -139,7 +139,9 @@ export function lounge(
     $('headcount').textContent = 'Friends  ·  ' + members.length + ' / ' + partySize
     const size = field.filter((p) => !p.team).length
     const mode = rules.mode
-      ? 'Gun Game'
+      ? rules.mode === 2
+        ? 'Gun Game · 20'
+        : 'Gun Game · 10'
       : (rules.teams === 'together' ? 'Co-op' : 'Elimination') + ' ' + size + 'v' + (field.length - size)
     $('sessionRules').textContent = waiting ? '' : mode + '  ·  ' + rules.health + ' HP'
     $('seats').innerHTML = Array.from({ length: partySize }, (_, i) => {
@@ -147,7 +149,16 @@ export function lounge(
       if (!m) return '<div class="emptySeat"><b>+</b> Open seat</div>'
       const side = field[i].team !== field[you]?.team
       const active = i === you ? host || ready : m.ready
-      const status = i === 0 ? 'Host' : !m.route ? 'Joining…' : active ? 'Ready' : 'Getting set'
+      const status =
+        i === 0
+          ? 'Host'
+          : !m.route
+            ? 'Joining…'
+            : m.update
+              ? 'Update needed'
+              : active
+                ? 'Ready'
+                : 'Getting set'
       return (
         '<div class="seat' +
         (i === you ? ' localSeat' : '') +
@@ -181,9 +192,11 @@ export function lounge(
             ? 'Starting…'
             : members.length === 1
               ? 'Share the link privately with up to five friends.'
-              : party.canStart
-                ? 'Everyone is ready' + bots
-                : 'Waiting for friends · ' + readyNow + ' / ' + members.length + ' ready' + bots
+              : members.some((m) => m.update)
+                ? 'Ask friends marked above to reopen the invite in the latest Crossfall.'
+                : party.canStart
+                  ? 'Everyone is ready' + bots
+                  : 'Waiting for friends · ' + readyNow + ' / ' + members.length + ' ready' + bots
           : ready
             ? 'Ready · Waiting for the host' + bots
             : confirmed

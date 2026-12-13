@@ -52,7 +52,7 @@ export function takeSeat(invite) {
       [last, seq, pollSeq, match, revision, map, k, d].every((x) => Number.isSafeInteger(x) && x >= 0) &&
       match > 0 &&
       arenas[map] &&
-      [0, 1].includes(mode) &&
+      [0, 1, 2].includes(mode) &&
       Array.isArray(prior) &&
       prior.every(
         (r) =>
@@ -95,7 +95,7 @@ export function rejoin(seat, roster, { panel, action, option, leave, join, postc
     '<div class="scenery"><img alt="" src="' +
       postcards[seat.map] +
       '"><div><small>' +
-      (seat.mode ? 'Gun Game' : 'Elimination') +
+      (seat.mode === 2 ? 'Gun Game · 20' : seat.mode ? 'Gun Game' : 'Elimination') +
       '</small><strong>' +
       arenas[seat.map].name +
       '</strong></div></div><p>Your seat expires in <strong id="remaining"></strong></p>' +

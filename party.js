@@ -119,7 +119,13 @@ export class Party {
       ...this.links.map((c) => {
         const p = c.peer
         const joined = p?.mode === 'lobby' && p.match === this.match && p.revision === this.revision
-        return member(p, joined && p.ready, p && Date.now() - c.seen < 3500 ? (c.direct ? 2 : 1) : 0)
+        const player = member(
+          p,
+          joined && !c.needsUpdate && p.ready,
+          p && Date.now() - c.seen < 3500 ? (c.direct ? 2 : 1) : 0,
+        )
+        if (joined && c.needsUpdate) player.update = true
+        return player
       }),
     ]
     this.events.change()
@@ -208,7 +214,7 @@ export class Party {
     if (s.match === this.match && s.mode !== 'game') c.final = null
     if (this.phase !== 'game') {
       if (this.phase === 'lobby') {
-        const marker = [s.name, s.ready, s.revision, s.match, s.mode, c.direct].join('/')
+        const marker = [s.name, s.ready, s.revision, s.match, s.mode, s.marathon, c.direct].join('/')
         if (marker !== c.marker) {
           c.marker = marker
           this.refresh()

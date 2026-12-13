@@ -1,3 +1,4 @@
+import { mode } from './race.js'
 import { arenas } from './arenas.js'
 import { callsign } from './progress.js'
 
@@ -9,7 +10,7 @@ export function rules(s) {
   const oneOf = (v, values, fallback) => (values.includes(v) ? v : fallback)
   return {
     map: Number.isInteger(s?.map) && arenas[s.map] ? s.map : 0,
-    mode: s?.mode === 1 ? 1 : 0,
+    mode: mode(s?.mode),
     health: oneOf(s?.health, [100, 200, 500], 100),
     diff: oneOf(s?.diff, [-1, 0, 1, 2, 3], 1),
     size: oneOf(s?.size, [3, 5, 6], 5),

@@ -4,6 +4,7 @@ import { callsign, historySize } from './progress.js'
 import { locker } from './locker.js'
 import { arenas } from './arenas.js'
 import * as race from './race.js'
+import { weapons } from './armory.js'
 import { challenge, today, watch as stopwatch } from './circuit.js'
 import { tour, finishSlip } from './challenge.js'
 import { matchCard } from './match-card.js'
@@ -12,7 +13,7 @@ import { pacer } from './pacing.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
-import { cuffs, reach, canopy, damp } from './finish.js'
+import { cuffs, reach, dial, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room, seatWindow } from './link.js'
 import { Party } from './party.js'
@@ -128,7 +129,7 @@ const maps = arenas.map((arena) => arena.name)
 const save = (result = false) => {
   if (result === true) {
     const run = circuitRun ? Math.max(1, Math.round(-time * 100)) : 0
-    if (run && me.k === race.stages.length && (!S.records[mapID] || run < S.records[mapID])) {
+    if (run && me.k === race.classic.length && (!S.records[mapID] || run < S.records[mapID])) {
       S.records[mapID] = run
     }
     S.history.unshift({
@@ -136,6 +137,7 @@ const save = (result = false) => {
       when: Date.now(),
       map: mapID,
       race: gunGame,
+      ...(gunGame && stages === race.marathon ? { stages: 20 } : {}),
       friends: !!(room || party),
       score: gunGame ? placement() : side[0],
       other: gunGame ? people.length : side[1],
@@ -163,7 +165,7 @@ function refresh() {
     html('rulesName', S.post ? storyLabel : 'Story')
   } else {
     $('storyLabel').textContent = S.post ? storyLabel : 'The Lost Hours'
-    html('rulesName', S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
+    html('rulesName', S.mode === 2 ? 'GUN GAME · 20' : S.mode ? 'GUN GAME' : 'TEAM ELIMINATION')
     html(
       'format',
       (S.mode ? S.size * 2 + ' PLAYERS' : S.size + 'V' + S.size + ' BOTS') +
@@ -205,57 +207,14 @@ const toEye = new T.Quaternion()
 const lamp = new T.DirectionalLight(0xffe0b3, 2.3)
 const fill = new T.HemisphereLight(0xe8f2ff, 0x9d8977, 1.55)
 weaponScene.add(lamp, fill)
-const weapons = [
-  { name: 'Edge', cap: 0, rate: 0.43, power: 69, cost: 0 },
-  { name: 'Pulsar', cap: 14, rate: 0.19, power: 26, cost: 0, side: true, desc: 'Light · 14 shots' },
-  { name: 'Vector 32', cap: 32, rate: 0.086, power: 18, cost: 0, desc: 'Rapid · 32 shots' },
-  { name: 'Summit', cap: 10, rate: 0.35, power: 61, cost: 1400, desc: '3× scope · 10 shots' },
-  { name: 'Kestrel', cap: 30, rate: 0.107, power: 27, cost: 950, desc: 'Balanced · 30 shots' },
-  {
-    name: 'Triptych',
-    cap: 27,
-    rate: 0.071,
-    power: 24,
-    cost: 750,
-    burst: 3,
-    pause: 0.27,
-    desc: 'Triple burst · 27 shots',
-  },
-  {
-    name: 'Torrent',
-    cap: 64,
-    rate: 0.078,
-    power: 17,
-    cost: 1250,
-    duration: 2.48,
-    desc: 'Sustained · 64 shots',
-  },
-  {
-    name: 'Helio',
-    cap: 12,
-    rate: 0.39,
-    power: 56,
-    cost: 1100,
-    wind: 0.14,
-    desc: 'Charged pulse · 12 shots',
-  },
-  {
-    name: 'Gemini',
-    cap: 18,
-    rate: 0.083,
-    power: 18,
-    cost: 450,
-    side: true,
-    burst: 2,
-    pause: 0.2,
-    desc: 'Twin burst · 18 shots',
-  },
-  { name: 'Flare', cap: 8, rate: 0.32, power: 44, cost: 650, side: true, desc: 'Heavy · 8 shots' },
-]
+let stages = race.classic
+const stageFor = (a) => stages[Math.min(a.k, stages.length - 1)]
 const utilities = [
   { name: 'Pulse', desc: 'Mark visible rivals for 6s', cost: 450, glyph: 'scope' },
   { name: 'Surge', desc: 'Full stamina for 7s', cost: 350, glyph: 'jump' },
   { name: 'Patch', desc: 'Restore up to 35 HP', cost: 600, glyph: 'plus' },
+  { name: 'Refill', desc: 'Instantly fill the held item', cost: 400, glyph: 'reload' },
+  { name: 'Slipstream', desc: 'Sprint 15% faster for 5s', cost: 500, glyph: 'jump' },
 ]
 const lenses = [
   { name: 'Standard', cost: 0, desc: 'Dot · native zoom', glyph: 'dot' },
@@ -264,6 +223,7 @@ const lenses = [
   { name: 'Meridian', cost: 500, desc: 'Full scope · 3×', zoom: 3, glyph: 'cross' },
   { name: 'Horizon', cost: 700, desc: 'Full scope · 4.5×', zoom: 4.5, glyph: 'scope' },
   { name: 'Arc', cost: 300, desc: 'Split ring · 1.8×', zoom: 1.8, glyph: 'target' },
+  { name: 'Beacon', cost: 400, desc: 'Ammo dial · 2.2×', zoom: 2.2, glyph: 'halo' },
 ]
 const mods = [
   { name: 'Focus', cost: 400, desc: '31% less spread', glyph: 'scope' },
@@ -294,7 +254,7 @@ function kit() {
   }
 }
 function magnification() {
-  return lenses[me.kit.lens].zoom || (slot === 3 ? 3 : 1.7)
+  return lenses[me.kit.lens].zoom || weapons[slot].zoom || (slot === 3 ? 3 : 1.7)
 }
 function supply(i) {
   return weapons[i].cap * (perk[2] ? 5 : 3)
@@ -306,8 +266,14 @@ function activate() {
   if (k.utility < 0) return say('CHOOSE A UTILITY IN SUPPLY')
   if (k.used && !roaming) return say('READY NEXT ROUND')
   if (k.utility === 2 && me.hp >= maxHP()) return say('FULL HEALTH')
+  if (k.utility === 3) {
+    if (!slot) return say('SWITCH ITEMS TO REFILL')
+    if (ammo[slot] === weapons[slot].cap) return say('ALREADY FULL')
+    reload = k.charge = k.burst = 0
+    ammo[slot] = weapons[slot].cap
+  }
   k.used = true
-  k.active = [6, 7, 0][k.utility]
+  k.active = [6, 7, 0, 0, 5][k.utility]
   if (k.utility === 1) {
     me.energy = 100
     me.tired = false
@@ -702,10 +668,10 @@ function warmMenu() {
   do {
     if (warmWorld(area)) continue
     if (mobile || !match) return
-    // Give a model its own frame. Only a ten-stage race needs all ten.
+    // Warm one model per frame, and only for the selected course.
     if (performance.now() - start >= 1 || !modelWarmup.next().done) break
     if (!daily && !S.mode) return
-    const stage = race.stages.find((i) => !models[i])
+    const stage = race.course(daily ? 1 : S.mode).find((i) => !models[i])
     if (stage === undefined) return
     models[stage] = gun(stage)
     break
@@ -1016,7 +982,10 @@ function buttons() {
           })
           save()
           refresh()
-          if (k == 'mode') showMode()
+          if (k == 'mode') {
+            showMode()
+            preview()
+          }
           if (k == 'map') preview()
           if (k == 'diff') $('skillHint').textContent = difficulties[S.diff + 1][1]
           if (k == 'quality' || k == 'lens') {
@@ -1069,8 +1038,9 @@ function modeOptions() {
   return (
     '<h3>Game mode</h3>' +
     opts('mode', [
-      [0, 'Elimination'],
-      [1, 'Gun Game'],
+      [0, 'Elimination<small>First to 4</small>'],
+      [1, 'Gun Game<small>Classic · 10</small>'],
+      [2, 'Gun Game<small>Marathon · 20</small>'],
     ])
   )
 }
@@ -1078,9 +1048,12 @@ function showMode() {
   if (modal === 'setup') warmTrip()
   const duel = $('duelBrief')
   if (duel)
-    duel.textContent = S.mode
-      ? 'One point per elimination. Both players restart at full health. Finish the tenth stage with Edge to win.'
-      : 'One life per round. The player with more health wins at timeout. First to four wins the match.'
+    duel.textContent =
+      S.mode === 2
+        ? 'Race through 20 guns. One point per elimination. Finish with Crown.'
+        : S.mode
+          ? 'One point per elimination. Both players restart at full health. Finish the tenth stage with Edge to win.'
+          : 'One life per round. The player with more health wins at timeout. First to four wins the match.'
   const size = $('teamSize')
   if (size) {
     size.textContent = S.mode ? 'Free-for-all' : 'Team size'
@@ -1088,9 +1061,12 @@ function showMode() {
       const n = Number(button.dataset.v)
       button.textContent = S.mode ? n * 2 + ' players' : n + 'v' + n
     }
-    $('modeBrief').textContent = S.mode
-      ? 'Each kill advances one stage. Finish all ten with an Edge tag.'
-      : 'One life per round · First to four. Purchases last the match.'
+    $('modeBrief').textContent =
+      S.mode === 2
+        ? '20 different guns. One elimination per stage, from Firefly to Crown.'
+        : S.mode
+          ? 'Each kill advances one stage. Finish all ten with an Edge tag.'
+          : 'One life per round · First to four. Purchases last the match.'
   }
 }
 function setup() {
@@ -1686,7 +1662,9 @@ function shop(tab = 0, keepScroll = false) {
                 ? 'Try'
                 : '$' + w.cost
           const badge =
-            tab <= 1 ? '<span class="badge">' + serial + '0' + (j + 1) + '</span>' : icon(w.glyph)
+            tab <= 1
+              ? '<span class="badge">' + serial + String(j + 1).padStart(2, '0') + '</span>'
+              : icon(w.glyph)
           return (
             '<button id="item' +
             w.i +
@@ -2397,7 +2375,15 @@ function start(event, explore = false) {
 function enterMatch(explore) {
   setScenic(false)
   roaming = explore
-  gunGame = !roaming && !!(circuitRun || (room ? room.gunGame : (party?.rules.mode ?? S.mode)))
+  const mode = circuitRun
+    ? 1
+    : room
+      ? room.marathon
+        ? 2
+        : +room.gunGame
+      : (party?.rules.mode ?? S.mode)
+  gunGame = !roaming && !!mode
+  stages = race.course(mode)
   if (circuitRun) circuitRun.best = S.records[circuitRun.stop.map]
   try {
     init()
@@ -2413,7 +2399,7 @@ function enterMatch(explore) {
   }
   // Bake the close-up shading before play. A first promotion would
   // otherwise spend an entire frame constructing a new model.
-  if (gunGame) race.stages.forEach(loadModel)
+  if (gunGame) stages.forEach(loadModel)
   raceStarts = gunGame ? race.starts(grid) : null
   me = people[0]
   side = [0, 0]
@@ -2437,6 +2423,7 @@ function enterMatch(explore) {
   $('touch').hidden = !mobile
   $('hud').classList.toggle('mobile', mobile)
   $('hud').classList.toggle('racing', gunGame)
+  $('hud').classList.toggle('marathon', gunGame && stages === race.marathon)
   const goal = circuitRun && (circuitRun.target || circuitRun.best)
   $('pace').hidden = !circuitRun
   if (circuitRun)
@@ -2486,7 +2473,7 @@ function resetLoadout() {
   hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
   me.kit ??= kit()
   Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
-  slot = gunGame ? race.current(me) : primary
+  slot = gunGame ? stageFor(me) : primary
   ammo = weapons.map((w) => w.cap)
   stock = ammo.map((c, i) => supply(i))
   ads = fire = spy = queued = false
@@ -2564,7 +2551,7 @@ function spawn(a, i) {
     a.arriving = !party.host
     a.lastFrom = -1
     a.lastHead = false
-    a.remoteItem = gunGame ? race.current(a) : 2
+    a.remoteItem = gunGame ? stageFor(a) : 2
   }
   a.root.visible = a.blob.visible = a != me
 }
@@ -2574,7 +2561,7 @@ function racePoint(a, b) {
     phase = 'round'
     winTimer = 1.15
   } else if (!party || party.host) b.returnIn = 1.85
-  if (a.k === race.stages.length) {
+  if (a.k === stages.length) {
     hintT = noticeT = 0
     phase = 'round'
     over = true
@@ -2582,7 +2569,7 @@ function racePoint(a, b) {
     info =
       (a === me ? 'VICTORY' : a.name + ' WINS') +
       '<small>GUN GAME · ' +
-      race.stages.length +
+      stages.length +
       ' STAGES</small>'
     if (a === me) S.wins++
     fx.round(a === me ? 0 : 1, true)
@@ -2590,7 +2577,7 @@ function racePoint(a, b) {
     return
   }
   if (room) {
-    const next = race.current(a)
+    const next = stageFor(a)
     hintT = noticeT = 0
     info =
       (a === me ? 'STAGE ' + (a.k + 1) : a.name + ' ADVANCES') +
@@ -2601,13 +2588,13 @@ function racePoint(a, b) {
       ' — ' +
       people[1].k +
       '</small>'
-    if (a === me) fx.promote(me.k)
+    if (a === me) fx.promote(me.k, stages.length)
     else fx.tone(247, 0.26)
     return
   }
-  if (race.current(a) === 0) a.pulse = 0
+  if (stageFor(a) === 0) a.pulse = 0
   if (a === me) {
-    slot = race.current(me)
+    slot = stageFor(me)
     me.kit.charge = me.kit.burst = 0
     ads = spy = false
     reload = aim = 0
@@ -2619,16 +2606,20 @@ function racePoint(a, b) {
       ' · ' +
       weapons[slot].name.toUpperCase() +
       '<small>' +
-      (slot ? (headshot ? 'HEADSHOT · ' : '+1 · ') + (b?.name || 'STAGE CLEAR') : 'FINAL · ONE TAG') +
+      (!slot
+        ? 'FINAL · ONE TAG'
+        : me.k === stages.length - 1
+          ? 'FINAL STAGE'
+          : (headshot ? 'HEADSHOT · ' : '+1 · ') + (b?.name || 'STAGE CLEAR')) +
       '</small>'
-    fx.promote(me.k)
+    fx.promote(me.k, stages.length)
   } else {
     a.target = null
     a.think = 0
     a.wait = 0.35
     a.nav = 0
     a.burst = 0
-    if (a.k === race.stages.length - 1) {
+    if (a.k === stages.length - 1) {
       say(a.name.toUpperCase() + ' · FINAL STAGE')
       fx.tone(247, 0.2, 0.086)
       fx.tone(196, 0.25, 0.086, 0.13)
@@ -2664,7 +2655,7 @@ function standings() {
   const rows = sorted
     .map((a, i) => {
       if (i && race.compare(a, sorted[i - 1])) rank = i + 1
-      const stage = a.k === race.stages.length ? 'Winner' : weapons[race.current(a)].name
+      const stage = a.k === stages.length ? 'Winner' : weapons[stageFor(a)].name
       return (
         '<tr class="' +
         (a === me ? 'mine' : '') +
@@ -2683,7 +2674,9 @@ function standings() {
     })
     .join('')
   return (
-    '<div class="standings"><div class="row"><strong>GUN GAME</strong><small>' +
+    '<div class="standings"><div class="row"><strong>GUN GAME' +
+    (stages === race.marathon ? ' · 20' : '') +
+    '</strong><small>' +
     maps[mapID] +
     ' · ' +
     elapsed() +
@@ -2765,7 +2758,7 @@ function finish(j) {
 }
 function end() {
   const title = gunGame
-    ? me.k === race.stages.length
+    ? me.k === stages.length
       ? 'Victory'
       : 'Place ' + placement() + ' / ' + people.length
     : side[0] > side[1]
@@ -3040,6 +3033,7 @@ function player(dt) {
   sprint = lerp(sprint, fast ? 1 : 0, 1 - Math.exp(-dt * 12.73))
   let speed =
     (fast ? 6.45 : 4.02) * (1 - a.low * (perk[6] ? 0.35 : 0.48)) * (1 - 0.4 * aim) * (slot ? 1 : 1.08)
+  if (fast && k.active && k.utility === 4 && a.ground > 0) speed *= 1.15
   let vx = (x * cos(a.yaw) - z * sin(a.yaw)) * speed,
     vz = (-z * cos(a.yaw) - x * sin(a.yaw)) * speed
   // Integrate the ease toward the desired velocity, matching the old
@@ -3174,7 +3168,7 @@ function bot(a, dt) {
     dir = a.team ? 1 : -1,
     skill = party?.rules.diff ?? (a.team ? soloRules().diff : 1 + (S.diff - 1) * 0.68),
     pace = 1 + (skill - 1) * 0.14,
-    item = gunGame ? race.current(a) : 2,
+    item = gunGame ? stageFor(a) : 2,
     close = item === 0
   if (a.think <= 0 || (!a.target?.hp && a.target)) {
     a.think = (0.095 + rnd() * 0.1) / pace
@@ -3319,7 +3313,7 @@ function hasEdge(a) {
       ? room.peer?.slot === 0
       : party && !a.bot
         ? a.remoteItem === 0
-        : gunGame && race.current(a) === 0
+        : gunGame && stageFor(a) === 0
 }
 function update(dt) {
   if (party && waitingForParty()) return
@@ -3799,7 +3793,7 @@ function paint(dt) {
       hasEdge(a),
     )
   }
-  let k = self ? slot : hasEdge(focus) ? 0 : 2
+  const k = self ? slot : gunGame ? stageFor(focus) : hasEdge(focus) ? 0 : 2
   if (!story) loadModel(k)
   let hide =
     scenic ||
@@ -3875,7 +3869,15 @@ function paint(dt) {
     // Use the same pulse as the actor animation. Rendering an extra frame
     // or pulling the camera behind cover must not consume simulation draws.
     const glow = Math.max(0, 2 * focus.pulse - 1)
+    if (weapons[k].light) {
+      const charge = self && me.kit.charge ? 1 - me.kit.charge / weapons[k].wind : 0
+      dial.value.set(
+        self ? ammo[k] / weapons[k].cap : 1,
+        reduced.matches ? 0 : Math.max(focus.pulse, charge),
+      )
+    }
     flash.visible = k > 0 && glow > 0
+    if (flash.visible) flash.material.color.setHex(weapons[k].light ?? 0xffffff)
     flash.position.set(0, 0.013, weapons[k].side ? -0.32 : -0.8)
     flash.scale.setScalar(0.16 + 0.14 * glow)
     flash.material.opacity = (0.32 + 0.68 * glow) * (reduced.matches ? 0.45 : 1)
@@ -3941,13 +3943,16 @@ function raceMessage() {
   if ((room || party) && countdown > 0)
     return 'GUN GAME · ' + Math.ceil(countdown) + '<small>' + weapons[slot].name + '</small>'
   if (!me.hp) return 'OUT · ' + me.killer + '<small>RESPAWN IN ' + Math.ceil(me.returnIn) + '</small>'
-  if (!room && !me.k && time > -1.75) return 'GUN GAME<small>10 STAGES · FINISH WITH EDGE</small>'
+  if (!room && !me.k && time > -1.75)
+    return stages === race.marathon
+      ? 'GUN GAME<small>20 STAGES · FINISH WITH CROWN</small>'
+      : 'GUN GAME<small>10 STAGES · FINISH WITH EDGE</small>'
   return ''
 }
-// At the winning tag, echo the ten tabs on Edge as the ring opens.
+// Show one ray per stage at the winning tag.
 function podium(w, h) {
   ctx.clearRect(0, 0, w, h)
-  if (reduced.matches || me.k !== race.stages.length || !me.pulse) return
+  if (reduced.matches || me.k !== stages.length || !me.pulse) return
   const t = 1 - me.pulse
   const size = Math.min(w, h)
   ctx.save()
@@ -3956,8 +3961,8 @@ function podium(w, h) {
   ctx.shadowBlur = 0
   ctx.globalAlpha = 0.95 * Math.sin(Math.PI * Math.sqrt(t))
   const r = size * (0.26 - 0.21 * me.pulse ** 2)
-  for (let i = 0; i < race.stages.length; i++) {
-    ctx.rotate((2 * PI) / race.stages.length)
+  for (let i = 0; i < stages.length; i++) {
+    ctx.rotate((2 * PI) / stages.length)
     ctx.fillStyle = '#ff8724'
     ctx.fillRect(r, -2, size * 0.071 * me.pulse, 4)
     ctx.fillStyle = '#ffe4a2'
@@ -3985,7 +3990,7 @@ function hud(self, a) {
   ctx.shadowColor = '#000c'
   ctx.shadowBlur = 1
   for (let b of people)
-    if (b.hp && b != focus && (!b.team || b.shield || (gunGame && !race.current(b)))) {
+    if (b.hp && b != focus && (!b.team || b.shield || (gunGame && !stageFor(b)))) {
       let f = eye(b)
       f.y += 0.55
       f.project(cam)
@@ -4087,7 +4092,7 @@ function hud(self, a) {
     }
     ctx.save()
     ctx.globalAlpha = Math.min(1, (a - 0.82) * 12)
-    const c = optic === 2 || optic === 5 ? '#7afaff' : '#ff562a'
+    const c = optic === 6 ? '#ffd77b' : optic === 2 || optic === 5 ? '#7afaff' : '#ff562a'
     if (mult >= 3) {
       const glass = ctx.createRadialGradient(m, n, radius * 0.64, m, n, radius)
       glass.addColorStop(0, '#060e1600')
@@ -4112,6 +4117,12 @@ function hud(self, a) {
     } else if (optic === 1) ring(11, c, 1.6)
     else if (optic === 5)
       for (let i = 0; i < 4; i++) ring(12, c, 2, (i * PI) / 2 + 0.22, ((i + 1) * PI) / 2 - 0.22)
+    else if (optic === 6) {
+      const fraction = ammo[slot] / weapons[slot].cap
+      ring(16, '#0b1b28c9', 4, PI / 6, (5 * PI) / 6)
+      if (fraction)
+        ring(16, fraction < 0.25 ? '#ff8552' : c, 2, PI / 6, PI / 6 + ((2 * PI) / 3) * fraction)
+    }
     if (optic === 2) {
       line(m - 7, n + 7, m, n, c, 2.5)
       line(m, n, m + 7, n + 7, c, 2.5)
@@ -4186,11 +4197,15 @@ function hud(self, a) {
     html('them', rival.name)
     html('blue', String(me.k))
     html('red', String(rival.k))
-    $('track').style.setProperty('--done', (100 * me.k) / race.stages.length + '%')
-    const next = race.stages[me.k + 1]
+    $('track').style.setProperty('--done', (100 * me.k) / stages.length + '%')
+    const next = stages[me.k + 1]
     html(
       'nextItem',
-      next === undefined ? 'FINAL · ONE TAG' : 'NEXT &nbsp; ' + weapons[next].name.toUpperCase(),
+      next === undefined
+        ? stages === race.marathon
+          ? 'FINAL · CROWN'
+          : 'FINAL · ONE TAG'
+        : 'NEXT &nbsp; ' + weapons[next].name.toUpperCase(),
     )
   } else
     for (let j of [0, 1]) {
@@ -4773,12 +4788,15 @@ function waiting() {
   if (host && !room.manual)
     inviteButtons(
       room.url,
-      'Join my Crossfall ' + (room.gunGame ? 'Gun Game' : 'duel') + ' on ' + maps[room.map],
+      'Join my Crossfall ' +
+        (room.marathon ? '20-stage Gun Game' : room.gunGame ? 'Gun Game' : 'duel') +
+        ' on ' +
+        maps[room.map],
     )
   $('go').onclick = () => {
     enableAudio()
     if (host) {
-      if (room.peer?.ready) launchDuel(1)
+      if (room.peer?.ready && !room.needsUpdate) launchDuel(1)
     } else {
       room.state.ready = true
       lobbyStatus()
@@ -4789,19 +4807,19 @@ function waiting() {
 function lobbyStatus() {
   if (modal != 'lobby' || !room) return
   const peer = room.peer
-  // An older client can still play Elimination, but cannot enter a
-  // progression match until it has acknowledged these rules.
-  const incompatible = room.host && room.gunGame && peer?.ready && peer.gunGame !== true
+  const incompatible = room.needsUpdate
   const ok = room.host ? peer?.ready && !incompatible : room.state.ready
   const name = peer?.name || 'Waiting…',
-    flag = [name, !!ok, room.hp, room.gunGame, !!incompatible].join('/')
+    flag = [name, !!ok, room.hp, room.gunGame, room.marathon, !!incompatible].join('/')
   if ($('ready').dataset.status === flag) return
   $('hostHP').textContent = room.hp ? room.hp + '% HP' : 'Syncing health…'
   $('hostRules').textContent =
     room.gunGame === null
       ? ''
       : room.gunGame
-        ? 'Gun Game · 10 stages · Finish with Edge'
+        ? room.marathon
+          ? 'Gun Game · 20 stages · Finish with Crown'
+          : 'Gun Game · 10 stages · Finish with Edge'
         : 'Elimination · First to four rounds'
   if (peer && room.host) fx.tone(ok ? 880 : 659, 0.19, 0.1)
   $('ready').dataset.status = flag
@@ -4844,7 +4862,7 @@ function prepareDuel() {
       raceStarts,
       duelMatch,
       round,
-      people.some((a) => race.current(a) === 0),
+      people.some((a) => stageFor(a) === 0),
       (a, b, d) => {
         const dir = vec((b.x - a.x) / d, 0, (b.z - a.z) / d)
         return wall(vec(a.x, 0.8, a.z), dir, d, 0.31) >= d && wall(vec(a.x, 1.62, a.z), dir, d) >= d
@@ -5041,7 +5059,7 @@ function partyFrame() {
     result: duelRoundEnd,
     previous: me.results.at(-1)?.team ?? -2,
     actors: partyActors.map((a) =>
-      wire.playerState(a, a === me ? slot : gunGame ? race.current(a) : a.bot ? 2 : a.remoteItem, time),
+      wire.playerState(a, a === me ? slot : gunGame ? stageFor(a) : a.bot ? 2 : a.remoteItem, time),
     ),
   }
 }
@@ -5090,7 +5108,7 @@ function guestMove(a, s) {
     last = seq
     const b = partyActors[id]
     if (!b || !b.hp || b.team === a.team || b.d !== life || !a.hp) continue
-    if (gunGame ? item !== race.current(a) : ![0, 1, 2].includes(item)) continue
+    if (gunGame ? item !== stageFor(a) : ![0, 1, 2].includes(item)) continue
     damage(a, b, pointsFor(item, zone), zone === 2)
   }
 }
@@ -5140,7 +5158,7 @@ function readParty(index, s, final) {
       fallen = r.d > a.d
     const from = partyActors[r.from]
     if (saved) a.actions = r.pose.actions
-    if (gunGame && r.k > a.k && (!saved || a === me || r.k === race.stages.length)) advanced.push(a)
+    if (gunGame && r.k > a.k && (!saved || a === me || r.k === stages.length)) advanced.push(a)
     a.k = r.k
     a.d = r.d
     if (a.bot !== r.bot && r.bot === true) {
@@ -5301,6 +5319,8 @@ function receiveFriend(s) {
     s.mode != 'game' ||
     !Array.isArray(s.pos) ||
     s.pos.length !== 3 ||
+    !Number.isInteger(s.slot) ||
+    !weapons[s.slot] ||
     ![
       ...s.pos,
       s.clock,
@@ -5310,7 +5330,6 @@ function receiveFriend(s) {
       s.yaw,
       s.pitch,
       s.shots,
-      s.slot,
       s.dealt,
       s.own,
       s.health,
@@ -5420,7 +5439,13 @@ async function openLink(seat) {
     if (roster.hosted && /^[a-f0-9]{32}$/.test(pair)) return duet.invite(pair)
     if (query.has('sky')) return openStory('sky')
     const request = challenge(query)
-    if (request) openCircuit(request.stop, request.target)
+    if (request) return openCircuit(request.stop, request.target)
+    const run = query.get('gun')
+    if (run === '10' || run === '20') {
+      S.mode = run === '20' ? 2 : 1
+      refresh()
+      setup()
+    }
     return
   }
   if (!/^[a-f0-9]{32}$/.test(invitation)) return

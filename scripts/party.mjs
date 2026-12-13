@@ -23,6 +23,13 @@ assert.deepEqual(
   [0, 1, 0, 1],
 )
 
+const marathon = rules({ mode: 2, teams: 'private' })
+assert.equal(marathon.mode, 2)
+assert.deepEqual(
+  lineup(marathon, group).map((p) => p.team),
+  [0, 1, 2, 3],
+)
+
 const host = { id: roomID(), key: roomID() }
 const seat = () => ({ party: host.id, id: roomID(), key: roomID() })
 async function send(user, action, extra = {}, status = 200) {

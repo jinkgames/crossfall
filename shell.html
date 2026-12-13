@@ -458,6 +458,12 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel:has(.atlas) .atlas .scenery{flex-basis:68px;min-height:68px}
  #panel:has(.atlas) p,#panel:has(.atlas) .note,#panel:has(#solo) #skillHint{font-size:12px;line-height:1.2}
 }
+#panel .pair .choice[data-key=mode]{flex-direction:column;min-width:0;line-height:1.05;padding:7px 3px;gap:3px}
+#panel .choice[data-key=mode] small{display:block;margin:0;font:600 .78em/1 Barlow,sans-serif;text-transform:none;letter-spacing:.012em;color:#aac1cd}
+#panel .choice.on[data-key=mode] small{color:inherit}
+@media(max-width:440px),(max-height:460px){#panel .pair:has([data-key=mode]){gap:5px}#panel .pair .choice[data-key=mode]{gap:1px;font-size:clamp(12px,min(3.86vw,3.8vh),16px)}}
+#hud.racing.marathon #blue:after,#hud.racing.marathon #red:after{content:"/20"}
+#hud.racing.marathon #track{--width:5%}
 /* Gun Game keeps the same control positions as Elimination. */
 #nextItem,#track{display:none}
 #hud.racing #message{max-width:96vw;white-space:normal;overflow-wrap:anywhere;width:max-content}
@@ -472,7 +478,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #hud.racing #us,#hud.racing #them{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.84em;letter-spacing:.04em;text-transform:uppercase;width:4.1em;text-align:center}
 #hud.racing #blue,#hud.racing #red{min-width:1.35em;text-align:center}
 #hud.racing #blue:after,#hud.racing #red:after{content:"/10";opacity:.6;font:500 .46em Plex;margin-left:.12em}
-#hud.racing #track{display:block;position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(to right,var(--orange) var(--done),#ebf4f547 var(--done));mask:repeating-linear-gradient(to right,#000 0 calc(10% - 2px),transparent calc(10% - 2px) 10%)}
+#hud.racing #track{display:block;position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(to right,var(--orange) var(--done),#ebf4f547 var(--done));mask:repeating-linear-gradient(to right,#000 0 calc(var(--width,10%) - 2px),transparent calc(var(--width,10%) - 2px) var(--width,10%))}
 #hud.racing #award:not(:empty){letter-spacing:.06em;background:linear-gradient(100deg,#061018e6,#101a20c9);padding:.46em 1.4em;font-size:1.08em}
 #hud.racing #award small{color:#ffcb9b}
 #hud.racing #nextItem{display:block;color:#ffe5bb;font-size:.76em;letter-spacing:.07em;white-space:nowrap}

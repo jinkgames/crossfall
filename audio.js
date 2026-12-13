@@ -1,3 +1,4 @@
+import { weapons } from './armory.js'
 import { conductor } from './score.js'
 
 // Short mono sounds are synthesized once, then shared by every player.
@@ -1202,13 +1203,17 @@ export function menu(kind) {
     )
   }
 }
-// One rising phrase across the whole match. The last interval resolves
-// when the player reaches Edge, before the separate victory cadence.
-export function promote(points) {
-  const pitch = [294, 330, 370, 440, 494, 587, 659, 740, 880][points - 1]
+// Classic resolves on Edge. Marathon climbs two octaves before the Crown.
+const shortRun = [294, 330, 370, 440, 494, 587, 659, 740, 880]
+const longRun = [
+  220, 247, 277, 294, 330, 370, 392, 440, 494, 554, 587, 659, 740, 784, 831, 880, 988, 1109, 1175,
+]
+export function promote(points, total = 10) {
+  const pitch = (total === 20 ? longRun : shortRun)[points - 1]
+  if (!pitch) return
   note(pitch / 2, 0.21, 0.115, 0.084)
   note(pitch, 0.31, 0.104, 0.162)
-  if (pitch === 880) note(1320, 0.52, 0.074, 0.29)
+  if (points === total - 1) note(1320, 0.52, 0.074, 0.29)
 }
 export function round(result, final = false) {
   const notes =
@@ -1269,6 +1274,28 @@ export function shot(k = 2, v = 1, p = 0) {
         [0.012, 0.3, 490, 105, 0.23, 1, 0.049],
         [0.053, 0.32, 950, 880, 0.102, 0, 0.027],
         [0.058, 0.21, 1420, 1318, 0.045, 0, 0.021],
+      ],
+      v,
+      p,
+      rate,
+    )
+    return
+  }
+  const voice = weapons[k]?.voice
+  if (voice) {
+    // A short noisy attack and a different pitched tail on each arcade voice.
+    // Share the samples between near and distant plays. Distance only changes gain.
+    const w = weapons[k]
+    const tail = w.burst ? 0.086 : w.wind ? 0.31 : w.side ? 0.17 : 0.13
+    play(
+      'chime-' + k + ':' + variant,
+      [
+        [0, 0.043, 4912, 835, 0.381, 2, 0.0011],
+        [0, 0.089, voice * 0.49, 62, 0.46],
+        [0.006, 0.126, 662, 171, 0.554, 1],
+        [0.009, tail, voice * 1.52, voice, 0.22, 0, 0.004],
+        [0.023, tail * 0.89, voice * 2.02, voice * 1.5, 0.086, 0, 0.016],
+        [0.071, tail + 0.112, 828, 284, 0.158, 1, 0.014],
       ],
       v,
       p,
@@ -1487,7 +1514,7 @@ export function purchase() {
   note(990, 0.14, 0.073, 0.058)
 }
 export function utility(i) {
-  const f = [450, 320, 620][i]
+  const f = [450, 320, 620, 523, 392][i]
   note(f, 0.24, 0.11, 0)
   note(f * 1.5, 0.22, 0.086, 0.117)
   note(f * 2, 0.24, 0.063, 0.205)

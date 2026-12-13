@@ -1,3 +1,4 @@
+import { mode } from './race.js'
 import { arenas } from './arenas.js'
 import { runTime } from './circuit.js'
 import { hatCount, stops, wishes } from './journey.js'
@@ -22,12 +23,13 @@ function match(m) {
     when: m.when,
     map: m.map,
     race: !!m.race,
+    ...(m.race && m.stages === 20 ? { stages: 20 } : {}),
     friends: !!m.friends,
     score: Math.min(12, count(m.score)),
     other: Math.min(12, count(m.other)),
     kills: mark(m.kills),
     deaths: mark(m.deaths),
-    ...(m.race && !m.friends && runTime(m.run) ? { run: m.run } : {}),
+    ...(m.race && m.stages !== 20 && !m.friends && runTime(m.run) ? { run: m.run } : {}),
   }
 }
 
@@ -54,7 +56,7 @@ export function profile(raw = {}) {
     map: arena(raw.map, raw.map === undefined ? 2 : 0),
     size: [3, 5, 6].includes(raw.size) ? raw.size : 5,
     health: [100, 200, 500].includes(raw.health) ? raw.health : 100,
-    mode: raw.mode === 1 ? 1 : 0,
+    mode: mode(raw.mode),
     diff: between(raw.diff, -1, 3, 1),
     sens: between(raw.sens, 15, 250, 100),
     zoom: between(raw.zoom, 15, 125, 65),

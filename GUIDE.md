@@ -75,7 +75,7 @@ Open **Account & saves → Manage passkeys** while signed in. Crossfall accepts 
 
 Select the stopwatch on the home screen. Every day at midnight UTC, the orange marker moves to another arena. All ten stops stay open. Each has its own fixed bot count, difficulty and starting health. Your usual Match setup stays intact.
 
-Win all ten stages of Gun Game before another player finishes. The clock measures active play, including respawns. Pauses stop it. The fastest win on each stop becomes your personal best. A blue underline marks each win. The bots play each match live, so different runs can unfold differently.
+Win all ten stages of Classic Gun Game before another player finishes. Circuit always uses Classic, even when you last played Marathon. The clock measures active play, including respawns. Pauses stop it. The fastest win on each stop becomes your personal best. A blue underline marks each win. The bots play each match live, so different runs can unfold differently.
 
 - To chase a friend's score, open their challenge link or pick the same stop and enter a **Time to beat**. Both `1:05.30` and `65.3` mean 65.30 seconds. Leave the field empty to race your own best.
 - **Copy link** includes the stop. **Copy time link** adds the target, using your best time if you left the field empty. Anybody with access to the same site can try it. A localhost link works only on that machine. For the standalone file, send a card and enter the target by hand.
@@ -96,7 +96,7 @@ On a winning Circuit card, **Copy time link** uses that specific finish time. Af
 
 In **Elimination**, **Co-op** puts all friends on the same team against bots and expands the team size if necessary. **Rivals** alternates friends between teams and fills the empty seats with bots. **Friends only** splits friends between two teams, so invite an even number of players including the host for equal sides. Everyone starts with the same equipment.
 
-In **Gun Game**, pick **Fill with bots** to race with up to 12 players or **Friends only** for a smaller field. The first player to clear all ten stages wins.
+In **Gun Game**, pick **Fill with bots** to race with up to 12 players or **Friends only** for a smaller field. Choose **Classic** for 10 stages or **Marathon** for 20. The first player to clear the final stage wins.
 
 **Accidental refresh** — In a running party match, select **Return to match** in the same tab within 20 seconds. The group sees your name and a countdown while the match waits. You return at the host’s last confirmed position with the same score. The game can play over the relay while it restores the direct link.
 
@@ -109,7 +109,7 @@ Each guest connects to the host separately. **Mixed** on the host’s HUD means 
 1. Open the web game and select **Play with friends**. Choose an arena, **Elimination** or **Gun Game**, and starting health. Set your callsign and select **Create duel**.
 2. Use **Copy link** to send the room link privately to one friend. Keep your tab open. The main game URL alone opens the menu.
 3. Your friend opens the invite, selects **Join duel**, checks the host’s rules and selects **Ready up**. Choose **Start duel** to begin the countdown.
-4. In **Elimination**, both players start each round with the same equipment and one life. Higher health wins at timeout. Equal health draws. First to four rounds wins. In **Gun Game**, race to finish all ten stages.
+4. In **Elimination**, both players start each round with the same equipment and one life. Higher health wins at timeout. Equal health draws. First to four rounds wins. In **Gun Game**, the host picks **Classic** (10 stages) or **Marathon** (20). Race to finish the course.
 5. Either mode supports a rematch if both players opt in. Pausing stops the match for both players. Leaving closes the room.
 
 ## Connections and privacy
@@ -194,13 +194,24 @@ If you’re out in team Elimination, you can watch a surviving teammate. Click, 
 
 ### Gun Game
 
-Choose **Match setup → Gun Game**, pick 6, 10 or 12 players including yourself, then select **Play now**. Everyone plays for themselves. Each elimination advances you one stage. Crossfall switches your equipment automatically and gives you unlimited reserves. Reload between bursts. There’s no Supply, manual switching or time limit in this mode.
+In **Match setup** pick **Gun Game · Classic** or **Gun Game · Marathon**. Choose an arena and a field of 6, 10 or 12 players including yourself. Select **Play now**. Everyone plays for themselves. Each elimination advances you one stage. Crossfall switches your equipment automatically and gives you unlimited reserves. Reload between bursts. There’s no Supply, manual switching or time limit in this mode.
 
-The ten stages are Vector 32 → Kestrel → Torrent → Triptych → Helio → Summit → Gemini → Flare → Pulsar → Edge. The first player to land a close-range Edge tag wins, even at 500% health. Look for an orange ring in a rival’s hand and the **EDGE** marker above them when they come into view.
+**Classic** has ten stages. Vector 32 → Kestrel → Torrent → Triptych → Helio → Summit → Gemini → Flare → Pulsar → Edge. The first player to land a close-range Edge tag wins, even at 500% health. Look for an orange ring in a rival’s hand and the **EDGE** marker above them when they come into view.
+
+**Marathon** has twenty stages and twenty different guns. Finish with Crown to win. The lit bars on each new item show how much of the current fill remains.
+
+| Stages | Order |
+| --- | --- |
+| 1–5 | Firefly → Vector 32 → Rivet → Kestrel → Tempest |
+| 6–10 | Torrent → Cascade → Triptych → Orbit → Helio |
+| 11–15 | Petal → Summit → Comet → Gemini → Chorus |
+| 16–20 | Flare → Lumen → Pulsar → Cinder → Crown |
+
+You can open setup with [Marathon](http://127.0.0.1:8731/?gun=20) or [Classic](http://127.0.0.1:8731/?gun=10) already selected on a running local preview. On another host, add `?gun=20` or `?gun=10` to the game URL. To play together use **Play with friends** and send the private invitation.
 
 Against bots, you return after a knockout in under two seconds with your progress intact. Your shield lasts 1.25 seconds or until you attack. The top bar shows your progress beside your leading rival’s. Press **Tab** or tap the scoreboard to see the standings. Fewer deaths break a tie.
 
-Playing a friend? Choose **Gun Game** when hosting a room or creating a connection code. Each point advances the winner one stage. Both players restart at full health in a new part of the arena, closer together when either player has Edge. The guest’s solo settings stay intact.
+Playing a friend? Choose **Gun Game** when hosting a room or creating a connection code. Each point advances the winner one stage. Both players restart at full health in a new part of the arena. In Classic they restart closer together once either player reaches Edge. Make sure both players are on a build that supports the selected course. The guest’s solo settings stay intact.
 
 ### Free roam
 
@@ -283,11 +294,11 @@ The title illustration was generated using the built-in image generation tool an
 
 ## The supply counter
 
-Press **B** in team Elimination against bots or choose **Free roam** to try everything at no cost. Open the five tabs to browse 30 entries, of which 27 are purchases with in-game earnings. Every player starts with Vector 32, Pulsar and the standard sight, plus Edge in slot 1. In duels both players keep the same starting kit. You can adjust zoom input in all modes.
+Press **B** in team Elimination against bots or choose **Free roam** to try everything at no cost. Open the five tabs to browse 44 entries. In team matches you can spend your in-game earnings on 41 of them. Every player starts with Vector 32, Pulsar and the standard sight, plus Edge in slot 1. In duels both players keep the same starting kit. You can adjust zoom input in all modes.
 
-- Pick one of six primaries and one of three sidearms. Triptych plays in three beats, Gemini in pairs. Helio charges for a moment before each pulse.
-- Choose one utility. Pulse briefly marks visible opponents. Surge keeps stamina full. Patch restores up to 35 health. Use your choice once per round, or as often as you like in Free roam.
-- The six optics range from a clean dot to a 4.5× scope. Magnification is relative to your chosen field of view. The twelve permanent upgrades stack until the end of the match. Optics and upgrades stay available away from base.
+- Pick one of 14 primaries and one of six sidearms. Triptych plays in three beats, Gemini in pairs. Helio charges for a moment before each pulse.
+- Choose one utility. Pulse briefly marks visible opponents. Surge keeps stamina full. Patch restores up to 35 health. Refill fills your current item instantly without spending reserves. Slipstream boosts sprint speed by 15% for five seconds. Use your choice once per round, or as often as you like in Free roam. Press **4** on a keyboard, **D-pad left** on a controller or tap the utility on a touch screen.
+- The seven optics range from a clean dot to a 4.5× scope. Beacon adds a gold dial at 2.2× that drains with each shot. Magnification is relative to your chosen field of view. The twelve permanent upgrades stack until the end of the match. Optics and upgrades stay available away from base.
 - At the end of 90 seconds, the team with more players standing wins. Total remaining health breaks a tie. In Match setup or when hosting a room, set everyone's starting health to 100%, 200% or 500%. Guests keep their own solo arena and health settings when they return from a duel.
 
 The [community equipment list](https://begone.fandom.com/wiki/Weapons) was a reference for category breadth. Crossfall uses its own items, progression and abilities.

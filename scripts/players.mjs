@@ -68,6 +68,17 @@ assert.deepEqual(
   ],
 )
 
+// A Marathon must survive the same trip without becoming a Circuit entry.
+const marathon = readPlayerFile(
+  playerFile({
+    mode: 2,
+    history: [{ when: 50, map: 6, race: true, stages: 20, run: 7130, kills: 20, score: 1, other: 6 }],
+  }),
+)
+assert.equal(marathon.mode, 2)
+assert.equal(marathon.history[0].stages, 20)
+assert.equal(marathon.history[0].run, undefined)
+
 const portable = profile({ ...merged, rate: 240, vol: 35, quality: 1, fov: 91, lens: 2, touch: 1 })
 assert.deepEqual(portable, merged)
 console.log('PASS • two devices save different matches and preferences, display and sound stay local')

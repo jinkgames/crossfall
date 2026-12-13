@@ -1,3 +1,4 @@
+import { weapons } from './armory.js'
 import { insignia, finish, lightProbe, eyeSpace, noiseTexture } from './finish.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -79,14 +80,236 @@ function halo(g, x, y, z, near) {
     }
   }
 }
+// Crossfall emblems in relief. These catch the key light during a turn.
+// Bake them into the existing first-person mesh, even on the fast preset.
+function inlay(g, id, b) {
+  const { enamel, light, side } = weapons[id]
+  const first = g.children.length
+  // Share the existing vertex channel with the hand rig. A segment
+  // lights while its share of the item is still available.
+  const segment = (part, i) => {
+    part.userData.arm = -1 - (i + 0.01) / 6
+  }
+  const gold = 0xd9a65b,
+    ivory = 0xd7e3da
+  const line = (x, y, z, w, h, d, color, roll = 0) => {
+    b(x, y, z, w, h, d, color).rotation.z = roll
+  }
+  const disc = (x, y, z, r, color) => rod(g, vec(x, y, z - 0.008), vec(x, y, z + 0.008), r, color, r, 16)
+  const rear = side ? 0.098 : 0.295
+  if (side) {
+    b(0, 0.017, 0.086, 0.108, 0.095, 0.022, enamel)
+    b(0, 0.091, -0.116, 0.091, 0.015, 0.23, enamel)
+    // Set the charge strip along the top so it also reads in the lower pose.
+    for (let i = 0; i < 6; i++) {
+      const z = -0.185 + i * 0.03
+      b(0, 0.1, z, 0.062, 0.009, 0.025, black)
+      segment(b(0, 0.105, z, 0.045, 0.005, 0.016, light), i)
+    }
+    for (const s of [-1, 1]) {
+      if (id === 13) {
+        line(0.052 * s, 0.081, -0.132, 0.027, 0.049, 0.159, gold, -0.31 * s)
+        line(0.056 * s, 0.104, -0.13, 0.012, 0.007, 0.145, light, -0.31 * s)
+      }
+      if (id === 17)
+        for (let i = 0; i < 3; i++) {
+          const h = 0.033 + i * 0.016
+          line(0.058 * s, 0.072, -0.167 + 0.065 * i, 0.029, h, 0.043, ivory)
+          disc(0.058 * s, 0.072, -0.14 + 0.065 * i, 0.009, light)
+        }
+      if (id === 19)
+        for (let i = 0; i < 3; i++) {
+          b(0.057 * s, 0.071, -0.132 + 0.047 * i, 0.03, 0.045, 0.026, enamel).rotation.x = -0.56
+          b(0.057 * s, 0.092, -0.144 + 0.047 * i, 0.031, 0.012, 0.027, light).rotation.x = -0.56
+        }
+    }
+  } else {
+    b(0, 0.016, 0.189, 0.116, 0.111, 0.214, enamel)
+    for (const s of [-1, 1]) {
+      b(0.058 * s, 0.012, 0.2, 0.008, 0.047, 0.173, black)
+      b(0.059 * s, 0.018, 0.221, 0.008, 0.011, 0.121, light)
+      b(0.075 * s, 0.163, -0.044, 0.016, 0.095, 0.014, enamel)
+      for (let i = 0; i < 6; i++)
+        segment(b(0.075 * s, 0.124 + i * 0.015, -0.035, 0.008, 0.01, 0.004, light), i)
+      // Carry the motif up to the rim where it reads at a glance.
+      const crest = (x, y, w, h, roll, tone = enamel) => {
+        line(x * s, y, -0.075, w, h, 0.061, tone, s * roll)
+        line(x * s, y, -0.042, w * 0.42, h * 0.78, 0.005, light, s * roll)
+      }
+      switch (id) {
+        case 10:
+          crest(0.098, 0.205, 0.021, 0.07, -0.81)
+          crest(0.098, 0.173, 0.017, 0.046, -1.19)
+          break
+        case 11:
+          for (let j = 0; j < 3; j++) {
+            b(0.091 * s, 0.146 + 0.035 * j, -0.086, 0.027, 0.031, 0.095, enamel)
+            disc(0.093 * s, 0.146 + 0.035 * j, -0.039, 0.007, light)
+          }
+          break
+        case 12:
+          crest(0.096, 0.196, 0.028, 0.109, -0.27)
+          crest(0.107, 0.15, 0.018, 0.08, -0.27, steel)
+          break
+        case 14:
+          for (let j = 0; j < 3; j++) crest(0.096, 0.143 + 0.028 * j, 0.02, 0.049, -1.18)
+          break
+        case 15:
+          for (let j = -1; j < 2; j++) {
+            const r = j * 0.86
+            oval(
+              g,
+              s * (0.082 + 0.027 * Math.cos(r)),
+              0.183 + 0.031 * Math.sin(r),
+              -0.077,
+              0.033,
+              0.014,
+              0.036,
+              j ? enamel : ivory,
+            ).rotation.z = r * s
+          }
+          disc(0.086 * s, 0.183, -0.044, 0.011, light)
+          break
+        case 16:
+          for (let j = 0; j < 9; j++) {
+            const r = (j - 4) * 0.43
+            line(
+              0.079 * s + 0.04 * s * Math.cos(r),
+              0.179 + 0.048 * Math.sin(r),
+              -0.068,
+              0.012,
+              0.027,
+              0.039,
+              j === 4 ? light : enamel,
+              r * s,
+            )
+          }
+          disc(0.098 * s, 0.18, -0.063, 0.011, light)
+          break
+        case 18:
+          crest(0.091, 0.179, 0.02, 0.124, 0)
+          crest(0.111, 0.201, 0.016, 0.062, -0.31, ivory)
+          break
+        case 20:
+          crest(0.094, 0.227, 0.027, 0.102, -0.37, gold)
+          crest(0.106, 0.177, 0.021, 0.061, -0.63)
+          crest(0.038, 0.254, 0.021, 0.043, -0.29, gold)
+          break
+      }
+      b(0.066 * s, 0.23, -0.043, 0.012, 0.033, 0.009, light).rotation.z = s * 0.76
+    }
+    b(0, 0.243, -0.043, 0.096, 0.008, 0.01, enamel)
+  }
+  b(0, 0.023, rear, 0.091, 0.071, 0.009, black)
+  // A different silhouette and rear insignia for every family.
+  for (const s of [-1, 1]) {
+    switch (id) {
+      case 10: // Firefly
+        line(0.08 * s, 0.029, 0.023, 0.054, 0.033, 0.16, enamel, s * 0.54)
+        line(0.087 * s, 0.043, 0.044, 0.043, 0.01, 0.127, light, s * 0.54)
+        oval(g, 0.021 * s, 0.035, rear + 0.009, 0.016, 0.008, 0.006, light).rotation.z = 0.63 * s
+        disc(0.008 * s, 0.013, rear + 0.01, 0.007, gold)
+        break
+      case 11: // Rivet
+        line(0.073 * s, 0.007, -0.04, 0.051, 0.144, 0.251, steel)
+        for (let i = 0; i < 3; i++)
+          line(0.074 * s, 0.025, -0.117 + i * 0.086, 0.058, 0.137, 0.045, enamel)
+        disc(0.076 * s, 0.021, 0.096, 0.019, black)
+        disc(0.076 * s, 0.021, 0.103, 0.01, gold)
+        line(0.023 * s, 0.023, rear + 0.01, 0.018, 0.049, 0.009, light)
+        break
+      case 12: // Tempest
+        for (let j = 0; j < 4; j++) {
+          line(s * 0.067, 0.024, 0.065 - 0.049 * j, 0.035, 0.12, 0.031, j % 2 ? enamel : ivory, s * 0.21)
+          line(s * 0.067, 0.024, 0.068 - 0.049 * j, 0.037, 0.011, 0.035, light)
+        }
+        line(0.012 * s, 0.019, rear + 0.008, 0.043, 0.011, 0.008, light, -0.73 * s)
+        break
+      case 13: // Lumen
+        line(0.048 * s, 0.037, -0.035, 0.035, 0.056, 0.184, gold, s * 0.12)
+        for (let i = 0; i < 3; i++)
+          line(s * (0.02 + i * 0.007), 0.023, rear + 0.01, 0.004, 0.034, 0.008, light, s * -0.2)
+        break
+      case 14: // Cascade
+        for (let i = 0; i < 3; i++) {
+          const y = 0.058 - 0.026 * i
+          b(0.084 * s, y, -0.017 - i * 0.023, 0.053, 0.021, 0.173, enamel).rotation.x = 0.18
+          line(0.084 * s, y + 0.01, 0.074 - i * 0.023, 0.049, 0.012, 0.016, light)
+          line(0.013 * s, 0.042 - 0.017 * i, rear + 0.01, 0.028, 0.007, 0.009, light, 0.31 * s)
+        }
+        break
+      case 15: // Petal
+        for (let j = 0; j < 3; j++) {
+          const z = 0.049 - j * 0.064
+          oval(g, 0.067 * s, 0.029, z, 0.026, 0.034, 0.068, j === 0 ? enamel : ivory).rotation.z =
+            -s * 0.41
+          const a = 0.55 + 1.03 * j
+          oval(
+            g,
+            Math.sin(a) * 0.021 * s,
+            0.023 + Math.cos(a) * 0.021,
+            rear + 0.01,
+            0.007,
+            0.012,
+            0.005,
+            light,
+          ).rotation.z = -a * s
+        }
+        break
+      case 16: // Orbit
+        for (let i = 0; i < 2; i++) {
+          const r = 0.021 - i * 0.011
+          disc(0.082 * s, 0.017, 0.082 + i * 0.012, r + 0.011, i ? black : gold)
+          line(0.022 * s, 0.022, rear + 0.013, 0.01, 0.046, 0.007, light, s * 0.79)
+        }
+        line(0.083 * s, 0.01, -0.042, 0.05, 0.082, 0.234, enamel)
+        disc(0.082 * s, 0.017, 0.105, 0.012, light)
+        break
+      case 17: // Chorus
+        for (let i = 0; i < 3; i++)
+          line(0.058 * s, 0.026, 0.051 - i * 0.047, 0.021, 0.031 + 0.013 * i, 0.029, ivory)
+        line(0.021 * s, 0.022, rear + 0.008, 0.01, 0.033, 0.011, light)
+        break
+      case 18: // Comet
+        line(0.075 * s, 0.041, -0.04, 0.037, 0.102, 0.299, ivory, s * 0.21)
+        line(0.087 * s, 0.027, 0.028, 0.018, 0.04, 0.196, enamel, s * 0.21)
+        line(0.085 * s, 0.017, 0.129, 0.011, 0.039, 0.02, light, s * 0.21)
+        line(0.013 * s, 0.026, rear + 0.01, 0.011, 0.045, 0.009, light, 0.57 * s)
+        break
+      case 19: // Cinder
+        line(0.058 * s, 0.024, -0.032, 0.035, 0.112, 0.193, steel, -s * 0.13)
+        for (let i = 0; i < 3; i++) line(0.053 * s, 0.008 + i * 0.019, 0.077, 0.043, 0.01, 0.015, light)
+        line(0.014 * s, 0.012, rear + 0.01, 0.018, 0.027, 0.008, light, 0.62 * s)
+        break
+      case 20: // Crown
+        line(0.081 * s, 0.033, -0.041, 0.035, 0.124, 0.241, gold, -s * 0.23)
+        line(0.08 * s, 0.038, 0.084, 0.023, 0.086, 0.016, enamel, -s * 0.23)
+        line(0.083 * s, 0.038, 0.099, 0.015, 0.038, 0.013, light, -s * 0.23)
+        for (let j = 0; j < 3; j++)
+          line(0.102 * s, 0.058 - j * 0.026, -0.036, 0.012, 0.012, 0.17, j === 0 ? ivory : gold)
+        line(0.024 * s, 0.023, rear + 0.009, 0.011, 0.049, 0.008, light, -s * 0.33)
+        line(0.014 * s, 0.011, rear + 0.01, 0.03, 0.01, 0.01, gold)
+        disc(0.032 * s, 0.049, rear + 0.009, 0.006, ivory)
+    }
+  }
+  if (id === 10 || id === 13 || id === 15 || id === 16)
+    disc(0, 0.027, rear + 0.012, 0.01, id === 15 ? gold : light)
+  if (id === 17 || id === 19 || id === 20) line(0, 0.03, rear + 0.01, 0.012, 0.052, 0.012, light)
+  for (let i = first; i < g.children.length; i++) {
+    const part = g.children[i]
+    if (!part.userData.arm && part.material.color.getHex() === light) part.userData.arm = -1
+  }
+}
+
 export function gun(k) {
   const g = group(),
     b = (x, y, z, w, h, d, c = black) => box(g, x, y, z, w, h, d, c, true)
   const tube = (z, z1, r, c, y = 0) => rod(g, vec(0, y, z), vec(0, y, z1), r, c, r, 12)
-  let side = k == 1 || k >= 8,
-    long = k == 3,
-    base = k == 2,
+  let side = weapons[k].side,
+    long = k == 3 || k === 18,
+    base = k == 2 || k === 10 || k === 15,
     accent =
+      weapons[k].enamel ||
       [, , , , , 0x864d30, 0x637044, 0x325962, 0x5a4076, 0x954c32][k] ||
       (long ? 0x81705b : base ? 0x404a50 : 0x334048)
   if (k == 0) {
@@ -158,7 +381,8 @@ export function gun(k) {
     }
   }
   // Numbered enamel stripes and a luminous power gauge for the alternate kits.
-  if (k >= 5) {
+  if (weapons[k].enamel) inlay(g, k, b)
+  else if (k >= 5) {
     const edge = [0xffac52, 0xc3cd78, 0x60efea, 0xd9a4ff, 0xff712b][k - 5]
     for (const dir of [-1, 1]) {
       for (let i = 0; i < (k === 5 ? 3 : k === 8 ? 2 : 1); i++)

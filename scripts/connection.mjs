@@ -58,6 +58,21 @@ for (const [hp, gunGame] of [
   assert.equal(guest.hp, hp)
   assert.equal(guest.gunGame, gunGame)
 }
+// A Classic-only friend understands Gun Game, but would finish halfway
+// through a Marathon. Wait for a matching reply before starting.
+const marathon = new Room(null, 6, 'Blue', () => {}, assert.fail, 100, 2)
+const classic = new Room(marathon.id, 6, 'Red', () => {}, assert.fail, 100, 1)
+marathon.consume(classic.packet())
+assert.equal(marathon.needsUpdate, false)
+classic.consume(marathon.packet())
+assert.equal(classic.marathon, true)
+classic.state.ready = true
+const older = JSON.parse(classic.packet())
+delete older.marathon
+marathon.consume(JSON.stringify(older))
+assert.equal(marathon.needsUpdate, true)
+marathon.consume(classic.packet())
+assert.equal(marathon.needsUpdate, false)
 // A preview server can be older than its client bundle. A fallback to
 // Spillway must never start one side of a Foundry duel on the wrong map.
 const newer = new Room(null, 1, 'Blue', assert.fail, (error) => errors.push(error))

@@ -51,6 +51,8 @@ export const damp = { value: 0 }
 export const canopy = { value: null }
 export const cameraToLight = { value: new T.Matrix4() }
 export const reach = { value: new T.Vector3() }
+// Fraction left and the animation pulse for the enamel displays.
+export const dial = { value: new T.Vector2(1, 0) }
 export const multisample = { value: false }
 export const eyeSpace = { value: new T.Matrix3() }
 export const visibility = { value: empty }
@@ -160,9 +162,10 @@ export function finish(material, style, marks) {
       s.uniforms.micro = { value: material.userData.micro || empty }
       s.uniforms.eyeSpace = eyeSpace
       s.uniforms.reach = reach
+      s.uniforms.dial = dial
     }
     s.vertexShader =
-      (held ? 'attribute float armIndex;uniform vec3 reach;varying float fabricMask;\n' : '') +
+      (held ? 'attribute float armIndex;uniform vec3 reach;varying float surfaceTag;\n' : '') +
       (world ? 'attribute vec4 margin;varying vec4 faceEdges;\n' : '') +
       'varying vec3 probe;varying vec3 rawPoint; varying vec3 faceN; varying vec2 localUV;\n' +
       s.vertexShader.replace(
@@ -173,7 +176,7 @@ export function finish(material, style, marks) {
  ${
    held
      ? `
-    fabricMask=step(.5,armIndex);
+    surfaceTag=armIndex;
     float swing=step(1.5,armIndex)*smoothstep(-.455,-.212,position.x);
     transformed+=reach*swing;
  `
@@ -207,7 +210,7 @@ export function finish(material, style, marks) {
       (world ? '' : 'uniform sampler2D needlework;uniform vec4 crestInk;\n') +
       (marks ? 'uniform sampler2D markings;\n' : '') +
       (held
-        ? 'varying float fabricMask;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;\n'
+        ? 'varying float surfaceTag;uniform vec2 dial;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;\n'
         : '') +
       (world ? 'varying vec4 faceEdges;\n' : 'uniform mat3 normalMatrix;\n') +
       'uniform highp sampler3D bounce;uniform highp sampler3D micro;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
@@ -314,7 +317,7 @@ export function finish(material, style, marks) {
  float grit=grain.g-.5;
  float scuff=smoothstep(.63,.9,grain.r+pat.r*.25)*smoothstep(.67,.97,pat.g+grain.r*.21);
  float edge=1.-max(0.,dot(normalize(vViewPosition),normalize(vNormal)));
- float cloth=fabricMask;
+ float cloth=step(.5,surfaceTag);
  float weave=sin(940.*p.x)*sin(1250.*p.y)*(1.-smoothstep(.0014,.0037,length(fwidth(p))));
  float stitching=smoothstep(.55,.87,sin(800.*p.x))*(1.-smoothstep(.0004,.002,abs(pp.y+.085+.53*(pp.x+.173))));
  diffuseColor.rgb+=vec3(.12,.089,.055)*stitching*cloth;
@@ -617,6 +620,12 @@ export function finish(material, style, marks) {
  shade+=2.4*textureLod(micro,(vol+localN*8.)/dims,3.).r;
  outgoingLight*=mix(1.,.28+.72*exp(-shade*.91),inside);
  outgoingLight*=mix(vec3(1.),vec3(.92,.857,.75)*(.84+.32*thread+.21*(grain.g-.5)),cloth);
+ // Negative tags are luminous enamel. Zero and the two positive
+ // sleeve indices still follow the same material path.
+ if(surfaceTag<0.){
+   float lit=step(-surfaceTag-1.,dial.x);
+   outgoingLight=mix(outgoingLight*.12,outgoingLight*.57+diffuseColor.rgb*(.96+.94*dial.y),lit);
+ }
 
  `
      : ''
