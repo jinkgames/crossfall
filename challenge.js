@@ -18,7 +18,7 @@ export async function copyCourse(button, url, field) {
   }
 }
 
-export function tour({ panel, action, option, resume, postcards, S, difficulties, startRun }) {
+export function tour({ warm, panel, action, option, resume, postcards, S, difficulties, startRun }) {
   function open(first, target) {
     const featured = today()
     const total = circuit.filter((stop) => S.records[stop.map]).length
@@ -66,6 +66,7 @@ export function tour({ panel, action, option, resume, postcards, S, difficulties
       start = $('beginRun')
     function choose(stop) {
       const { map, diff, size, health } = stop
+      warm(map)
       const best = S.records[map],
         goal = first === stop ? target : 0
       $('courseTag').textContent =

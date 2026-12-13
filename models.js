@@ -356,7 +356,15 @@ function ready(g) {
   return g
 }
 const templates = []
-function rig(enemy) {
+const builds = [rig(0), rig(1)]
+export function* warmModels(models) {
+  for (let i = 0; i < 3; i++) {
+    models[i] ??= gun(i)
+    yield
+  }
+  for (const build of builds) yield* build
+}
+function* rig(enemy) {
   let torso = group(),
     suit = enemy ? 0xb08b60 : 0x536879,
     gear = enemy ? 0x564a37 : 0x303f48,
@@ -536,6 +544,7 @@ function rig(enemy) {
   const head = group()
   head.add(...torso.children.slice(first))
   ready(head)
+  yield
   head.children[0].position.set(0, -1.455, 0.093)
   head.position.set(0, 1.455, -0.093)
   b(-0.153, 1.402, 0.201, 0.02, 0.36, 0.021, black).rotation.z = 0.09
@@ -616,6 +625,7 @@ function rig(enemy) {
   arms.position.set(0, 1.378, -0.044)
   ready(torso)
   torso.add(head, arms)
+  yield
   const legs = [-1, 1].map((s) => {
     let thigh = group(),
       calf = group()
@@ -677,7 +687,7 @@ function rig(enemy) {
     thigh.add(calf)
     return thigh
   })
-  return { torso, legs }
+  templates[enemy] = { torso, legs }
 }
 // A rigid joint per vertex keeps each figure at either resolution to one
 // draw. The same transforms drive its feet, cloth, reflection and shadow.
@@ -726,7 +736,10 @@ export function footShadow(p) {
   return blob
 }
 export function soldier(p, enemy, style) {
-  let src = (templates[enemy] ??= rig(enemy)),
+  // An early click finishes only the missing steps for this team.
+  const team = +!!enemy
+  while (!builds[team].next().done) {}
+  let src = templates[team],
     root = group(p),
     body = src.torso.clone(),
     legs = src.legs.map((a) => a.clone())

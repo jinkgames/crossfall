@@ -21,7 +21,7 @@ import * as wire from './party-state.js'
 import { inviteButtons, formation, lounge, connections } from './friends.js'
 import * as T from 'three'
 import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
-import { gun, soldier, pose, tagSweep, footShadow } from './models.js'
+import { warmModels, gun, soldier, pose, tagSweep, footShadow } from './models.js'
 import { courier } from './courier.js'
 import { complete, delivered, stops } from './journey.js'
 import { engraving } from './twilight.js'
@@ -555,7 +555,7 @@ function init() {
     )
     hand.add(flash)
   }
-  if (!story && !models.length) for (let i = 0; i < 3; i++) loadModel(i)
+  if (!story) for (let i = 0; i < 3; i++) loadModel(i)
   decals.count = 0
   // Include both teams in the loading pass, even if they spawn behind cover.
   for (let a of people) {
@@ -680,7 +680,9 @@ function init() {
 }
 // The menu can compare levels without building geometry or starting WebGL.
 const postcards = '@level_previews'.split(',').map((image) => 'data:image/jpeg;base64,' + image)
-let warming
+// One piece per menu frame, without opening a graphics context.
+const modelWarmup = warmModels(models)
+let warming, previewCourse
 function warmTrip() {
   if (!warming) warming = requestAnimationFrame(warmMenu)
 }
@@ -691,9 +693,22 @@ function warmMenu() {
   const start = performance.now()
   // Reading the first letter gives the courier's next destination a
   // few short slices to prepare its textures before departure.
-  const area = modal === 'duet' ? skyMap : modal === 'journal' ? book.map : S.map
+  const daily = modal === 'circuit'
+  const match = daily || modal === 'setup' || (!modal && !welcome.storyFirst)
+  let area = S.map
+  if (modal === 'duet') area = skyMap
+  else if (modal === 'journal' || (!modal && welcome.storyFirst)) area = book.map
+  else if (daily) area = previewCourse ?? S.map
   do {
-    if (!warmWorld(area)) return
+    if (warmWorld(area)) continue
+    if (mobile || !match) return
+    // Give a model its own frame. Only a ten-stage race needs all ten.
+    if (performance.now() - start >= 1 || !modelWarmup.next().done) break
+    if (!daily && !S.mode) return
+    const stage = race.stages.find((i) => !models[i])
+    if (stage === undefined) return
+    models[stage] = gun(stage)
+    break
   } while (performance.now() - start < 4)
   warming = requestAnimationFrame(warmMenu)
 }
@@ -782,8 +797,10 @@ function resume() {
   if (party) party.snapshot = null
   if (room && duelMatch && me && phase != 'menu') room.state.waiting = false
   document.activeElement?.blur()
-  if (phase === 'menu') roster.settle()
-  if (phase != 'menu') {
+  if (phase === 'menu') {
+    roster.settle()
+    warmTrip()
+  } else {
     last = renderTime = performance.now()
     lock()
     fx.air(true, mapID)
@@ -1058,6 +1075,7 @@ function modeOptions() {
   )
 }
 function showMode() {
+  if (modal === 'setup') warmTrip()
   const duel = $('duelBrief')
   if (duel)
     duel.textContent = S.mode
@@ -1497,6 +1515,10 @@ const book = journal({
   refresh,
 })
 const circuit = tour({
+  warm(map) {
+    previewCourse = map
+    warmTrip()
+  },
   panel,
   action,
   option,
@@ -1754,8 +1776,8 @@ function equip(i) {
   $('scope').classList.remove('active')
 }
 function loadModel(i) {
-  if (!models[i]) {
-    models[i] = composer.model(gun(i))
+  if (!models[i]?.parent) {
+    models[i] = composer.model(models[i] ?? gun(i))
     hand.add(models[i])
   }
 }
@@ -2306,7 +2328,7 @@ function newAgent(i, entry) {
       : +(i >= S.size)
   const model = story
     ? { ...courier(scene, i ? story.duet.link.peer.look : S), blob: footShadow(scene) }
-    : soldier(scene, +!!team, entry || (i ? room?.peer : S))
+    : soldier(scene, team, entry || (i ? room?.peer : S))
   return {
     ...model,
     team,
