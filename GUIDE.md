@@ -126,6 +126,10 @@ Keep the match in the foreground. Hosted rooms expire after an hour. If the host
 
 **Direct** in the HUD means the browsers are exchanging updates directly. **Relay** means updates travel through the game service and may have more delay. On the standalone file, choose **Play with friends** and use **Host duel** on one device and **Join with code** on the other. Send the initial code privately, paste the reply back into the host window and select **Connect**. Code mode only works if the browsers can reach each other directly.
 
+**Check the label.** Both players should see the same arena and six characters. Exchange the complete text using **Copy code** each way. The label alone won’t connect you. If you see **Earlier version**, one download predates the labels. Use the most recent reply.
+
+**If the reply belongs to another duel**, keep the host window open. Send its current code and paste the new reply over the old one. For a connection failure, **New direct duel** on the download starts a fresh exchange. A hosted game offers **Use a hosted room** so you can create a private link and use the relay.
+
 ## Listen in stereo
 
 In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. Only the active arena plays background loops. Pausing, muting or turning Ambience to zero fades them out and stops them. With Ambience at zero, footsteps and other players are still audible.

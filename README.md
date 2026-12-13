@@ -33,7 +33,7 @@ Move with **WASD** and look with the mouse. Press **P** for pause and **V** for 
 **For a duel with two downloads**, open Crossfall.html in Chrome on both devices.
 
 1. Under **Play with friends**, the host picks the map and mode, chooses **Host duel** and sends the first code privately.
-2. The other player chooses **Join with code**, pastes the host’s code and sends the reply back.
+2. The other player chooses **Join with code**, pastes the host’s code and sends the full reply back. The six characters beside the arena name should match on both screens.
 3. The host pastes the reply and selects **Connect**. The guest chooses **Ready up**, then the host starts the duel.
 
 If the direct connection stalls, use a shared browser room. It can relay the match. [Connections and privacy](GUIDE.md#connections-and-privacy) · [Party guide](GUIDE.md#host-a-party)
