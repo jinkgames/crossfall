@@ -1,0 +1,16 @@
+{
+  "name": "crossfall-desktop",
+  "productName": "Crossfall",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Play Crossfall and The Lost Hours offline.",
+  "main": "main.cjs",
+  "scripts": {
+    "package": "node package.mjs"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

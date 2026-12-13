@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="slate" x2=".3" y2="1">
+      <stop stop-color="#324b59"/>
+      <stop offset=".53" stop-color="#142a38"/>
+      <stop offset="1" stop-color="#07121d"/>
+    </linearGradient>
+    <linearGradient id="amber" x2=".17" y2="1">
+      <stop stop-color="#ffcc71"/>
+      <stop offset=".32" stop-color="#ff933b"/>
+      <stop offset="1" stop-color="#f24f1b"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#a8c3ce"/><stop offset="1" stop-color="#06131b"/>
+    </linearGradient>
+    <rect id="tile" width="1008" height="1008" x="8" y="8" rx="226"/>
+    <clipPath id="crop"><rect width="1008" height="1008" x="8" y="8" rx="226"/></clipPath>
+    <path id="mark" d="M1 5h46l-5 8H6zM8 17h15l-4 7h-7zm20 0h12L24 44l-6-10z"/>
+  </defs>
+  <use href="#tile" fill="url(#slate)"/>
+  <g clip-path="url(#crop)">
+    <path d="M0 430l182 110 30-4 107 120 95 12 97 70 110-97 105 42 112-121 48-6 138-133v601H0z" fill="#213b49"/>
+    <path d="M0 535l123 63 47-49 111 149 39 5 193 91 107-38 89 17 123-115 74-88 32 17 86-108v545H0z" fill="#172d3b"/>
+    <path d="M0 572l134 130 76 9 113 121 134 53 157-14 128-53 118-113 164-80v399H0z" fill="#0a1a28"/>
+    <path d="M786 548v-69h-8v-11l21-17 22 17v11h-9v69zm8-54h11v-11h-11z" fill-rule="evenodd" fill="#0d202f"/>
+    <path d="M794 483h11v11h-11z" fill="#ffb054"/>
+    <path d="M764 544l35-9 46 15 20 9 27-14 152-121v180l-121-26-65 80-174 60z" fill="#0d202f"/>
+    <g transform="translate(99 76) scale(17.2)">
+      <use href="#mark" y="1.1" fill="#061321" opacity=".8"/>
+      <use href="#mark" y=".45" fill="#bc411d"/>
+      <use href="#mark" y="-.22" fill="#ffe7a2"/>
+      <use href="#mark" fill="url(#amber)"/>
+    </g>
+  </g>
+  <use href="#tile" fill="none" stroke="url(#rim)" stroke-opacity=".46" stroke-width="9"/>
+</svg>
