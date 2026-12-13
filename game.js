@@ -1258,7 +1258,17 @@ function openStory() {
 }
 function beginStory(chapter, replay = false) {
   if (entering || phase !== 'menu') return
-  story = delivery({ chapter, replay, S, save, wall, route, walkable, reduced, read: book.reply })
+  story = delivery({
+    chapter,
+    replay,
+    S,
+    save,
+    wall,
+    route: postPath,
+    walkable,
+    reduced,
+    read: book.reply,
+  })
   start(null, true)
 }
 wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
@@ -1724,7 +1734,7 @@ function connected(a, b) {
 }
 // Shortcuts between route nodes need support underfoot, even when
 // a destination is clearly visible across a gap in a balcony.
-function walkable(a, b) {
+function walkable(a, b, downhill = false) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 5))
   let y = a.y
   for (let i = 1; i <= n; i++) {
@@ -1734,10 +1744,28 @@ function walkable(a, b) {
     for (const q of blocks) {
       if (q.min.y < y + 1.77 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
     }
-    if (Math.abs(floor - y) > stepHeight) return false
+    if (floor - y > stepHeight || (downhill ? b.y - floor : y - floor) > stepHeight) return false
     y = floor
   }
   return Math.abs(b.y - y) <= stepHeight
+}
+// Beside a stair, the closest cell can be a tread above the player's
+// knees. Start the bird's path at a cell the courier can actually enter.
+function postPath(p, x, z, y) {
+  const start = nearest(p.x, p.z, p.y)
+  if (walkable(p, start)) return route(p, x, z, y)
+  let best = Infinity,
+    from
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dz = -1; dz <= 1; dz++) {
+      const n = nearest(p.x + dx, p.z + dz, p.y)
+      const d = p.distanceToSquared(n)
+      if (d < best && walkable(p, n)) {
+        from = n
+        best = d
+      }
+    }
+  return from ? route(from, x, z, y).concat(from) : route(p, x, z, y)
 }
 function navigation() {
   grid = []

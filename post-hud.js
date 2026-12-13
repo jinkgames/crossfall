@@ -147,7 +147,7 @@ export function postHUD(title, chapter, job) {
       const approach = focus
         ? ''
         : distance < target.range && target.good
-          ? 'Face the seal'
+          ? 'Turn to face'
           : 'Follow Pip'
       prompt.hidden = !!cool
       if (!prompt.hidden) {
@@ -171,7 +171,17 @@ export function postHUD(title, chapter, job) {
       ctx.lineWidth = 2
       ctx.stroke()
       ctx.fill()
-      if (fire || focus) {
+      if (focus?.growth) {
+        ctx.lineWidth = 4
+        ctx.beginPath()
+        ctx.arc(x, y, 16 * scale, 0, tau)
+        ctx.strokeStyle = '#0b1524cc'
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(x, y, 16 * scale, -1.571, -1.571 + focus.growth * tau)
+        ctx.strokeStyle = '#c2ffab'
+        ctx.stroke()
+      } else if (fire || focus) {
         ctx.beginPath()
         ctx.arc(x, y, 9 * scale, -1.571, -1.571 + (1 - fire) * tau)
         ctx.lineWidth = 2.25

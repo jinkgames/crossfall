@@ -40,6 +40,9 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     spoken = '',
     subtitle = 0,
     until = 0
+  const garden = []
+  let tending = false,
+    scenery
   const glow = [0.015, 0.105, 0.24, 0.43, 1]
   const runningTime = 3.84
   let cut = false
@@ -73,22 +76,24 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     g.traverse(release)
     g.removeFromParent()
   }
-  function placed(kind, point, range, index) {
+  function placed(kind, point, range, index, build) {
     const floor = vec(...point)
     const at = floor.clone()
     let actor
-    if (kind === 'keeper') actor = keeper
+    if (build) actor = build(root, index, floor)
+    else if (kind === 'keeper') actor = keeper
     else if (kind === 'moth') actor = moth(root, index)
     else if (kind === 'box') actor = { root: letterbox(root) }
     else actor = { root: envelope(root, kind === 'secret') }
     at.y += kind === 'keeper' ? 0.81 : 1.19
-    return { kind, range, index, floor, at, actor, good: false, angle: 0, d: 0, ready: false }
+    return { kind, range, index, floor, at, actor, growth: 0, good: false, angle: 0, d: 0, ready: false }
   }
   function begin() {
-    for (const obj of objects) if (obj.actor !== keeper) hide(obj.actor.root)
     age = 0
     task = job.steps[step] ?? { goal: 'Read the reply', kind: 'keeper', action: 'Read', range: 3.5 }
-    objects = (task.points || [job.home]).map((point, i) => placed(task.kind, point, task.range, i))
+    objects = (task.points || [job.home]).map((point, i) =>
+      placed(task.kind, point, task.range, i, task.build),
+    )
     active = objects.length
     if (step === 4) say(job.greeting, job.name, 5.28)
     else say(task.line, step || chapter ? 'Pip' : S.name)
@@ -102,10 +107,19 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     guide = postRoute(me, route, wall, walkable)
     bird = pip(root, S)
     keeper = job.resident(root)
+    scenery = job.scenery?.(root)
     keeper.root.position.set(...job.home)
     keeper.root.rotation.y = job.angle
     footShadow(root).position.copy(keeper.root.position).y += 0.018
     if (!(S.keepsakes & (1 << chapter))) secret = placed('secret', job.secret, 3.35, 0)
+    for (const finished of job.steps.slice(0, step)) {
+      if (!finished.keep) continue
+      for (const [i, point] of finished.points.entries()) {
+        const actor = finished.build(root, i, vec(...point))
+        actor.grow?.(1)
+        garden.push(actor)
+      }
+    }
     hud = postHUD(title, chapter, job)
     begin()
     const [x, y, z, yaw, pitch] = task.start || [...job.home, 0, -0.05]
@@ -122,7 +136,8 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     const { at, floor, index, actor, kind } = obj
     const g = actor.root
     const offset = 2.281 * index
-    if (kind === 'moth') {
+    if (actor.move) actor.move(tick, at)
+    else if (kind === 'moth') {
       const phase = tick * 1.73 + offset
       at.copy(floor)
       at.y += 1.61 + 0.49 * Math.cos(phase * 1.39)
@@ -136,7 +151,7 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     obj.angle = v.dot(facing)
     obj.good = wall(origin, v, obj.d) >= obj.d - 0.052
     obj.ready = obj.good && obj.d < obj.range && (obj.angle > 0.717 || obj.d < 1.65)
-    if (actor !== keeper) {
+    if (!actor.move && actor !== keeper) {
       g.position.copy(at)
 
       if (kind === 'box') g.rotation.y = pi - 0.16
@@ -206,11 +221,10 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
       read(chapter)
       return
     }
-    if (--active > 0) {
-      hide(actor.root)
-      objects.splice(objects.indexOf(obj), 1)
-      return
-    }
+    if (task.keep) garden.push(actor)
+    else if (actor !== keeper) hide(actor.root)
+    objects.splice(objects.indexOf(obj), 1)
+    if (--active > 0) return
     from.copy(at)
     ripple = 0
     if (stamp(S, chapter, ++step)) save()
@@ -230,30 +244,43 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
     pulse = Math.max(0, pulse - dt)
     ripple += dt
     refresh(dt)
+    for (const actor of garden) actor.follow?.(tick, dt, me, step === 4 ? keeper.root.position : null)
     if (cut) {
       me.pulse = 0
       if (ripple >= runningTime || reduced.matches || (press && ripple > 0.48)) endShot()
       return
     }
+    tending = false
     if ((press || (hold && step !== 4)) && !pulse && time > until) {
-      pulse = 0.674
       if (focus) {
         cast.copy(focus.at)
-        collect(focus)
-        refresh(0)
+        if (task.hold && focus !== secret) {
+          const prev = focus.growth
+          focus.growth = Math.min(1, prev + dt / task.hold + (press ? 0.18 : 0))
+          if (!prev || Math.floor(focus.growth * 4) !== Math.floor(prev * 4))
+            fx.tone(432 + Math.floor(focus.growth * 4) * 96, 0.36, 0.074)
+          focus.actor.grow(focus.growth)
+          tending = focus.growth < 1
+        }
+        if (!tending) {
+          pulse = 0.674
+          collect(focus)
+          refresh(0)
+        }
       } else {
+        pulse = 0.674
         cast.copy(origin).addScaledVector(facing, wall(origin, facing, 6))
         fx.tone(554, 0.18, 0.049)
         if (!guide.guiding) guide.guide(true)
       }
     }
     if (task.hint && age - dt < 10 && age >= 10 && !subtitle) say(task.hint)
-    me.pulse = Math.sin((pi * pulse) / 0.674) ** 4
+    me.pulse = tending ? 0.92 : Math.sin((pi * pulse) / 0.674) ** 4
   }
   function paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic }) {
     const quiet = reduced.matches
     const { yaw } = me
-    const fire = pulse / 0.674
+    const fire = tending ? 0.61 + 0.069 * Math.sin(tick * 8) : pulse / 0.674
     const opening = step === 4 ? (quiet ? 1 : smoothstep(ripple, 0, 1.19)) : 0
     p.copy(me.p)
     p.x += 0.399 * Math.cos(yaw) - 0.47 * Math.sin(yaw)
@@ -267,7 +294,7 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
       light.spread(from, lead, progress, glow[step], 1.39 * (1 - smoothstep(ripple, 1.1, 2.82)))
     } else light.spread(p, pulse ? (1 - fire) * 12 : -4, glow[step], 0, quiet ? 0 : fire * 0.852)
     const guidePos = bird.root.position
-    bird.root.visible = !cut && step > 0 && guide.bird.distanceTo(cam.position) > 0.571
+    bird.root.visible = !cut && (step > 0 || chapter > 0) && guide.bird.distanceTo(cam.position) > 0.571
     if (bird.root.visible) {
       guidePos.copy(guide.bird)
       guidePos.y += Math.sin(tick * 3.76) * 0.131 + 0.169
@@ -280,6 +307,7 @@ export function delivery({ chapter, replay, S, save, wall, route, walkable, redu
       bird.beat(tick, me.speed / 6, rig.turn, subtitle && spoken === 'Pip' ? 1 : 0)
       bird.root.scale.setScalar(step === 1 && ripple < 0.5 ? smoothstep(ripple, 0.02, 0.49) : 1)
     }
+    scenery?.(tick, opening)
     keeper.wake(cut ? 0.871 + ripple : tick, opening)
     if (step === 4) {
       const v = direction.subVectors(keeper.root.position, me.p)

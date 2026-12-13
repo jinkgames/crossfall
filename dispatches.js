@@ -1,3 +1,5 @@
+import { fig } from './fig.js'
+import { dew, lily, moonbee, garlands } from './garden.js'
 import { bram } from './bram.js'
 
 // A checkpoint starts on stable ground, facing the next part of the story.
@@ -61,5 +63,83 @@ export const dispatches = [
     greeting: 'Four seventeen! Still? I had time to dream an entire winter.',
     message:
       'A small passenger asked us to hold the last train. I did. Then all of Morrow stopped with it. Take this seed to the glasshouse. Fig was there. She’ll remember the child.',
+  },
+  {
+    resident: fig,
+    scenery: garlands,
+    name: 'Fig',
+    home: [0, 0, 3.36],
+    angle: Math.PI,
+    portrait: 0.834,
+    secret: [-18.41, 4.05, -1.32],
+    note: 'A seed packet',
+    keepsake:
+      'Plant one in the morning. Tell it a secret. The fruit tastes of the very first summer you can remember. Mine tastes of blackberries on my sleeves.',
+    steps: [
+      {
+        start: [14.87, 0, 24.88, -0.419, 0.066],
+        goal: 'Gather dew',
+        action: 'Gather a drop',
+        kind: 'dew',
+        build: dew,
+        range: 3.36,
+        points: [
+          [17.1, 0, 21.02],
+          [18.49, 2.25, 14],
+          [18.66, 4.05, 7.55],
+          [15.34, 4.05, -3.661],
+          [11.852, 4.05, -7.707],
+        ],
+        line: 'I can hear something in Bram’s seed. It’s very small. And very thirsty.',
+        hint: 'The night left five drops of dew on the steps and the wagon roof.',
+      },
+      {
+        start: [11.77, 4.05, -6.67, 0.37, -0.218],
+        goal: 'Grow the lantern lilies',
+        action: 'Hold to grow',
+        kind: 'lily',
+        build: lily,
+        range: 4.04,
+        hold: 1.64,
+        keep: true,
+        points: [
+          [8.71, 0, -11.8],
+          [-2.95, 0, -14.64],
+          [-11.79, 0, -12.75],
+        ],
+        line: 'Three shoots! Warm each one. Keep shining until the petals open.',
+        hint: 'Hold the lantern on a bud, or tap a few times. I’ll keep watch.',
+      },
+      {
+        start: [-11.67, 0, -13.84, -2.706, -0.001],
+        goal: 'Call the moonbees',
+        action: 'Call a moonbee',
+        kind: 'bee',
+        build: moonbee,
+        range: 4.31,
+        keep: true,
+        points: [
+          [-10.81, 0, -11.78],
+          [-6.461, 0, -8.88],
+          [-6.774, 0, -4.82],
+          [-4.47, 0, -0.441],
+          [-3.462, 0, 4.88],
+        ],
+        line: 'Those aren’t petals. They’re moonbees! Shine on them. They’ll follow us.',
+        hint: 'A little closer. Once their wings catch the light they’ll come along.',
+      },
+      {
+        start: [-3.99, 0, 5.44, -1.11, -0.137],
+        goal: 'Wake the gardener',
+        action: 'Deliver the swarm',
+        kind: 'keeper',
+        range: 3.33,
+        line: 'Fig’s under the orange tree. Wait until she hears this lot!',
+        hint: 'A tiny green apron, right under the big tree in the middle.',
+      },
+    ],
+    greeting: 'My bees! Oh, that hum. For a while I thought I’d gone deaf.',
+    message:
+      'The little passenger planted that seed. Wore my big boots and filled them with rain. I found a bell in the left one. Will you ring it for Laurel in the woods? She knows the tune.',
   },
 ]

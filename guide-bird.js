@@ -20,8 +20,15 @@ export function postRoute(me, route, wall, walkable) {
     seek = 0
   function rebuild(p, goal) {
     const { x, y, z } = goal
-    const way = route(p, x, z, y)
     trail.length = 0
+    // A step off a wagon is fine when the goal is on the ground.
+    // Never take that shortcut across a gap on the way up.
+    if (y + 0.7 < p.y && p.distanceToSquared(goal) < 121 && walkable(p, goal, true)) {
+      waypoint.copy(goal)
+      trail.push(goal)
+      return
+    }
+    const way = route(p, x, z, y)
     for (let i = way.length - 1; i >= 0; i--) {
       const node = way[i]
       if (trail.length > 12) break
