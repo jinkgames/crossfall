@@ -125,6 +125,21 @@ for(let m of [0,1,2,3,4]){
  console.log('Round',round,side,'duration',Math.round(90-time),'s','bot kills',people.reduce((n,a)=>n+a.k,0))
  }
  assert(side.includes(4))
+ if(m===4){
+   // On Sunport, a player can wait directly below the west overlook.
+   // The last opponent on the deck should find a way to engage them.
+   people=[me,people[5]]
+   side=[0,0]
+   nextRound()
+   time=60
+   me.p.set(-10.8,0,-1.96)
+   const rival=people[1]
+   rival.p.set(-11,3,-1.82)
+   rival.opening=false
+   assert(!canSee(rival,me))
+   for(let i=0;i<90*15&&me.hp===100;i++)update(1/90)
+   assert(me.hp<100,'opponent above the quay could not find the player')
+ }
 }
 `,
 )

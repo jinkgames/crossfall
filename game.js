@@ -1510,32 +1510,71 @@ let grid
 function overlap(b, x, z, r) {
   return x > b.min.x - r && z > b.min.z - r && x < b.max.x + r && z < b.max.z + r
 }
+const stepHeight = 0.265
+// A metre of stairs can include three separate treads. Check the same
+// step clearance as move() at quarter-metre intervals along the climb.
+function connected(a, b) {
+  if (a.y > b.y) return connected(b, a)
+  if (a.y === b.y)
+    return !blocks.some(
+      (q) =>
+        q.min.y < a.y + 1.8 &&
+        q.max.y > a.y + 0.001 &&
+        overlap(q, (a.x + b.x) / 2, (a.z + b.z) / 2, 0.32),
+    )
+  if (b.y - a.y > 4 * stepHeight) return false
+  let y = a.y
+  for (let t = 0.25; t < 1; t += 0.25) {
+    const x = lerp(a.x, b.x, t),
+      z = lerp(a.z, b.z, t)
+    let floor = 0
+    for (const q of blocks)
+      if (q.min.y < y + 1.78 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
+    if (Math.abs(floor - y) > stepHeight) return false
+    y = floor
+  }
+  return Math.abs(b.y - y) <= stepHeight
+}
 function navigation() {
   grid = []
   for (let z = -27; z <= 27; z++)
     for (let x = -20; x <= 20; x++) {
-      let free = !blocks.some((b) => b.min.y < 1.81 && overlap(b, x, z, 0.38))
-      grid.push({ x, z, free, id: grid.length, edges: [] })
-    }
-  for (let node of grid)
-    if (node.free)
-      for (let d of [1, -1, 41, -41]) {
-        let b = grid[node.id + d]
+      // The floor and a walkway above it can both be reachable.
+      const local = blocks.filter((b) => overlap(b, x, z, 0.38))
+      const surfaces = new Set([0])
+      for (const b of local) if (overlap(b, x, z, 0.31)) surfaces.add(b.max.y)
+      const cell = []
+      for (const y of surfaces) {
         if (
-          b?.free &&
-          Math.abs(b.x - node.x) < 2 &&
-          !blocks.some((q) => q.min.y < 1.8 && overlap(q, (node.x + b.x) / 2, (node.z + b.z) / 2, 0.32))
+          local.some((b) => b.min.y < y + 1.81 && b.max.y > y + 0.001 && (!y || overlap(b, x, z, 0.31)))
         )
-          node.edges.push(b)
+          continue
+        const node = { x, y, z, edges: [] }
+        for (const index of [grid.length - 1, grid.length - 41]) {
+          for (const other of grid[index] || []) {
+            if (Math.abs(other.x - x) > 1 || !connected(node, other)) continue
+            node.edges.push(other)
+            other.edges.push(node)
+          }
+        }
+        cell.push(node)
       }
+      grid.push(cell)
+    }
+  // Discard isolated roofs and the tops of props. All spawns share a floor.
+  const start = grid[(24 + 27) * 41 + 20].find((n) => n.y === 0)
+  const reachable = new Set([start])
+  for (const node of reachable) for (const n of node.edges) reachable.add(n)
+  for (let i = 0; i < grid.length; i++) grid[i] = grid[i].filter((n) => reachable.has(n))
 }
-function nearest(x, z) {
-  let g = grid[Math.round(clamp(z, -27, 27) + 27) * 41 + Math.round(clamp(x, -20, 20) + 20)]
-  if (g.free) return g
-  let best = Infinity
-  for (let n of grid)
-    if (n.free) {
-      let v = (n.x - x) ** 2 + (n.z - z) ** 2
+function nearest(x, z, y) {
+  const cell = grid[Math.round(clamp(z, -27, 27) + 27) * 41 + Math.round(clamp(x, -20, 20) + 20)]
+  for (const n of cell) if (Math.abs(n.y - y) < 0.8) return n
+  let best = Infinity,
+    g
+  for (const group of grid)
+    for (const n of group) {
+      let v = (n.x - x) ** 2 + (n.z - z) ** 2 + (n.y - y) ** 2
       if (v < best) {
         g = n
         best = v
@@ -1543,9 +1582,9 @@ function nearest(x, z) {
     }
   return g
 }
-function route(p, x, z) {
-  let first = nearest(p.x, p.z),
-    end = nearest(x, z),
+function route(p, x, z, y = 0) {
+  let first = nearest(p.x, p.z, p.y),
+    end = nearest(x, z, y),
     q = [first],
     path = []
   first.prev = null
@@ -1597,7 +1636,7 @@ function move(a, dt, x, z) {
     p[axis] += v * dt
     for (let b of blocks)
       if (overlap(b, p.x, p.z, r) && b.min.y < p.y + 1.77 && b.max.y > p.y + 0.001) {
-        if (b.max.y - p.y < 0.265 && a.vy <= 0) {
+        if (b.max.y - p.y < stepHeight && a.vy <= 0) {
           p.y = b.max.y
           continue
         }
@@ -2294,7 +2333,7 @@ function bot(a, dt) {
         let other = people
           .filter((t) => t.team != a.team && t.hp)
           .sort((q, w) => q.p.distanceToSquared(p) - w.p.distanceToSquared(p))[0]
-        if (other) a.route = route(p, other.p.x, other.p.z)
+        if (other) a.route = route(p, other.p.x, other.p.z, other.p.y)
       }
     }
     while (a.route.length && Math.hypot(a.route.at(-1).x - p.x, a.route.at(-1).z - p.z) < 0.22)

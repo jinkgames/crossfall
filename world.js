@@ -604,7 +604,8 @@ export function world(scene, arena, cheap = false) {
       if (!indoor) rail(x + s * 1.62, 0, 4.2, 3, 1)
       rail(2.15 * s, s * 1.34, 4.3)
       trim(0, 2.66, 1.28 * s, 13, 0.38, 0.16, orange)
-      block(4.65 * s, 2.99, 0, 2.1, 1.16, 1.68, steel)
+      // Leave a full walking lane between each barrier and the opposite handrail.
+      block(4.65 * s, 2.99, 0.44 * s, 2.1, 1.16, 1.68, steel)
       // Divergent routes off spawn
       container(-6 * s, 16 * s, true, s == 1 ? blue : orange)
       crate(-2.05 * s, 16 * s)
