@@ -691,13 +691,20 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out 
   a.body.visible = a.legs[0].visible = a.legs[1].visible = separate
   // The pelvis stays between the hip joints even at the limits of look pitch.
   // Let the neck and arms finish the turn while the pack follows the spine.
+  const rail = m.brace
+  const close = m.standOff
+  const brace = Math.min(1, rail)
   const angle = T.MathUtils.lerp(
-    m.pitch * (m.pitch < 0 ? 0.17 : 0.29) - 0.12 * a.low - 0.084 * speed * m.drive - 0.068 * m.air,
+    m.pitch * (m.pitch < 0 ? 0.17 : 0.29) -
+      0.12 * a.low -
+      0.084 * speed * m.drive -
+      0.068 * m.air +
+      0.086 * brace,
     0.19,
     leanOver,
   )
   const twist = Math.sin(t) * 0.087 * speed
-  const roll = transfer * 0.031 - m.lean * 0.048 - m.turn * 0.09
+  const roll = transfer * 0.031 - m.lean * 0.048 - m.turn * 0.09 - m.wallLean * 0.086
   a.body.rotation.set(angle, twist + m.turn * 0.47, roll, 'YXZ')
   // The last supporting foot takes the weight. Fold the rear knee under
   // the hips, then let the shoulders and head follow with a slight delay.
@@ -738,6 +745,16 @@ export function pose(a, far, blocks, contact, reloadTilt = 0, leanOver = 0, out 
     -0.65 * roll - 0.12 * hurry - 0.2 * reloadTilt,
     'YXZ',
   )
+  arms.position.x = 0.023 * m.wallLean
+  arms.position.y = 1.378 + 0.035 * rail + 0.024 * Math.max(0, rail - 1)
+  arms.position.z = -0.044 + 0.048 * brace - 0.025 * close
+  arms.rotation.x = T.MathUtils.lerp(
+    arms.rotation.x + 0.15 * rail + 0.285 * Math.max(0, rail - 1),
+    -1.36,
+    close,
+  )
+  arms.rotation.y -= close * 0.065 + 0.07 * m.wallLean
+  arms.rotation.z -= close * 0.06
   if (out) {
     head.rotation.x = T.MathUtils.lerp(head.rotation.x, -0.39, T.MathUtils.smoothstep(out, 0.24, 0.78))
     arms.rotation.x = T.MathUtils.lerp(arms.rotation.x, -0.63, T.MathUtils.smoothstep(out, 0.18, 0.64))

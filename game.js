@@ -2422,6 +2422,56 @@ function shoulderView(actor, strength, narrow, dt) {
     : clamp((rig.stow || 0) + dt * (goal > threshold && clear ? 8 : -7), 0, 1)
   return limit > threshold && clear
 }
+// Anticipate cover over the last part of a stride. Keep the elbows
+// behind a low rail and let the arms hang close at a full-height wall.
+function coverPose(a, m, dt) {
+  const smooth = T.MathUtils.smoothstep
+  const c = cos(m.yaw),
+    s = sin(m.yaw)
+  const sighted = a === me || room || a.target
+  const origin = eye(a)
+  origin.y -= a.rise
+  let rail = 0,
+    high = 0,
+    side = 0
+  for (const { min, max } of blocks) {
+    const top = max.y - origin.y
+    if (min.y > origin.y + 0.53 || top < -0.68) continue
+    const dx = a.p.x - clamp(a.p.x, min.x, max.x)
+    if (Math.abs(dx) > 1.23) continue
+    const dz = a.p.z - clamp(a.p.z, min.z, max.z)
+    if (Math.abs(dz) > 1.23) continue
+    const gap = Math.hypot(dx, dz)
+    if (!gap) continue
+    const ahead = (dx * s + dz * c) / gap
+    if (ahead < -0.52) continue
+    const facing = smooth(ahead, -0.12, 0.82)
+    const away =
+      ((dx * c - dz * s) / gap) *
+      smooth(ahead, -0.52, 0) *
+      (1 - smooth(gap, 0.32, 0.58)) *
+      smooth(top, -0.64, -0.32)
+    if (Math.abs(away) > Math.abs(side)) side = away
+    if (top > -0.18) {
+      high = Math.max(high, facing * (1 - smooth(gap, 0.45, 0.66 + facing * 0.57)))
+    }
+    if (top <= 0 && (top <= -0.18 || sighted)) {
+      const height = smooth(top, -0.68, -0.44) + smooth(top, -0.4, -0.08)
+      rail = Math.max(rail, facing * height * (1 - smooth(gap, 0.33, 0.58 + 0.21 * height)))
+    }
+  }
+  // A player peeking around a corner still has a clear view.
+  if (high && sighted) {
+    const forward = vec(-s * cos(m.pitch), sin(m.pitch), -c * cos(m.pitch))
+    high *= 1 - smooth(wall(origin, forward, 1.32), 0.83, 1.32)
+  }
+  const blend = 1 - Math.exp(-dt * 19)
+  // Lean bystanders away from the wall. Keep the viewed player centered
+  // so a sleeve cannot swing across the reticle in portrait orientation.
+  m.wallLean = a === focus ? 0 : lerp(m.wallLean, side, blend)
+  m.brace += clamp((rail - m.brace) * blend, -dt * 5.5, dt * 5.5)
+  m.standOff += clamp((high - m.standOff) * blend, -dt * 4.8, dt * 4.8)
+}
 // Integrate presentation once per display frame. Input, collisions and hit
 // tests keep their exact simulation orientation even during a fast turn.
 let renderTime = 0
@@ -2447,6 +2497,9 @@ function animateActor(a, dt) {
     descent: 0,
     downhill: 0,
     turn: 0,
+    brace: 0,
+    standOff: 0,
+    wallLean: 0,
   })
   const gap = Math.atan2(sin(a.yaw - m.yaw), cos(a.yaw - m.yaw))
   const alpha = 1 - Math.exp(-dt * 14)
@@ -2478,6 +2531,7 @@ function animateActor(a, dt) {
   spring(m, 'roll', 'rollRate', m.lean * 0.022 + m.turn * 0.099, 13, dt)
   spring(m, 'heel', 'heelRate', 0, 15, dt)
   m.breath += dt * (2.33 + (100 - a.energy) * 0.022)
+  if (a.hp) coverPose(a, m, dt)
   m.x = a.p.x
   m.z = a.p.z
 }
@@ -2686,6 +2740,7 @@ function render() {
       .multiplyScalar(reduced.matches ? 0 : 1)
     const settle = sin(progress * PI * 5) * tilt * 0.015
     const draw = Math.max(self ? smooth(me.draw, 0, 0.19) : 0, rig.stow * (1 - aiming))
+    const near = rig.standOff * amount * Math.max(0, 1 - aiming * 1.03) * (1 - run) * (1 - tilt)
     const kick = self ? recoil : focus.pulse * 0.023 * amount
     handCam.fov = 58 + (1 - narrow) * 14
     handCam.updateProjectionMatrix()
@@ -2695,7 +2750,8 @@ function render() {
         (wave * 0.013 + sin(2 * stride) * 0.002) * motion +
         rig.roll * 0.24 * amount * (1 - aiming) +
         (self ? mouseKick : 0) * amount -
-        0.136 * run +
+        0.136 * run -
+        0.039 * near +
         0.09 * tilt -
         lean * 0.018 +
         settle,
@@ -2708,15 +2764,21 @@ function render() {
         0.024 * focus.anim.air * amount +
         settle -
         0.064 * run -
-        0.075 * tilt,
-      lerp(-0.505, -0.39, aiming) + kick * 2 + 0.081 * run + (k ? 0 : Math.max(0, delay) * -0.55),
+        0.075 * tilt -
+        0.018 * near,
+      lerp(-0.505, -0.39, aiming) +
+        kick * 2 +
+        0.081 * run +
+        0.062 * near +
+        (k ? 0 : Math.max(0, delay) * -0.55),
     )
     hand.rotation.set(
-      0.118 * (1 - aiming) + kick + tilt * 0.52 - draw * 0.6 + settle * 3,
-      0.18 * (1 - aiming) + run * 0.91 - 0.3 * tilt,
+      0.118 * (1 - aiming) + kick - 0.148 * near + tilt * 0.52 - draw * 0.6 + settle * 3,
+      0.18 * (1 - aiming) + run * 0.91 + 0.17 * near - 0.3 * tilt,
       rig.roll * amount * (1 - aiming) +
         0.034 * wave * motion -
         0.22 * run -
+        0.127 * near -
         0.53 * tilt -
         0.073 * lean -
         0.3 * draw,
