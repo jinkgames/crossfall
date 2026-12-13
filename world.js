@@ -1,3 +1,4 @@
+import { signage } from './signage.js'
 import { spillway } from './spillway.js'
 import { markings, workshop } from './foundry.js'
 import { freight, panels } from './cargo.js'
@@ -236,28 +237,6 @@ function surface(base, kind) {
   map.colorSpace = T.SRGBColorSpace
   return new T.MeshStandardMaterial({ map })
 }
-function sign(root, x, y, z, w, h, text, bg = '#243e45', fg = '#f6e9ce', ang = 0) {
-  let c = document.createElement('canvas')
-  c.width = 512
-  c.height = 256
-  let a = c.getContext('2d')
-  a.fillStyle = bg
-  a.fillRect(0, 0, 512, 256)
-  a.textAlign = 'center'
-  a.textBaseline = 'middle'
-  a.font = 'bold 196px Arial'
-  a.fillStyle = fg
-  a.fillText(text, 256, 138, 470)
-  for (let i = 0; i < 1600; i++) {
-    a.fillStyle = '#170f0030'
-    a.fillRect(Math.random() * 512, Math.random() * 256, 3, 3)
-  }
-  let t = new T.CanvasTexture(c)
-  t.colorSpace = T.SRGBColorSpace
-  t.anisotropy = 4
-  let o = mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t }), root, x, y, z)
-  o.rotation.y = ang
-}
 let concrete, gravel, siding, wood, brick, steelTex, cargo
 // Prepare the selected arena one tile or strip per menu frame. If Play
 // comes first, world() completes only that arena’s missing surfaces.
@@ -295,6 +274,10 @@ export function warmWorld(arena) {
 export function world(scene, arena, cheap = false) {
   while (warmWorld(arena)) {}
   const indoor = arena === 1
+  const boards = []
+  function sign(x, y, z, w, h, text, bg, fg, angle = 0) {
+    boards.push({ x, y, z, w, h, text, bg, fg, angle })
+  }
   let animate
   let root = group(scene),
     solid = group(root),
@@ -334,6 +317,14 @@ export function world(scene, arena, cheap = false) {
     return o
   }
   let trim = (...a) => box(solid, ...a)
+  // Overhead trim can catch the shoulder camera without affecting movement
+  // or sight lines. Measure it after the roofs have been pitched.
+  const overhangs = []
+  function overhead(...args) {
+    const part = trim(...args)
+    overhangs.push(part)
+    return part
+  }
   let pipe = (a, b, r, c, r2 = r, sides) => rod(solid, vec(...a), vec(...b), r, c, r2, sides)
   function line(a, b, r, c) {
     rod(vil, vec(...a), vec(...b), r, c, r, 6)
@@ -461,7 +452,6 @@ export function world(scene, arena, cheap = false) {
     const cargo = Math.abs(Math.round(x * 31 + z * 53)) % 3
     const tag = ['//   APEX', 'N  ·  06', 'ION   73'][cargo]
     sign(
-      root,
       x,
       y + 1.86,
       z + d / 2 + 0.07,
@@ -515,6 +505,7 @@ export function world(scene, arena, cheap = false) {
       bake,
       block,
       trim,
+      overhead,
       pipe,
       crate,
       wood,
@@ -529,7 +520,7 @@ export function world(scene, arena, cheap = false) {
       night: arena === 3,
     })
   else if (arena === 2)
-    animate = grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap })
+    animate = grove({ root, block, trim, overhead, pipe, crate, wood, steel, sign, blocks, cheap })
   else {
     block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
     if (!indoor)
@@ -577,12 +568,11 @@ export function world(scene, arena, cheap = false) {
         trim(x, 1.7, z + 4.53 * s, 3.8, 3.4, 0.1, siding)
         for (let y = 0; y < 3.3; y += 0.24) trim(x, y, z + 4.59 * s, 3.8, 0.03, 0.08, steel)
         sign(
-          root,
-          x,
-          4.43,
+          x - side * 1.18,
+          4.02,
           z + 4.52 * s,
-          2.3,
-          0.95,
+          1.18,
+          0.62,
           side * s == 1 ? 'PUMP 4' : 'BAY 2',
           '#293c41',
           '#f9c761',
@@ -619,7 +609,6 @@ export function world(scene, arena, cheap = false) {
       trim(-4.3 * s, 4.24, 7.4 * s, 3.3, 0.24, 3.75, steel)
       trim(-4.3 * s, 2.95, 7.4 * s, 3.04, 2.38, 3.49, s == 1 ? orange : blue)
       sign(
-        root,
         -4.3 * s,
         2.98,
         9.16 * s,
@@ -800,6 +789,9 @@ export function world(scene, arena, cheap = false) {
     )
     ao.rotation.x = -Math.PI / 2
   }
+  const plates = group(root)
+  signage(plates, boards, arena)
+  bake(plates, false)
   bake(vil, false, true)
   bake(solid, true)
   for (let o of vil.children) {
@@ -811,7 +803,8 @@ export function world(scene, arena, cheap = false) {
       const paint = indoor && o.material.map === gravel.map ? floorMap : null
       finish(o.material, ['', 'hall', 'grove', 'wet', 'port'][arena], paint)
     }
-  return { blocks, root, animate }
+  const ceilings = overhangs.map((o) => new T.Box3().setFromObject(o))
+  return { blocks, root, animate, ceilings }
 }
 export function lighting(s, low) {
   s.fog = new T.FogExp2(0xc7d4d9, 0.0106)

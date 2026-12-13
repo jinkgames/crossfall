@@ -12,11 +12,12 @@ export function district({
   bake,
   block,
   trim,
+  overhead,
   pipe,
   crate,
   wood,
   steel,
-  sign,
+  sign: label,
   cheap,
   concrete,
   brick,
@@ -49,15 +50,6 @@ export function district({
   function lamp(x, y, z, w, h, d, c, r) {
     lit.push([x, y, z, w, h, d, c])
     if (r) glow.push([x, y, z, c, r])
-  }
-  function label(x, y, z, w, h, txt, bg, fg, ang = 0) {
-    sign(root, x, y, z, w, h, txt, bg, fg, ang)
-    let o = root.children.at(-1)
-    if (night) {
-      o.material.emissive.set(0xffffff)
-      o.material.emissiveMap = o.material.map
-      o.material.emissiveIntensity = 0.95
-    }
   }
   function wire(x, y, z, u, v, w, dip = 0.72) {
     const at = (t) => [x + (u - x) * t, y + (v - y) * t - dip * 4 * t * (1 - t), z + (w - z) * t]
@@ -258,9 +250,12 @@ export function district({
         trim(j * 4.85, 5.19, 1.72 * s, 0.145, 3.22, 0.146, ink)
         trim(j * 3.76, 4.12, 1.85 * s, 2.63, 0.99, 0.089, ink)
       }
-      trim(0, 6.81, 1.67 * s, 11.54, 0.32, 0.85, steel)
-      label(0, 5.79, 1.94 * s, 5.1, 1.18, 'M    CENTRAL', '#053c4e', '#96fffa', s > 0 ? 0 : Math.PI)
-      lamp(0, 6.68, s * 2.13, 11.36, 0.108, 0.085, cyan, 4.1)
+      overhead(0, 6.9, 1.67 * s, 11.54, 0.32, 0.85, steel)
+      // The sign sits above the beam, clear of a jump across the deck.
+      for (const x of [-1.92, 1.92]) trim(x, 7.24, s * 1.75, 0.14, 1.04, 0.27, ink)
+      overhead(0, 7.55, s * 1.94, 5.18, 1.26, 0.18, ink)
+      label(0, 7.55, 2.04 * s, 5.1, 1.18, 'CENTRAL', '#053c4e', '#96fffa', s > 0 ? 0 : Math.PI)
+      lamp(0, 6.81, s * 2.13, 11.36, 0.108, 0.085, cyan, 4.1)
       lamp(0, 3.49, s * 1.95, 11.7, 0.069, 0.078, amber, 3.9)
       if (s > 0) for (let i = -2; i <= 2; i++) trim(i * 1.6, 6.78, 0, 0.13, 0.17, 3.33, steel)
       // Concrete planters, ticket barriers and freight

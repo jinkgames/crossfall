@@ -2350,12 +2350,22 @@ function shoulderView(actor, strength, narrow, dt) {
     0.18 + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
     1.38 - 0.56 * down - 0.42 * up,
   ).applyQuaternion(cam.quaternion)
-  const distance = hinge.length()
-  hinge.normalize()
   // Sweep the whole near plane. A center ray alone grazes corners when
   // turning beside a wall, particularly on ultrawide displays.
   const corner = cam.near * Math.hypot(1, Math.hypot(1, cam.aspect) / cam.projectionMatrix.elements[5])
-  const free = wall(origin, hinge, distance * 1.4, Math.max(0.16, corner + 0.03))
+  const margin = Math.max(0.16, corner + 0.03)
+  // Jumping under a roof can take up all the vertical clearance in a
+  // single tick. Ease the offset down before the eave, retaining the
+  // lateral shoulder view throughout the jump.
+  for (const { min, max } of level.ceilings) {
+    const lift = min.y - margin - origin.y
+    if (hinge.y <= lift || origin.y > max.y) continue
+    const gap = Math.max(min.x - origin.x, origin.x - max.x, min.z - origin.z, origin.z - max.z)
+    hinge.y = lerp(lift, hinge.y, T.MathUtils.smoothstep(gap, 1.78, 2.86))
+  }
+  const distance = hinge.length()
+  hinge.normalize()
+  const free = wall(origin, hinge, distance * 1.4, margin)
   // Start pulling forward before reaching cover. Interpolate out again
   // more slowly, but never let smoothing carry the camera into a solid.
   const shoulderRoom = T.MathUtils.smoothstep(free, 0.42, distance * 1.4)

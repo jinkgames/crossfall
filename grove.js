@@ -417,7 +417,7 @@ function batch(root, map, list, shadows) {
   root.add(o)
   return clock
 }
-export function grove({ root, block, trim, pipe, crate, wood, steel, sign, blocks, cheap }) {
+export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, sign, blocks, cheap }) {
   let r = seed(24168)
   const tint = (c, level = 1) => new T.Color(c).multiplyScalar(level)
   const leaves = [],
@@ -753,24 +753,15 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
     crate(side * 1.3, 13.4 * side, 1.08, 1.7)
     crate(-side * 13.65, 18.3 * side, 1.1, 1.77)
     crate(-side * 13.65, 18.3 * side, 1.05, 1.75, 1.1)
-    for (let dx of [-4.6, 0, 4.6]) pipe([dx, 6.03, side * 3.24], [dx, 7.65, 0], 0.107, tar)
-    trim(0, 6.86, side * 1.7, 11.5, 0.21, 3.91, 0x723e30).rotation.x = side * 0.456
-    trim(0, 6, side * 3.4, 11.56, 0.24, 0.19, pale)
+    for (let dx of [-4.6, 0, 4.6]) pipe([dx, 6.28, side * 3.24], [dx, 7.9, 0], 0.107, tar)
+    overhead(0, 7.11, side * 1.7, 11.5, 0.21, 3.91, 0x723e30).rotation.x = side * 0.456
+    trim(0, 6.25, side * 3.4, 11.56, 0.24, 0.19, pale)
     for (let j = -5.5; j <= 5.5; j += 0.37)
-      trim(j, 6.99, side * 1.7, 0.05, 0.09, 3.91, 0x885045).rotation.x = side * 0.456
-    trim(0, 5.93, side * 2.61, 10.4, 0.36, 0.27, 0x553924)
-    sign(
-      root,
-      0,
-      5.71,
-      side * 2.85,
-      4.8,
-      1.05,
-      'ALDER   •   MILL',
-      '#294437',
-      '#ffe7b1',
-      side === 1 ? 0 : Math.PI,
-    )
+      trim(j, 7.24, side * 1.7, 0.05, 0.09, 3.91, 0x885045).rotation.x = side * 0.456
+    overhead(0, 6.28, side * 2.61, 10.4, 0.28, 0.27, 0x553924)
+    trim(0, 6.82, side * 3.36, 5.12, 1.06, 0.19, 0x523420)
+    for (const dx of [-2.12, 2.12]) trim(dx, 6.56, side * 3.22, 0.14, 0.74, 0.31, tar)
+    sign(0, 6.82, side * 3.465, 5.04, 0.99, 'ALDER MILL', '#17392c', '#ffe9b0', side === 1 ? 0 : Math.PI)
     // Distant watchtower and telephone line
     let u = side * 14,
       v = -side * 34
