@@ -643,6 +643,150 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel .storage .pair .primary,#panel .storage .pair button{height:41px;font-size:15px;padding:5px}
  .connected{margin-top:12px;padding:9px 12px}.connected .crest{height:43px;width:43px}
 }
+
+/* Friend rooms */
+.partyHeader #sessionRules{margin-left:auto}
+#manage{color:#aee4f5;border-bottom:1px solid #afe2ee77;padding:2px 1px;background:transparent;font:14px Barlow;text-transform:uppercase}
+#manage:hover{color:var(--orange);border-color:currentColor}
+.members{margin-top:18px}
+.member{display:flex;align-items:center;gap:15px;padding:10px 0;border-bottom:1px solid #fff2}
+.member div{min-width:0}.member strong{display:block;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+.member svg{width:32px;flex:none}
+.member small{display:block;font:13px Plex;color:var(--cyan);margin-top:3px}
+.member .opt{margin:0 0 0 auto;width:auto;height:36px;font-size:15px}
+@media(max-width:465px){.partyHeader{gap:7px}#manage{font-size:12px}.member{gap:7px}.member svg{width:23px}}
+.computer{font:10px Plex;color:#aeccd9;border:1px solid #9bc1d947;padding:0 2px;vertical-align:2px}
+#codes{display:inline;color:#ffac77;text-decoration:underline;text-underline-offset:3px;background:none;border:none;font:inherit;text-transform:none;padding:0 2px}
+#formation{gap:5px}
+#panel #formation .choice{padding-inline:4px;font-size:clamp(13px,1.6vw,17px);white-space:nowrap}
+#panel:has(.lounge){width:min(760px,94vw)}
+.lounge{margin-top:20px}
+#stageCard,.seat,.emptySeat,.invites,.partyFoot{display:flex;align-items:center;gap:12px;min-width:0}
+#stageCard{background:#08141cc9;gap:18px;border:1px solid #afccd62d;padding:0 15px 0 0}
+#stageCard img{width:26%;height:90px;object-fit:cover;background:linear-gradient(128deg,#0a141d,#131f26)}
+#stageCard strong{font:30px Anton;text-transform:uppercase}
+.lounge small,.emptySeat{display:block;text-transform:uppercase;color:#afc4ce;font:12px/1.3 Plex,monospace;letter-spacing:.04em}
+#stageCard small{margin-top:5px}
+#rotate{margin-left:auto;font:700 18px Barlow;text-transform:uppercase;background:#ff883317;border:1px solid #ff883388;color:#ffa765;padding:10px 14px;white-space:nowrap}
+#rotate:hover{background:#ff883341}
+.partyHeader{margin:17px 0 8px}
+.partyHeader h3{margin:0;font-size:18px}
+#sessionRules{text-align:right}
+#seats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seat,.emptySeat{height:70px;padding:0 12px;background:#c2e4ff0c;border:1px solid #cee6f22b}
+.emptySeat{display:flex;justify-content:center;border-style:dashed;background:#02131c44;color:#8ca3ad}
+.emptySeat b{font:19px Barlow}
+.seat.localSeat{border-color:#ff96447d;background:linear-gradient(112deg,#ff782520,#ff952909)}
+.seat svg{width:32px;height:32px;flex-shrink:0}
+.seat>div{min-width:0}
+.seat strong{display:block;font:700 21px/1.2 Barlow;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat small{font-size:11px;letter-spacing:0;margin-top:3px}
+.seat .present{color:var(--cyan)}
+.invites{gap:7px;margin-top:16px}
+#panel .invites input{min-width:0;flex:1;font:14px Plex,monospace;padding:11px;background:#06131b7a;color:#c4d7de}
+#panel .invites button{margin:0;width:auto;height:42px;justify-content:center;font-size:18px;padding:0 20px}
+.partyFoot{margin-top:16px;justify-content:space-between;border-top:1px solid #b0c7db33;padding-top:16px}
+.partyFoot #ready{font:15px/1.4 system-ui,sans-serif;color:#c6d5dd;margin:0;min-height:0}
+#panel .partyFoot button{width:35%;flex-shrink:0;margin:0;font-size:22px}
+#panel .partyFoot button:disabled{filter:grayscale(.52);opacity:.7}
+@media(max-width:718px){
+ #panel:has(.lounge){padding:18px}
+ #stageCard{gap:10px;padding-right:9px}
+ #stageCard small{font-size:10px}
+ #stageCard strong{font-size:24px}
+ #seats{gap:5px}
+ .seat{gap:7px;padding-inline:7px}
+ .seat strong{font-size:17px}.seat small{font-size:10px}
+ .seat svg{width:23px;height:23px}
+ #rotate{padding:9px;font-size:16px}
+}
+@media(max-width:565px){
+ #seats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lounge{margin-top:10px}
+ #stageCard small{display:none}
+ #stageCard img{height:60px}
+ #stageCard strong{font-size:20px}
+ .partyHeader{margin:10px 0 6px}
+ .partyHeader h3{font-size:15px;letter-spacing:0;white-space:nowrap}
+ #sessionRules{font-size:10px;letter-spacing:0}
+ .seat,.emptySeat{height:56px}
+ .seat small{font-size:9px}
+ .invites,.partyFoot{margin-top:10px}
+ #panel .invites button{padding-inline:10px;font-size:15px}
+ .partyFoot{padding-top:10px;display:block}
+ .partyFoot #ready{font-size:13px;margin-bottom:9px}
+ #panel .partyFoot button{width:100%;height:44px}
+}
+@media(min-width:566px) and (max-height:560px){
+ #panel:has(.lounge){padding:12px 16px}
+ #panel:has(.lounge) h2{font-size:26px}
+ .lounge,.partyHeader,.invites,.partyFoot{margin-top:7px}
+ .partyHeader{margin-bottom:5px}.partyHeader h3{font-size:15px}
+ #stageCard img{height:clamp(36px,12vh,68px);width:20%}
+ #stageCard div{display:flex;align-items:center;gap:12px}
+ #stageCard strong{font-size:21px}
+ #stageCard small{margin-top:0;font-size:10px}
+ #rotate{padding:6px 11px;font-size:15px}
+ .seat,.emptySeat{height:clamp(39px,11vh,58px)}
+ .seat strong{font-size:16px}.seat small{font-size:9px;margin:0}
+ #panel .invites button,#panel .invites input{height:34px;font-size:14px}
+ .partyFoot{padding-top:7px}
+ .partyFoot #ready{font-size:13px}
+ #panel .partyFoot button{height:39px;font-size:18px}
+}
+
+/* Keep the invite and launch controls in reach on a phone. */
+@media(max-aspect-ratio:1/1){
+ #home .shade:before{content:"";position:absolute;inset:0 0 auto;height:max(148px,18dvh);background:radial-gradient(ellipse 110% 99% at 5% 0,#071824d4 9%,#07182485 48%,#07182400);pointer-events:none}
+}
+@media(max-width:567px){
+ #panel:has(.duelOptions){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);gap:0 8px;padding:15px}
+ #panel:has(.duelOptions)>:is(.row,.duelOptions,.note){grid-column:1/-1}
+ #panel:has(.duelOptions) h2{font-size:clamp(25px,7.85vw,37px)}
+ #panel:has(.duelOptions)>:is(.opt,.primary){height:45px;justify-content:center;font-size:clamp(15px,4.3vw,20px);padding:0 5px;margin:5px 0 0}
+ #panel .duelOptions .line{margin:12px 0 0}
+ #panel:has(.duelOptions) .note{font-size:13px;line-height:1.35}
+}
+@media(max-width:567px) and (max-height:769px){
+ #panel:has(.duelOptions){padding:12px}
+ #panel:has(.duelOptions) h3{font-size:16px;margin:9px 0 4px}
+ #panel:has(.duelOptions) .scenery{height:72px}
+ #panel .duelOptions .choice:not([data-key=map]),#panel #formation .choice{padding-block:0;height:38px}
+ #panel .duelOptions input{height:39px}
+ #panel:has(.duelOptions) .note{margin:7px 0;font-size:13px}
+}
+@media(max-width:567px) and (max-height:669px), (max-width:354px) and (max-height:728px){
+ #panel:has(.duelOptions){padding:10px}
+ #panel:has(.duelOptions) .scenery{display:none}
+ #panel:has(.duelOptions) .atlas{margin-top:8px}
+ #panel .duelOptions .line{margin-top:7px}
+ #panel .duelOptions .choice:not([data-key=map]),#panel #formation .choice,#panel .duelOptions input{height:33px}
+ #panel:has(.duelOptions) .note{margin:5px 0;line-height:1.2}
+ #panel:has(.duelOptions)>.primary,#panel:has(.duelOptions)>.opt{height:39px}
+}
+@media(max-width:354px) and (max-height:630px){
+ #panel:has(.duelOptions) .note{font-size:12px}
+ #panel .duelOptions .pair [data-key=map].choice{height:29px}
+ #panel:has(.duelOptions) h3{font-size:15px;margin:6px 0 3px}
+}
+@media(min-width:566px) and (max-height:345px){
+ #panel:has(.lounge){padding-block:5px}
+ #panel:has(.lounge) #back{width:30px;height:30px}
+ #seats{gap:4px}
+ .partyFoot{margin-top:4px;padding-top:4px}
+ .lounge,.partyHeader,.invites{margin-top:5px}
+ #panel .partyFoot button{height:34px}
+}
+@media(min-width:568px) and (max-height:355px){
+ #panel:has(.duelOptions) .atlas .scenery{min-height:56px;flex-basis:56px}
+ #panel:has(.duelOptions) .atlas .scenery div{padding:6px 10px}
+ #panel .duelOptions .line{margin-top:3px}
+ #panel:has(.duelOptions) h3{margin:2px 0;line-height:1.06;letter-spacing:.05em}
+ #panel:has(.duelOptions) h3:first-child{margin-top:0}
+ #panel .duelOptions .choice:not([data-key=map]),#panel .duelOptions input[type=text]{height:27px}
+ #panel:has(.duelOptions) .note{margin:3px 0 0}
+ #panel:has(.duelOptions) :is(.primary,.opt){height:32px;margin-top:4px}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -669,7 +813,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div class="head"><button id="player" aria-label="Player profile"><svg viewBox="0 0 48 44"><path d="M1 3h46l-5 8H6zM8 15h15l-4 7h-7zm20 0h12L24 42l-6-10z"/></svg><div><small id="identity">Local profile</small><span id="name"></span></div><span id="edit" data-icon="edit"></span></button>
 <div><button class="icon" id="sound" aria-label="Toggle audio" title="Sound"></button><button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button></div></div>
 <div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b><span id="rulesName">TEAM ELIMINATION</span></div>
-<div id="menu"><button id="play" class="primary" data-icon="play">Play now</button><button class="plain" id="duel" data-icon="duel">Play a friend</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
+<div id="menu"><button id="play" class="primary" data-icon="play">Play now</button><button class="plain" id="duel" data-icon="duel">Play with friends</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
 <footer><div id="stats" class="mono"></div><button id="mapCard"><img id="thumb" alt=""><div><small>Current map</small><strong id="mapName"></strong></div><span data-icon="swap"></span></button></footer></div>
 <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="screen" hidden><section class="panel" id="panel"></section></div>
 <script>/*SCRIPT*/</script>

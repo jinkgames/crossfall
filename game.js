@@ -10,6 +10,9 @@ import { atmosphere } from './terrain.js'
 import { cuffs, reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
 import { Room } from './link.js'
+import { Party } from './party.js'
+import * as wire from './party-state.js'
+import { inviteButtons, formation, lounge, connections } from './friends.js'
 import * as T from 'three'
 import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
 import { gun, soldier, pose, tagSweep } from './models.js'
@@ -104,7 +107,7 @@ const save = (result = false) => {
       when: Date.now(),
       map: mapID,
       race: gunGame,
-      friends: !!room,
+      friends: !!(room || party),
       score: gunGame ? placement() : side[0],
       other: gunGame ? people.length : side[1],
       kills: me.k,
@@ -255,7 +258,7 @@ function supply(i) {
 }
 function activate() {
   const k = me.kit
-  if (!me.hp || room || gunGame || phase !== 'active') return
+  if (!me.hp || room || party || gunGame || phase !== 'active') return
   if (k.utility < 0) return say('CHOOSE A UTILITY IN SUPPLY')
   if (k.used && !roaming) return say('READY NEXT ROUND')
   if (k.utility === 2 && me.hp >= maxHP()) return say('FULL HEALTH')
@@ -279,7 +282,7 @@ function requestAim(down) {
 }
 
 function maxHP() {
-  return room?.hp || S.health || 100
+  return room?.hp || party?.rules.health || S.health || 100
 }
 function healthOptions() {
   return (
@@ -465,12 +468,19 @@ function init() {
     scene.remove(a.root)
     dispose(a.blob)
   }
-  people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
-    newAgent(room && i ? S.size : i),
-  )
+  if (party?.players) {
+    partyActors = party.players.map((entry, i) => newAgent(i, entry))
+    // Network seats stay fixed. HUD, controls and camera expect the
+    // local player first and allies on team zero.
+    const self = partyActors[party.you]
+    people = [self, ...partyActors.filter((a) => a !== self)]
+  } else
+    people = Array.from({ length: room ? 2 : roaming ? 1 : S.size * 2 }, (_, i) =>
+      newAgent(room && i ? S.size : i),
+    )
   // The room owns the arena for this match. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
-  const arena = room?.map ?? S.map
+  const arena = room?.map ?? party?.rules.map ?? S.map
   if (mapID !== arena || level.cheap !== (mobile || S.quality === 1)) {
     if (level) {
       dispose(level.root)
@@ -607,6 +617,7 @@ function resume() {
   $('home').inert = $('hud').inert = false
   $('dialog').hidden = true
   $('dialog').classList.remove('lens')
+  if (party) party.snapshot = null
   if (room && duelMatch && me && phase != 'menu') room.state.waiting = false
   document.activeElement?.blur()
   if (phase === 'menu') roster.settle()
@@ -628,6 +639,7 @@ function panel(id, title, body, back = resume) {
   $('dialog').classList.toggle('lens', id === 'lens')
   $('home').inert = $('hud').inert = true
   modal = id
+  if (party) party.snapshot = null
   if (room && duelMatch) room.state.waiting = true
   resetInput()
   leave()
@@ -706,11 +718,19 @@ function pause() {
         : ' · ' +
           (gunGame
             ? 'Gun Game · ' + (room ? '1v1' : people.length + ' players')
-            : (room ? 'Friend duel' : S.size + 'v' + S.size + ' elimination') + ' · First to 4') +
+            : (room
+                ? 'Friend duel'
+                : party
+                  ? 'Party elimination'
+                  : S.size + 'v' + S.size + ' elimination') + ' · First to 4') +
           ' · ' +
           maxHP() +
           '% HP' +
-          (room ? '' : ' · ' + difficulties[S.diff + 1][0] + ' bots')) +
+          (room
+            ? ''
+            : party
+              ? ' · Paused for everyone'
+              : ' · ' + difficulties[S.diff + 1][0] + ' bots')) +
       '</p>' +
       (roaming
         ? (scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
@@ -719,7 +739,8 @@ function pause() {
       option('viewAngle', 'Field of view <b>' + fieldAngle() + '°</b>') +
       option('keys', 'Controls') +
       option('set', 'Settings') +
-      option('leave', 'Leave match') +
+      (party ? option('connections', party.host ? 'Party members' : 'Connection to host') : '') +
+      option('leave', party?.host ? 'Close party' : 'Leave match') +
       action('go', 'Resume'),
   )
   if (roaming) {
@@ -733,10 +754,11 @@ function pause() {
   $('go').onclick = resume
   $('set').onclick = options
   $('keys').onclick = controls
+  if (party) $('connections').onclick = () => connections(party, { panel, action, option, back: pause })
   $('leave').onclick = home
 }
 function home() {
-  if (room) disconnect()
+  if (room || party) disconnect()
   phase = 'menu'
   resume()
   leave()
@@ -1090,7 +1112,7 @@ function options() {
       $('audioTest').textContent = 'Muted · Raise master volume'
       return
     }
-    fx.test(room?.map ?? S.map)
+    fx.test(room?.map ?? party?.rules.map ?? S.map)
   }
   for (let k of ['sens', 'zoom', 'bob', 'vol', 'amb', 'cues'])
     $('i' + k).oninput = (e) => {
@@ -1138,7 +1160,7 @@ $('pause').onclick = pause
 $('play').onclick = start
 wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
 $('player').onclick = wardrobe.open
-roster.canSwitch = () => phase === 'menu' && !modal && !room && !entering
+roster.canSwitch = () => phase === 'menu' && !modal && !room && !party && !entering
 roster.dismiss = () => {
   if (phase === 'menu' && ['name', 'saves', 'history', 'confirm'].includes(modal)) resume()
 }
@@ -1174,8 +1196,8 @@ document.addEventListener(
 )
 function shop(tab = 0, keepScroll = false) {
   if (gunGame) return say('GUN GAME · AUTOMATIC LOADOUTS')
-  if (room) {
-    say('DUEL · MATCHED LOADOUTS')
+  if (room || party) {
+    say((party ? 'PARTY' : 'DUEL') + ' · MATCHED LOADOUTS')
     return
   }
   if (!me?.hp || phase != 'active') return
@@ -1437,7 +1459,7 @@ addEventListener('keyup', (e) => {
 })
 addEventListener('blur', () => {
   if (!paused()) {
-    if (room) resetInput()
+    if (room || party) resetInput()
     else pause()
   }
 })
@@ -1667,7 +1689,7 @@ function land(a, speed) {
   }
   // Start a new support phase on contact, even after a standing jump.
   a.walk = (Math.round(a.walk / PI) % 2) * PI
-  if (room && a === me)
+  if ((room && a === me) || (party && (a === me || (party.host && a.bot))))
     a.impact = { at: round2(time), y: round2(a.p.y), speed: round2(speed), surface: a.surface }
   footSound(a, 0, speed)
 }
@@ -1776,17 +1798,41 @@ function canSee(a, b) {
   let d = v.length()
   return wall(p, v.normalize(), d) >= d - 0.01
 }
-function newAgent(i) {
-  const team = gunGame && !room ? i : +(i >= S.size)
-  const model = soldier(scene, +!!team, i ? room?.peer : S)
+function newAgent(i, entry) {
+  const team = entry
+    ? gunGame
+      ? i === party.you
+        ? 0
+        : i + 1
+      : +(entry.team !== party.players[party.you].team)
+    : gunGame && !room
+      ? i
+      : +(i >= S.size)
+  const model = soldier(scene, +!!team, entry || (i ? room?.peer : S))
   return {
     ...model,
     team,
-    name: i
-      ? ['', 'Mako', 'Echo', 'Grit', 'Flint', 'Kite', 'Rook', 'Blitz', 'Vega', 'Atlas', 'Haze', 'Pike'][
-          i
-        ]
-      : S.name,
+    seat: i,
+    bot: entry?.bot,
+    laneIndex: entry?.lane,
+    name: entry
+      ? entry.name
+      : i
+        ? [
+            '',
+            'Mako',
+            'Echo',
+            'Grit',
+            'Flint',
+            'Kite',
+            'Rook',
+            'Blitz',
+            'Vega',
+            'Atlas',
+            'Haze',
+            'Pike',
+          ][i]
+        : S.name,
     k: 0,
     d: 0,
     p: vec(),
@@ -1796,7 +1842,7 @@ let entering = false
 function start(event, explore = false) {
   if (entering) return
   enableAudio()
-  if (room || (mapID === S.map && level?.cheap === (mobile || S.quality === 1)))
+  if (room || party || (mapID === S.map && level?.cheap === (mobile || S.quality === 1)))
     return enterMatch(explore)
   entering = true
   $('entryName').textContent = maps[S.map]
@@ -1819,7 +1865,7 @@ function start(event, explore = false) {
 function enterMatch(explore) {
   setScenic(false)
   roaming = explore
-  gunGame = !roaming && !!(room ? room.gunGame : S.mode)
+  gunGame = !roaming && !!(room ? room.gunGame : (party?.rules.mode ?? S.mode))
   try {
     init()
   } catch (e) {
@@ -1879,6 +1925,7 @@ function nextRound() {
   resetLoadout()
   people.forEach(spawn)
   if (room) prepareDuel()
+  if (party) prepareParty()
   if (!gunGame || round === 1) fx.round()
 }
 function resetLoadout() {
@@ -1893,7 +1940,7 @@ function resetLoadout() {
 }
 function spawn(a, i) {
   const flip = round % 2 ? 1 : -1
-  let j = i % S.size,
+  let j = a.laneIndex ?? i % S.size,
     s = a.team ? -1 : 1
   Object.assign(a, {
     hp: maxHP(),
@@ -1932,11 +1979,11 @@ function spawn(a, i) {
     route: [],
     lane: [1, -14, 13, -1, 8, -9][j] * s * flip,
   })
-  if (gunGame && !room) {
+  if (gunGame && !room && (!party || party.host)) {
     race.place(a, people, raceStarts, canSee, rnd)
     // A sightline over a crate need not be a clear path. Prefer an open
     // first few steps, with a view back towards the centre of the map.
-    if (a === me) {
+    if (a === me || (party && !a.bot)) {
       const start = eye(a),
         knee = vec(a.p.x, 0.65, a.p.z),
         center = a.yaw
@@ -1957,6 +2004,14 @@ function spawn(a, i) {
     a.opening = false
     a.shield = 1.25
   } else a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 24.04 + rnd() * 0.52) * s)
+  if (party) {
+    a.goal = a.p.clone()
+    a.materialUnderfoot = a.surface
+    a.arriving = !party.host
+    a.lastFrom = -1
+    a.lastHead = false
+    a.remoteItem = gunGame ? race.current(a) : 2
+  }
   a.root.visible = a.blob.visible = a != me
 }
 function racePoint(a, b) {
@@ -1964,7 +2019,7 @@ function racePoint(a, b) {
     duelRoundEnd = a === me ? 0 : 1
     phase = 'round'
     winTimer = 1.15
-  } else b.returnIn = 1.85
+  } else if (!party || party.host) b.returnIn = 1.85
   if (a.k === race.stages.length) {
     hintT = noticeT = 0
     phase = 'round'
@@ -2010,7 +2065,7 @@ function racePoint(a, b) {
       ' · ' +
       weapons[slot].name.toUpperCase() +
       '<small>' +
-      (slot ? (headshot ? 'HEADSHOT · ' : '+1 · ') + b.name : 'FINAL · ONE TAG') +
+      (slot ? (headshot ? 'HEADSHOT · ' : '+1 · ') + (b?.name || 'STAGE CLEAR') : 'FINAL · ONE TAG') +
       '</small>'
     fx.promote(me.k)
   } else {
@@ -2046,8 +2101,11 @@ function placement() {
   for (const a of people) if (race.compare(a, me) < 0) place++
   return place
 }
+function listName(a) {
+  return party && a.bot ? a.name + ' <span class="computer">AI</span>' : a.name
+}
 function standings() {
-  const sorted = [...people].sort(race.compare)
+  const sorted = [...(party ? partyActors : people)].sort(race.compare)
   let rank = 1
   const rows = sorted
     .map((a, i) => {
@@ -2059,7 +2117,7 @@ function standings() {
         '"><td>' +
         rank +
         '</td><td>' +
-        a.name +
+        listName(a) +
         '</td><td>' +
         stage +
         '</td><td>' +
@@ -2101,7 +2159,7 @@ function score() {
         '<tr style="opacity:' +
         (a.hp ? 1 : 0.55) +
         '"><td>' +
-        (a == me ? '<b>' + a.name + '</b>' : a.name) +
+        (a == me ? '<b>' + a.name + '</b>' : listName(a)) +
         '</td><td>' +
         a.k +
         '</td><td>' +
@@ -2124,7 +2182,7 @@ function finish(j) {
     racePoint(winner, out)
     return
   }
-  if (room) duelRoundEnd = j
+  if (room || party) duelRoundEnd = j
   phase = 'round'
   me.results ??= []
   me.results.push({ team: j, seconds: Math.max(0, Math.round(90 - time)) })
@@ -2139,7 +2197,7 @@ function finish(j) {
     reward +
     (me.hp ? ' · SURVIVAL BONUS INCLUDED' : '') +
     '</small>'
-  if (room)
+  if (room || party)
     info =
       (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
       '<small>' +
@@ -2196,15 +2254,20 @@ function end() {
         ' deaths</span><span>' +
         Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
         's avg. round</span></div></div>') +
-      (room ? '' : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
+      (room || party
+        ? ''
+        : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
       option('exit', 'Main menu') +
-      action('go', 'Rematch'),
+      action('go', party ? 'Back to party' : 'Rematch'),
     home,
   )
   $('go').onclick = start
   $('exit').onclick = home
   if (room) rematch()
-  else
+  else if (party) {
+    party.finish()
+    $('go').onclick = returnToParty
+  } else
     $('nextArena').onclick = () => {
       S.map = (S.map + 1) % maps.length
       save()
@@ -2218,10 +2281,7 @@ function say(t) {
   noticeT = 1.3
 }
 const exitTime = 0.55
-function damage(a, b, d, head = false) {
-  if (!b.hp || phase != 'active' || b.shield > 0) return
-  if (b === me && perk[9]) d = Math.ceil(d * 0.85)
-  b.hp = Math.max(0, b.hp - d)
+function hitFeedback(a, b, head) {
   b.alert = 0.16
   if (b == me) {
     injury = 1
@@ -2233,38 +2293,56 @@ function damage(a, b, d, head = false) {
     headshot = head
     fx.hit(!b.hp)
   }
+}
+function knockout(a, b, head) {
+  b.dying = exitTime
+  feed.unshift({ a, b, head, t: 4.5 })
+  feed.length = Math.min(4, feed.length)
+  if (a == me) {
+    let prize = head ? 650 : 500
+    if (!gunGame) money += prize
+    if (perk[10] && me.hp) me.hp = Math.min(maxHP(), me.hp + 12)
+    bonus =
+      (head ? 'HEADSHOT' : 'ELIMINATION') +
+      (room || party || gunGame ? '' : '   +$' + prize) +
+      '<small>' +
+      b.name +
+      '</small>'
+    hintT = 1.65
+  }
+  if (b == me) {
+    if (gunGame) hintT = noticeT = 0
+    me.killer = a.name
+    fire = ads = spy = false
+    reload = 0
+    watch = 0
+  }
+}
+function damage(a, b, d, head = false) {
+  if (!b.hp || phase != 'active' || b.shield > 0) return
+  if (b === me && perk[9]) d = Math.ceil(d * 0.85)
+  b.hp = Math.max(0, b.hp - d)
+  if (party) {
+    b.lastFrom = a.seat
+    b.lastHead = head
+  }
+  hitFeedback(a, b, head)
   if (b.hp == 0) {
     a.k++
     b.d++
-    b.dying = exitTime
-    feed.unshift({ a, b, head, t: 4.5 })
-    feed.length = Math.min(4, feed.length)
-    if (a == me) {
-      let prize = head ? 650 : 500
-      if (!gunGame) money += prize
-      if (perk[10] && me.hp) me.hp = Math.min(maxHP(), me.hp + 12)
+    knockout(a, b, head)
+    if (a === me) {
       S.kills++
       save()
-      bonus =
-        (head ? 'HEADSHOT' : 'ELIMINATION') +
-        (room || gunGame ? '' : '   +$' + prize) +
-        '<small>' +
-        b.name +
-        '</small>'
-      hintT = 1.65
-    }
-    if (b == me) {
-      if (gunGame) hintT = noticeT = 0
-      me.killer = a.name
-      fire = ads = spy = false
-      reload = 0
-      watch = 0
     }
     if (gunGame && !room) racePoint(a, b)
   }
 }
 function trace(p, v, d, c) {
   streaks.push({ p: p.clone(), end: p.clone().addScaledVector(v, d), c, t: 0.105 })
+}
+function pointsFor(item, zone) {
+  return gunGame && !item ? maxHP() : Math.round(weapons[item].power * [0.71, 1, 1.8][zone])
 }
 function shoot() {
   if (reload || delay > 0 || spy || !me.hp) return
@@ -2306,13 +2384,18 @@ function shoot() {
       where = y > 1.48 - b.low * 0.54 ? 2 : y < 0.82 - b.low * 0.26 ? 0 : 1
     }
   if (room) shots++
+  if (party) me.actions++
   if (target) {
-    let points = gunGame && !slot ? maxHP() : Math.round(w.power * [0.71, 1, 1.8][where])
+    const points = pointsFor(slot, where)
     if (room) {
       dealt += points
       critical = where == 2
     }
-    if (!room || room.host) damage(me, target, points, where == 2)
+    if (party && !party.host) {
+      // Keep a short tail so a lost datagram cannot eat a score.
+      party.hits.push([me.actions, target.seat, target.d, slot, where, round2(time)])
+      if (party.hits.length > 10) party.hits.shift()
+    } else if (!room || room.host) damage(me, target, points, where == 2)
   }
   if (w.cap && !target && best < 87) {
     mark.position.copy(p).addScaledVector(v, best - 0.012)
@@ -2486,9 +2569,9 @@ function footSound(a, foot, speed = 0) {
   }
   const offset = a.p.clone().sub(focus.p)
   const distance = offset.length(),
-    reach = room ? 16 : 12
+    reach = room || party ? 16 : 12
   if (distance >= reach) return
-  const level = (room ? 0.68 : 0.58) * (1 - distance / reach)
+  const level = (room || party ? 0.68 : 0.58) * (1 - distance / reach)
   const pan = soundPan(offset, distance),
     blocked = !canSee(focus, a)
   if (speed) fx.land(material, speed, level, pan, blocked)
@@ -2503,7 +2586,7 @@ function bot(a, dt) {
   // rounds by itself and would rarely survive the Elite opening.
   let p = a.p,
     dir = a.team ? 1 : -1,
-    skill = a.team ? S.diff : 1 + (S.diff - 1) * 0.68,
+    skill = party ? party.rules.diff : a.team ? S.diff : 1 + (S.diff - 1) * 0.68,
     pace = 1 + (skill - 1) * 0.14,
     item = gunGame ? race.current(a) : 2,
     close = item === 0
@@ -2517,7 +2600,11 @@ function bot(a, dt) {
         let d = b.p.distanceTo(p)
         // Experienced bots stay with a visible opponent unless someone gets closer.
         if (b === old && skill > 1) d *= 1 - (skill - 1) * 0.14
-        if (d < best && !(b === me && time > 86 && atBase()) && canSee(a, b)) {
+        if (
+          d < best &&
+          !((party ? !b.bot && Math.abs(b.p.z) > 18 : b === me && atBase()) && time > 86) &&
+          canSee(a, b)
+        ) {
           best = d
           a.target = b
         }
@@ -2552,6 +2639,7 @@ function bot(a, dt) {
       const w = weapons[item]
       a.shield = 0
       a.pulse = 1
+      if (party) a.actions++
       a.burst++
       if (!gunGame) a.wait += a.burst % 4 ? 0.123 : (0.69 + rnd() * 0.49) / pace
       else if (w.cap && a.burst === w.cap) {
@@ -2564,7 +2652,10 @@ function bot(a, dt) {
       source.y -= 0.22
       let target = eye(b)
       target.y -= 0.38
-      let chance = (0.31 + skill * 0.099) * clamp(1.24 - d * 0.027, 0.35, 1) * (b == me ? 0.78 : 1)
+      let chance =
+        (0.31 + skill * 0.099) *
+        clamp(1.24 - d * 0.027, 0.35, 1) *
+        ((party ? !b.bot : b == me) ? 0.78 : 1)
       let good = close || rnd() < chance
       if (!good) target.add(vec((rnd() - 0.5) * 3, (rnd() - 0.45) * 2.4, (rnd() - 0.5) * 3))
       let delta = target.sub(source),
@@ -2573,7 +2664,11 @@ function bot(a, dt) {
       let dist = wall(source, delta, length + 2)
       if (!close) trace(source, delta, Math.min(length, dist), '#ffd78a')
       if (good && dist >= length - 0.02)
-        damage(a, b, gunGame ? (close ? maxHP() : w.power) : b == me ? 14 + skill * 2 : 19)
+        damage(
+          a,
+          b,
+          gunGame ? (close ? maxHP() : w.power) : (party ? !b.bot : b == me) ? 14 + skill * 2 : 19,
+        )
       let offset = source.clone().sub(focus.p),
         r = offset.length(),
         pan = soundPan(offset, r)
@@ -2632,11 +2727,18 @@ function spring(m, name, rate, target, w, dt) {
   m[rate] = (m[rate] - w * c * dt) * f
 }
 function hasEdge(a) {
-  return a === me ? slot === 0 : room ? room.peer?.slot === 0 : gunGame && race.current(a) === 0
+  return a === me
+    ? slot === 0
+    : room
+      ? room.peer?.slot === 0
+      : party && !a.bot
+        ? a.remoteItem === 0
+        : gunGame && race.current(a) === 0
 }
 function update(dt) {
+  if (party && waitingForParty()) return
   for (let a of people) {
-    if (a.shield > 0) a.shield = Math.max(0, a.shield - dt)
+    if (a.shield > 0 && (!party || !countdown)) a.shield = Math.max(0, a.shield - dt)
     a.draw = Math.max(0, a.draw - dt)
     a.lookLift *= Math.exp(-dt * 12)
     a.alert = Math.max(0, a.alert - dt)
@@ -2658,6 +2760,7 @@ function update(dt) {
     updateDuel(dt)
     return
   }
+  if (party && !partyTick(dt)) return
   if (phase == 'round') {
     winTimer -= dt
     if (winTimer <= 0) {
@@ -2670,7 +2773,7 @@ function update(dt) {
   if (gunGame) raceUpdate(dt)
   else if (!roaming) shopTime -= dt
   player(dt)
-  for (let a of people) if (a != me && a.hp && phase === 'active') bot(a, dt)
+  for (let a of people) if (a != me && (!party || a.bot) && a.hp && phase === 'active') bot(a, dt)
   if (gunGame) return
   let blue = people.filter((a) => a.hp && !a.team),
     red = people.filter((a) => a.hp && a.team)
@@ -2679,6 +2782,9 @@ function update(dt) {
     const margin = blue.length - red.length || vitality(blue) - vitality(red)
     finish(margin === 0 ? -1 : margin > 0 ? 0 : 1)
   }
+  spectate(blue)
+}
+function spectate(blue) {
   if (!me.hp && blue.length) {
     // Keep the same teammate when another player drops out of the roster.
     const at = Math.max(0, blue.indexOf(focus))
@@ -2791,7 +2897,7 @@ function coverPose(a, m, dt) {
   const smooth = T.MathUtils.smoothstep
   const c = cos(m.yaw),
     s = sin(m.yaw)
-  const sighted = a === me || room || a.target
+  const sighted = a === me || room || (party && !a.bot) || a.target
   const origin = eye(a)
   origin.y -= a.rise
   let rail = 0,
@@ -2870,7 +2976,7 @@ function animateActor(a, dt) {
   // A new waypoint can reverse a bot's heading in one simulation tick.
   // Turn the visible actor and its spectator camera together.
   let turn = Infinity
-  if (a !== me && !room) {
+  if (a !== me && !room && (!party || a.bot)) {
     // Keep the last pose for the brief flash even when the next target
     // is selected in the same display frame.
     const hold = a.pulse > 0.55 && (!a.target || a.wait > 0.3)
@@ -3074,7 +3180,7 @@ function paint(dt) {
         a.root.position.addScaledVector((a.anim.clearance ??= stepClear(a)), smooth(out, 0, 0.31))
       if (a.blob.visible) {
         a.blob.position.copy(a.root.position)
-        if (room && a !== me) a.blob.position.y -= a.rise
+        if ((room || (party && (!party.host || !a.bot))) && a !== me) a.blob.position.y -= a.rise
         a.blob.scale.setScalar(1)
         a.blob.material.opacity = opacity
       }
@@ -3226,7 +3332,7 @@ function paint(dt) {
 function raceMessage() {
   if (room && duelWait()) return duelWait()
   if (phase === 'round') return info
-  if (room && countdown > 0)
+  if ((room || party) && countdown > 0)
     return 'GUN GAME · ' + Math.ceil(countdown) + '<small>' + weapons[slot].name + '</small>'
   if (!me.hp) return 'OUT · ' + me.killer + '<small>RESPAWN IN ' + Math.ceil(me.returnIn) + '</small>'
   if (!room && !me.k && time > -1.75) return 'GUN GAME<small>10 STAGES · FINISH WITH EDGE</small>'
@@ -3496,9 +3602,17 @@ function hud(self, a) {
   $('hud').classList.toggle('watching', !self)
   html(
     'funds',
-    gunGame ? '#' + placement() + ' / ' + people.length : room ? 'DUEL' : roaming ? 'FREE' : '$' + money,
+    gunGame
+      ? '#' + placement() + ' / ' + people.length
+      : room
+        ? 'DUEL'
+        : party
+          ? 'PARTY'
+          : roaming
+            ? 'FREE'
+            : '$' + money,
   )
-  $('utility').hidden = !!room || k.utility < 0 || !me.hp
+  $('utility').hidden = !!(room || party) || k.utility < 0 || !me.hp
   if (!$('utility').hidden) {
     const status = k.active ? ' ' + Math.ceil(k.active) + 's' : k.used && !roaming ? ' · USED' : ''
     html('utility', (mobile ? '' : '[4] ') + utilities[k.utility].name + status)
@@ -3522,42 +3636,48 @@ function hud(self, a) {
     $('swap').hidden = gunGame || (!self && !canCycle)
     html('swap', (self ? weapons[slot].name : 'Next') + ' ' + icon('swap'))
   }
-  $('net').hidden = !room
+  $('net').hidden = !room && !party
+  if (party) html('net', party.route)
   if (room) html('net', room.direct ? 'DIRECT' : 'RELAY')
+  const pausedBy = party && partyNote()
   html(
     'message',
-    gunGame
-      ? raceMessage()
-      : room
-        ? duelWait() ||
-          (phase == 'round'
-            ? info
-            : countdown > 0
-              ? 'ROUND ' +
-                round +
-                ' · ' +
-                Math.ceil(countdown) +
-                '<small>VS ' +
-                people[1].name +
-                '</small>'
-              : '')
-      : roaming
-        ? time > 87
-          ? 'FREE ROAM<small>' + maps[mapID].toUpperCase() + '</small>'
-          : ''
-        : phase == 'round'
-          ? info
-          : !me.hp
-            ? feed.some((f) => f.b === me && f.t > 2.3)
-              ? 'OUT · ' +
-                me.killer +
-                (canCycle
-                  ? '<small>' + (mobile ? 'Tap to switch' : 'Click or use ← → to switch') + '</small>'
-                  : '')
+    pausedBy
+      ? pausedBy
+      : gunGame
+        ? raceMessage()
+        : room
+          ? duelWait() ||
+            (phase == 'round'
+              ? info
+              : countdown > 0
+                ? 'ROUND ' +
+                  round +
+                  ' · ' +
+                  Math.ceil(countdown) +
+                  '<small>VS ' +
+                  people[1].name +
+                  '</small>'
+                : '')
+          : roaming
+            ? time > 87
+              ? 'FREE ROAM<small>' + maps[mapID].toUpperCase() + '</small>'
               : ''
-            : time > 88
-              ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
-              : '',
+            : phase == 'round'
+              ? info
+              : !me.hp
+                ? feed.some((f) => f.b === me && f.t > 2.3)
+                  ? 'OUT · ' +
+                    me.killer +
+                    (canCycle
+                      ? '<small>' +
+                        (mobile ? 'Tap to switch' : 'Click or use ← → to switch') +
+                        '</small>'
+                      : '')
+                  : ''
+                : time > 88
+                  ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
+                  : '',
   )
   $('tip').classList.toggle('loading', !!reload)
   if (reload) $('tip').style.setProperty('--progress', String(1 - reload / me.duration))
@@ -3579,6 +3699,7 @@ function hud(self, a) {
   $('buyHint').hidden =
     gunGame ||
     !!room ||
+    !!party ||
     a > 0.15 ||
     spy ||
     !(phase == 'active' && me.hp && (mobile || roaming || (shopTime > 0 && atBase())))
@@ -3686,21 +3807,23 @@ let room = null,
   shots = 0,
   lastShot = 0,
   critical = false,
-  opponentGoal = vec(),
-  opponentSurface,
   duelRoundEnd = -2,
   previousResult = -2,
   partnerPause = false
 
 function disconnect() {
   const old = room
-  room = null
+  const group = party
+  room = party = null
+  refreshParty = null
+  partyActors = []
+  group?.close()
   old?.close()
   duelMatch = 0
   partnerPause = false
   countdown = 0
   $('net').hidden = true
-  if (location.search.includes('duel=')) history.replaceState(null, '', location.pathname)
+  if (/[?&](duel|party)=/.test(location.search)) history.replaceState(null, '', location.pathname)
 }
 function exitRoom() {
   disconnect()
@@ -3708,18 +3831,27 @@ function exitRoom() {
   else resume()
 }
 function roomError(reason) {
+  if (party && !party.host && phase !== 'menu' && over) {
+    // A host may leave while the other players are reading the result.
+    if (modal !== 'end') end()
+    disconnect()
+    $('exit').hidden = true
+    $('go').textContent = 'Party closed · Main menu'
+    $('go').onclick = home
+    return
+  }
   exitRoom()
   panel('offline', 'Room closed', '<p id="reason"></p>' + action('go', 'Main menu'))
   $('reason').textContent = reason
   $('go').onclick = resume
 }
-function duelOptions(alias = '') {
+function duelOptions(alias = '', details = '<p id="duelBrief" class="note"></p>') {
   return (
     '<div class="duelOptions">' +
     arenaPicker() +
     '<div>' +
     modeOptions() +
-    '<p id="duelBrief" class="note"></p>' +
+    details +
     healthOptions() +
     alias +
     '</div></div>'
@@ -3839,34 +3971,56 @@ async function manual(host) {
   }
 }
 
-function duelMenu(invite) {
+function duelMenu(invite, many = false) {
   if (location.protocol === 'file:') {
     directMenu()
     return
   }
   const alias =
     '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>'
+  const choose = many
+    ? '<h3>Party · 2–6 friends</h3><div id="formation" class="pair"></div><p class="note" id="partyBrief"></p>'
+    : '<p id="duelBrief" class="note"></p>'
   panel(
     'duel',
-    invite ? 'Duel invite' : 'Play a friend',
+    invite ? (many ? 'Party invite' : 'Duel invite') : many ? 'Create a party' : 'Play with friends',
     (invite
-      ? '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>' +
+      ? (many
+          ? '<p>Join a private room for up to six players. Check the map, teams and rules before you ready up.</p>'
+          : '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>') +
         alias
-      : duelOptions(alias)) +
-      '<p class="note">Play with someone you trust. A direct connection can reveal your IP address to the other player.</p>' +
-      (invite ? '' : option('codes', 'Use connection codes')) +
-      action('make', invite ? 'Join duel' : 'Create room'),
+      : duelOptions(alias, choose)) +
+      '<p class="note">Play with people you trust. A direct link can reveal your IP address.' +
+      (!invite && !many ? ' <button id="codes">Use connection codes</button>' : '') +
+      '</p>' +
+      (invite ? '' : option('groupType', many ? 'Duel · 1v1' : 'Party · 2–6 friends')) +
+      action(
+        'make',
+        invite ? (many ? 'Join party' : 'Join duel') : many ? 'Create party' : 'Create duel',
+      ),
     exitRoom,
   )
   refreshScenery()
   $('alias').value = S.name
   buttons()
   showMode()
-  if (!invite) $('codes').onclick = directMenu
+  if (!invite) {
+    if (many) {
+      const revise = formation(S, difficulties)
+      for (const el of $('panel').querySelectorAll('[data-key=mode]'))
+        el.addEventListener('click', revise)
+    } else $('codes').onclick = directMenu
+    $('groupType').onclick = () => {
+      const name = $('alias').value
+      duelMenu(null, !many)
+      $('alias').value = name
+    }
+  }
   $('make').onclick = () => {
     S.name = callsign($('alias').value)
     save()
     enableAudio()
+    if (many) return openParty(invite, $('formation')?.dataset.teams)
     const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
@@ -3879,6 +4033,96 @@ function duelMenu(invite) {
           roomError(e.final ? e.message : 'Could not open the room. Check your network and retry.')
       })
   }
+}
+
+let party = null,
+  refreshParty
+async function openParty(invite, teams) {
+  const p = (party = new Party(invite, S, teams, {
+    start() {
+      if (p !== party) return
+      start()
+      if (modal === 'error') disconnect()
+    },
+    change() {
+      if (p === party && modal === 'party') refreshParty?.()
+    },
+    away(index) {
+      const a = partyActors[index]
+      if (a) {
+        a.bot = true
+        a.route = []
+        a.nav = a.think = 0
+        a.wait = 0.6
+        say(a.name.toUpperCase() + ' LEFT · BOT TAKES OVER')
+      }
+    },
+    read: partyFrame,
+    write: readParty,
+    fail(reason) {
+      if (p === party) roomError(reason)
+    },
+  }))
+  panel('loading', 'Connecting', '<p>Opening your party…</p>', exitRoom)
+  try {
+    await p.open()
+  } catch (error) {
+    if (p === party)
+      roomError(
+        error.final ? error.message : 'Could not join the party. Check your connection and retry.',
+      )
+    return
+  }
+  if (p === party) showParty()
+}
+function showParty() {
+  const p = party
+  refreshParty = lounge(p, {
+    panel,
+    action,
+    option,
+    back: exitRoom,
+    manage: () => connections(p, { panel, action, option, back: showParty }),
+    postcards,
+    difficulties,
+    go: () => {
+      enableAudio()
+      p.go()
+    },
+    chime: () => fx.tone(790, 0.15, 0.08),
+    warm: () => {
+      if (p.rules.map !== mapID) warmLobby(p)
+    },
+  })
+}
+function warmLobby(preparing) {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (
+        recovery.open ||
+        (room !== preparing && party !== preparing) ||
+        (modal !== 'lobby' && modal !== 'party') ||
+        duelMatch
+      )
+        return
+      try {
+        init()
+      } catch (e) {
+        console.warn('Could not prewarm lobby', e.message)
+      }
+    }),
+  )
+}
+function returnToParty() {
+  phase = 'menu'
+  countdown = 0
+  partnerPause = false
+  $('hud').hidden = true
+  $('home').hidden = false
+  $('net').hidden = true
+  refresh()
+  party.back()
+  showParty()
 }
 function waiting() {
   let host = room.host
@@ -3899,41 +4143,13 @@ function waiting() {
       action('go', host ? 'Start duel' : 'Ready up'),
     exitRoom,
   )
-  // Both peers prepare the map while the room is open, before the countdown.
-  const preparing = room
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (recovery.open || room !== preparing || modal !== 'lobby' || duelMatch) return
-      try {
-        init()
-      } catch (e) {
-        console.warn('Could not prewarm lobby', e.message)
-      }
-    }),
-  )
+  warmLobby(room)
   $('you').textContent = S.name
-  if (host && !room.manual) {
-    $('url').value = room.url
-    $('url').onclick = () => $('url').select()
-    $('copy').onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(room.url)
-        $('copy').textContent = 'Link copied'
-      } catch {
-        $('url').select()
-        $('copy').textContent = document.execCommand('copy') ? 'Link copied' : 'Select & copy'
-      }
-    }
-    if ($('share'))
-      $('share').onclick = () =>
-        navigator
-          .share({
-            title: 'Crossfall',
-            text: 'Join my Crossfall ' + (room.gunGame ? 'Gun Game' : 'duel') + ' on ' + maps[room.map],
-            url: room.url,
-          })
-          .catch(() => {})
-  }
+  if (host && !room.manual)
+    inviteButtons(
+      room.url,
+      'Join my Crossfall ' + (room.gunGame ? 'Gun Game' : 'duel') + ' on ' + maps[room.map],
+    )
   $('go').onclick = () => {
     enableAudio()
     if (host) {
@@ -4029,11 +4245,293 @@ function prepareDuel() {
     a.p.set(lane * sign, 0, 24.5 * sign)
     a.yaw = (sign === 1 ? 0 : PI) - 0.39
   })
-  opponentGoal.copy(people[1].p)
-  opponentSurface = people[1].surface
+  people[1].goal = people[1].p.clone()
+  people[1].materialUnderfoot = people[1].surface
 }
 const round2 = (x) => Math.round(x * 100) / 100
 const groundTypes = ['stone', 'wood', 'metal', 'grass', 'wet']
+function remotePose(other, s) {
+  other.goal ??= vec()
+  other.goal.set(clamp(s.pos[0], -21, 21), clamp(s.pos[1], 0, 13), clamp(s.pos[2], -28, 28))
+  other.materialUnderfoot = s.surface === 'air' || groundTypes.includes(s.surface) ? s.surface : 'stone'
+  if (s.impact && s.impact.at !== other.impact?.at) {
+    const { at, speed, y, surface } = s.impact
+    if (
+      [at, speed, y].every(Number.isFinite) &&
+      groundTypes.includes(surface) &&
+      Math.abs(at - s.clock) < 0.5 &&
+      speed > 3.8 &&
+      speed <= 24 &&
+      y >= 0 &&
+      y <= 13 &&
+      Math.abs(other.goal.y - y) < 1.5
+    )
+      other.impact = { at, speed, y, surface, pending: true }
+  }
+  other.yaw = s.yaw
+  other.pitch = clamp(s.pitch, -1.4, 1.4)
+  other.low = clamp(s.low, 0, 1)
+  other.speed = clamp(s.speed, 0, 8)
+}
+function echoShot(other, item) {
+  const src = eye(other),
+    v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
+  src.y -= 0.2
+  if (item) trace(src, v, wall(src, v, 45), '#ffe4af')
+  let rel = src.clone().sub(me.p),
+    dist = rel.length(),
+    pan = rel.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw)))
+  fx.shot(clamp(Math.round(item), 0, weapons.length - 1), 0.64 / (1 + dist * 0.065), pan)
+}
+function movePeer(b, dt, fast) {
+  const { x, y, z } = b.p
+  const blend = 1 - Math.exp(-dt * (fast ? 32 : 16))
+  const height = y - b.rise
+  b.p.lerp(b.goal, blend)
+  // Keep the network position unchanged. Let the visible soles finish
+  // the descent at the reported speed, then follow the next stride.
+  const impact = b.impact
+  if (impact?.pending) {
+    const gap = Math.max(0, height - impact.y - impact.speed * dt)
+    b.rise = b.p.y - impact.y - gap
+    b.surface = 'air'
+    b.vy = -impact.speed
+    if (!gap) {
+      b.surface = impact.surface
+      b.vy = 0
+      impact.pending = false
+      land(b, impact.speed)
+    }
+  } else if (b.anim?.plant === 'both') b.rise = b.p.y - height
+  else {
+    b.rise *= 1 - blend
+    b.surface = b.materialUnderfoot
+    b.vy = b.surface === 'air' ? (b.p.y - b.rise - height) / dt : 0
+  }
+  const travel = Math.hypot(b.p.x - x, b.p.z - z)
+  const foot = footfall(b, Math.min(travel, 8 * dt), dt)
+  if (foot) footSound(b, foot)
+}
+// The host owns the clock, bots, score, respawns and all round changes.
+// Guests play their own movement locally. Seats stay in host order on
+// the wire regardless of which team the HUD shows on the left.
+let partyActors = []
+function prepareParty() {
+  countdown = 3
+  duelRoundEnd = -2
+  party.hits = []
+  party.hold = -2
+  party.started = Date.now()
+  for (const a of partyActors) {
+    a.synced = a.waiting = false
+    a.actions = 0
+  }
+}
+function holdReason() {
+  if (!party.host) return Date.now() - party.links[0].seen > 3200 ? -3 : party.hold
+  if (modal && modal !== 'end') return 0
+  for (const c of party.links) {
+    const a = partyActors[c.seat]
+    if (Date.now() - c.seen > 3200) return -3
+    if (!a.synced) return -2
+    if (a.waiting) return c.seat
+  }
+  return -1
+}
+function partyNote() {
+  const hold = holdReason()
+  if (hold === -3) return 'RECONNECTING'
+  if (hold === -2) return 'SYNCING PARTY'
+  if (hold >= 0) return partyActors[hold].name.toUpperCase() + ' PAUSED'
+  if (!gunGame && countdown > 0)
+    return 'ROUND ' + round + ' · ' + Math.ceil(countdown) + '<small>ELIMINATION · FIRST TO 4</small>'
+  return ''
+}
+function partyFrame() {
+  const clock = round2(time)
+  if (!party.host)
+    return {
+      round,
+      clock,
+      waiting: !!modal,
+      life: me.d,
+      alive: !!me.hp,
+      pose: wire.pose(me, slot, time),
+      hits: party.hits,
+    }
+  return {
+    round,
+    clock,
+    count: round2(countdown),
+    hold: holdReason(),
+    result: duelRoundEnd,
+    previous: me.results.at(-1)?.team ?? -2,
+    actors: partyActors.map((a) =>
+      wire.playerState(a, a === me ? slot : gunGame ? race.current(a) : a.bot ? 2 : a.remoteItem, time),
+    ),
+  }
+}
+function adoptPose(a, s, snap = false) {
+  remotePose(a, s)
+  if (snap) {
+    a.p.copy(a.goal)
+    a.surface = a.materialUnderfoot
+    a.arriving = false
+    a.rise = 0
+    a.anim = null
+  }
+  if (a !== me && s.actions > a.actions) {
+    a.pulse = 1
+    echoShot(a, s.item)
+    a.shield = 0
+  }
+  if (a !== me) a.actions = s.actions
+  a.remoteItem = s.item
+}
+function guestMove(a, s) {
+  const pose = wire.motion(s.pose, s.clock)
+  if (!pose || s.round !== round || a.bot) return
+  a.synced = true
+  a.waiting = s.waiting === true
+  if (!a.hp || !s.alive || s.life !== a.d || countdown || phase !== 'active' || holdReason() !== -1)
+    return
+  const seen = a.actions
+  if (pose.actions < seen) return
+  adoptPose(a, pose)
+  if (!Array.isArray(s.hits) || s.hits.length > 10 || pose.actions === seen) return
+  let last = seen
+  for (const report of s.hits) {
+    if (!Array.isArray(report) || report.length !== 6) continue
+    const [seq, id, life, item, zone, clock] = report
+    if (
+      ![seq, id, life, item, zone].every(Number.isSafeInteger) ||
+      seq <= last ||
+      seq > pose.actions ||
+      zone < 0 ||
+      zone > 2 ||
+      !Number.isFinite(clock) ||
+      Math.abs(clock - time) > 1.5
+    )
+      continue
+    last = seq
+    const b = partyActors[id]
+    if (!b || !b.hp || b.team === a.team || b.d !== life || !a.hp) continue
+    if (gunGame ? item !== race.current(a) : ![0, 1, 2].includes(item)) continue
+    damage(a, b, pointsFor(item, zone), zone === 2)
+  }
+}
+function readParty(index, s, final) {
+  if (!party || !s || !Number.isFinite(s.clock) || !Number.isInteger(s.round)) return
+  if (party.host) return guestMove(partyActors[index], s)
+  if (
+    s.round < round ||
+    s.round > round + 1 ||
+    !Number.isFinite(s.count) ||
+    !Number.isInteger(s.hold) ||
+    s.hold < -3 ||
+    s.hold >= partyActors.length ||
+    !Array.isArray(s.actors) ||
+    s.actors.length !== partyActors.length
+  )
+    return
+  const incoming = s.actors.map((row) => wire.decodeState(row, s.clock, maxHP()))
+  if (incoming.some((a) => !a)) return
+  const own = party.players[party.you].team
+  const relative = (winner) => (winner < 0 ? winner : +(winner !== own))
+  if (s.round !== round) {
+    if (gunGame) return
+    if (phase === 'active' && [-1, 0, 1].includes(s.previous)) finish(relative(s.previous))
+    nextRound()
+  }
+  time = clamp(s.clock, gunGame ? -86400 : 0, gunGame ? 0 : 90)
+  party.hold = s.hold
+  countIn(s.count)
+  const advanced = []
+  const before = me.k
+  for (let i = 0; i < incoming.length; i++) {
+    const r = incoming[i],
+      a = partyActors[i]
+    const was = a.hp,
+      fallen = r.d > a.d
+    const from = partyActors[r.from]
+    if (r.k > a.k) advanced.push(a)
+    a.k = r.k
+    a.d = r.d
+    if (a.bot !== r.bot && r.bot === true) {
+      a.bot = true
+      say(a.name.toUpperCase() + ' LEFT · BOT TAKES OVER')
+    }
+    const respawn = gunGame && r.hp > 0 && (!was || fallen)
+    if (respawn) {
+      spawn(a, i)
+      if (a === me) {
+        resetLoadout()
+        hintT = noticeT = 0
+        party.hits = []
+        fx.tone(494, 0.17, 0.1)
+      }
+    }
+    if (a !== me || a.arriving) adoptPose(a, r.pose, a.arriving)
+    a.hp = r.hp
+    a.shield = clamp(r.shield, 0, 1.25)
+    a.returnIn = clamp(r.respawn, 0, 2)
+    if (from && (was > a.hp || fallen)) {
+      hitFeedback(from, a, r.head === true)
+      if (fallen && !r.hp) knockout(from, a, r.head === true)
+    }
+  }
+  if (me.k > before) {
+    S.kills += me.k - before
+    save()
+  }
+  if (gunGame) {
+    for (const a of advanced) {
+      const victim = feed.find((f) => f.a === a)?.b
+      racePoint(a, victim)
+    }
+  } else if (phase === 'active' && [-1, 0, 1].includes(s.result)) finish(relative(s.result))
+  if (final && over) end()
+}
+function countIn(value) {
+  const before = Math.ceil(countdown)
+  countdown = clamp(value, 0, 3)
+  if (before !== Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
+}
+function waitingForParty() {
+  if (party.host) {
+    for (const c of party.links) {
+      if (!partyActors[c.seat].synced && Date.now() - party.started > 16000) {
+        party.drop(c)
+        break
+      }
+    }
+  }
+  partnerPause = holdReason() !== -1
+  return partnerPause
+}
+function partyTick(dt) {
+  if (phase === 'round') return party.host
+  if (countdown) {
+    if (party.host) countIn(countdown - dt)
+    fire = queued = false
+    return false
+  }
+  if (party.host) {
+    for (const c of party.links) {
+      const a = partyActors[c.seat]
+      if (a.hp) movePeer(a, dt, c.direct)
+    }
+    return true
+  }
+  const fast = party.links[0].direct
+  for (const a of partyActors) {
+    if (a !== me && a.hp) movePeer(a, dt, fast)
+  }
+  player(dt)
+  if (!gunGame && !me.hp) spectate(people.filter((a) => !a.team && a.hp))
+  return false
+}
+
 function publishState() {
   if (!room || !duelMatch || !me || modal == 'end') return
   const a = me
@@ -4116,44 +4614,16 @@ function receiveFriend(s) {
   }
   if (s.round !== round) return
   let other = people[1]
-  opponentGoal.set(clamp(s.pos[0], -21, 21), clamp(s.pos[1], 0, 13), clamp(s.pos[2], -28, 28))
-  opponentSurface = s.surface === 'air' || groundTypes.includes(s.surface) ? s.surface : 'stone'
-  if (s.impact && s.impact.at !== other.impact?.at) {
-    const { at, speed, y, surface } = s.impact
-    if (
-      [at, speed, y].every(Number.isFinite) &&
-      groundTypes.includes(surface) &&
-      Math.abs(at - s.clock) < 0.5 &&
-      speed > 3.8 &&
-      speed <= 24 &&
-      y >= 0 &&
-      y <= 13 &&
-      Math.abs(opponentGoal.y - y) < 1.5
-    )
-      other.impact = { at, speed, y, surface, pending: true }
-  }
-  other.yaw = s.yaw
-  other.pitch = clamp(s.pitch, -1.4, 1.4)
-  other.low = clamp(s.low, 0, 1)
-  other.speed = clamp(s.speed, 0, 8)
+  remotePose(other, s)
   partnerPause = !!s.waiting
   if (!room.host) {
     time = gunGame ? clamp(s.clock, -86400, 0) : clamp(s.clock, 0, 90)
-    let prev = Math.ceil(countdown)
-    countdown = clamp(s.count, 0, 3)
-    if (prev !== Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
+    countIn(s.count)
   }
   if (s.shots > lastShot) {
     other.pulse = 1
     lastShot = s.shots
-    const src = eye(other),
-      v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
-    src.y -= 0.2
-    if (s.slot) trace(src, v, wall(src, v, 45), '#ffe4af')
-    let rel = src.clone().sub(me.p),
-      dist = rel.length(),
-      pan = rel.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw)))
-    fx.shot(clamp(Math.round(s.slot), 0, weapons.length - 1), 0.64 / (1 + dist * 0.065), pan)
+    echoShot(other, s.slot)
   }
   if (phase != 'active' || countdown > 0) return
   if (room.host) {
@@ -4186,42 +4656,12 @@ function updateDuel(dt) {
     return
   }
   if (countdown > 0) {
-    if (room.host) {
-      let prev = Math.ceil(countdown)
-      countdown = Math.max(0, countdown - dt)
-      if (prev != Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
-    }
+    if (room.host) countIn(countdown - dt)
     fire = queued = false
     return
   }
   if (room.host) time -= dt
-  const { x, y, z } = b.p
-  const blend = 1 - Math.exp(-dt * (room.direct ? 32 : 16))
-  const height = y - b.rise
-  b.p.lerp(opponentGoal, blend)
-  // Keep the network position unchanged. Let the visible soles finish
-  // the descent at the reported speed, then follow the next stride.
-  const impact = b.impact
-  if (impact?.pending) {
-    const gap = Math.max(0, height - impact.y - impact.speed * dt)
-    b.rise = b.p.y - impact.y - gap
-    b.surface = 'air'
-    b.vy = -impact.speed
-    if (!gap) {
-      b.surface = impact.surface
-      b.vy = 0
-      impact.pending = false
-      land(b, impact.speed)
-    }
-  } else if (b.anim?.plant === 'both') b.rise = b.p.y - height
-  else {
-    b.rise *= 1 - blend
-    b.surface = opponentSurface
-    b.vy = b.surface === 'air' ? (b.p.y - b.rise - height) / dt : 0
-  }
-  const travel = Math.hypot(b.p.x - x, b.p.z - z)
-  const foot = footfall(b, Math.min(travel, 8 * dt), dt)
-  if (foot) footSound(b, foot)
+  movePeer(b, dt, room.direct)
   player(dt)
   if (room.host && (!me.hp || !b.hp || (!gunGame && time <= 0)))
     finish(me.hp === b.hp ? -1 : me.hp > b.hp ? 0 : 1)
@@ -4237,12 +4677,16 @@ function rematch() {
   }
 }
 $('duel').onclick = () => duelMenu(null)
-addEventListener('pagehide', () => room?.close())
-let invitation = new URLSearchParams(location.search).get('duel')
+addEventListener('pagehide', () => {
+  room?.close()
+  party?.close()
+})
+const query = new URLSearchParams(location.search)
+const invitation = query.get('party') || query.get('duel')
 const restored = roster.restore()
 if (invitation && /^[a-f0-9]{32}$/.test(invitation))
   restored.then(() => {
-    if (phase === 'menu' && !modal && !entering) duelMenu(invitation)
+    if (phase === 'menu' && !modal && !entering) duelMenu(invitation, query.has('party'))
   })
 
 let clock
@@ -4266,6 +4710,7 @@ function frame(t) {
   } else if (repaint && focus?.anim && !recovery.open) paint(0)
   repaint = false
   if (room && duelMatch) publishState()
+  if (party) party.snapshot = null
   if (S.rate && !paused() && !partnerPause && !document.hidden && !recovery.open) {
     clock ??= pacer(renderer.getContext(), frame)
     clock.next(t, S.rate)

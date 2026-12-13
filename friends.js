@@ -1,0 +1,267 @@
+import { lineup, partySize } from './party-rules.js'
+import { arenas } from './arenas.js'
+import { crest } from './badges.js'
+const $ = (id) => document.getElementById(id)
+
+export function inviteButtons(url, text) {
+  $('url').value = url
+  $('url').onclick = () => $('url').select()
+  const button = $('copy')
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      button.textContent = 'Link copied'
+    } catch {
+      if (!button.isConnected) return
+      $('url').select()
+      button.textContent = document.execCommand('copy') ? 'Link copied' : 'Select & copy'
+    }
+  }
+  if ($('share'))
+    $('share').onclick = () => navigator.share({ title: 'Crossfall', text, url }).catch(() => {})
+}
+
+export function formation(player, difficulties) {
+  const box = $('formation')
+  let teams = 'together'
+  function change() {
+    const choices = player.mode
+      ? [
+          ['together', 'Fill with bots'],
+          ['private', 'Friends only'],
+        ]
+      : [
+          ['together', 'Co-op'],
+          ['split', 'Rivals'],
+          ['private', 'Friends only'],
+        ]
+    if (player.mode && teams === 'split') teams = 'together'
+    box.innerHTML = choices
+      .map(
+        ([k, label]) =>
+          '<button class="choice' +
+          (teams === k ? ' on' : '') +
+          '" data-team="' +
+          k +
+          '" aria-pressed="' +
+          (teams === k) +
+          '">' +
+          label +
+          '</button>',
+      )
+      .join('')
+    box.dataset.teams = teams
+    for (const button of box.children)
+      button.onclick = () => {
+        teams = button.dataset.team
+        change()
+      }
+    const count = player.size
+    const diff = difficulties[player.diff + 1][0]
+    $('partyBrief').textContent =
+      teams === 'private'
+        ? player.mode
+          ? 'Start with just your party. A bot replaces anyone who leaves.'
+          : 'Two teams of friends. A bot replaces anyone who leaves.'
+        : (player.mode
+            ? 'Free-for-all · ' + count * 2 + ' players'
+            : teams === 'together'
+              ? 'Squad up against bots · ' + count + 'v' + count + ' or larger'
+              : 'Split into two teams · ' + count + 'v' + count) +
+          ' · ' +
+          diff +
+          ' bots. Adjust in Match setup.'
+  }
+  change()
+  return change
+}
+
+export function lounge(
+  party,
+  { panel, action, option, back, postcards, difficulties, warm, chime, go, manage },
+) {
+  const host = party.host
+  panel(
+    'party',
+    'Private party',
+    '<div class="lounge"><div id="stageCard"><img alt=""><div><strong></strong><small></small></div>' +
+      (host ? '<button id="rotate" aria-label="Next arena">Next map ›</button>' : '') +
+      '</div><div class="row partyHeader"><h3 id="headcount"></h3>' +
+      (host ? '<button id="manage">Manage</button>' : '') +
+      '<small id="sessionRules"></small></div>' +
+      '<div id="seats"></div>' +
+      (host
+        ? '<div class="invites"><input id="url" aria-label="Private party invite" type="text" readonly>' +
+          option('copy', 'Copy link') +
+          (navigator.share ? option('share', 'Share') : '') +
+          '</div>'
+        : '') +
+      '<div class="partyFoot"><p id="ready" role="status"></p>' +
+      action('go', host ? 'Start match' : 'Ready up') +
+      '</div></div>',
+    back,
+  )
+  if (host) {
+    $('manage').onclick = manage
+    $('rotate').onclick = () => party.nextMap()
+    inviteButtons(party.url, 'Join my private party in Crossfall')
+  }
+  $('go').onclick = go
+  let last,
+    previousMap = -1,
+    readyCount = -1
+  function redraw() {
+    if (!$('seats')) return
+    const { members, rules, you, ready, locking } = party
+    const flag = JSON.stringify([members, rules, you, ready, locking, !!party.offline])
+    if (flag === last) return
+    last = flag
+    const waiting = !host && you < 1
+    const field = lineup(rules, members)
+    const noBots = rules.teams === 'private'
+    const readyNow = members.filter((p) => p.ready).length
+    if (readyCount >= 0 && readyNow > readyCount) chime()
+    readyCount = readyNow
+    if (host) {
+      $('rotate').disabled = locking
+      $('manage').disabled = locking
+      $('manage').hidden = members.length < 2
+    }
+    if (!waiting && previousMap !== rules.map) {
+      previousMap = rules.map
+      const card = $('stageCard')
+      card.querySelector('img').src = postcards[rules.map]
+      card.querySelector('strong').textContent = arenas[rules.map].name
+      card.querySelector('small').textContent = arenas[rules.map].caption
+      warm()
+    }
+    $('headcount').textContent = 'Friends  ·  ' + members.length + ' / ' + partySize
+    const size = field.filter((p) => !p.team).length
+    const mode = rules.mode
+      ? 'Gun Game'
+      : (rules.teams === 'together' ? 'Co-op' : 'Elimination') + ' ' + size + 'v' + (field.length - size)
+    $('sessionRules').textContent = waiting ? '' : mode + '  ·  ' + rules.health + ' HP'
+    $('seats').innerHTML = Array.from({ length: partySize }, (_, i) => {
+      const m = members[i]
+      if (!m) return '<div class="emptySeat"><b>+</b> Open seat</div>'
+      const side = field[i].team !== field[you]?.team
+      const active = i === you ? host || ready : m.ready
+      const status = i === 0 ? 'Host' : !m.route ? 'Joining…' : active ? 'Ready' : 'Getting set'
+      return (
+        '<div class="seat' +
+        (i === you ? ' localSeat' : '') +
+        '">' +
+        crest(m) +
+        '<div><strong>' +
+        field[i].name +
+        '</strong><small class="' +
+        (active ? 'present' : '') +
+        '">' +
+        status +
+        (i === you ? ' · You' : '') +
+        (rules.mode || rules.teams === 'together' ? '' : side ? ' · Rival' : ' · Ally') +
+        '</small></div></div>'
+      )
+    }).join('')
+    const extra = field.length - members.length
+    const bots =
+      noBots || !extra
+        ? ''
+        : ' · ' + extra + ' ' + difficulties[rules.diff + 1][0] + ' bot' + (extra === 1 ? '' : 's')
+    const label = party.offline
+      ? 'Reconnecting to lobby…'
+      : waiting
+        ? 'Waiting for the host…'
+        : host
+          ? locking
+            ? 'Starting…'
+            : members.length === 1
+              ? 'Share the link privately with up to five friends.'
+              : party.canStart
+                ? 'Everyone is ready' + bots
+                : 'Waiting for friends · ' + readyNow + ' / ' + members.length + ' ready' + bots
+          : ready
+            ? 'Ready · Waiting for the host' + bots
+            : 'Ready when you are' + bots
+    $('ready').textContent = label
+    $('go').disabled = host ? !party.canStart || locking : waiting || ready
+    $('go').textContent = host
+      ? party.match
+        ? 'Rematch'
+        : 'Start match'
+      : ready
+        ? 'Ready ✓'
+        : 'Ready up'
+  }
+  redraw()
+  return redraw
+}
+
+// Round-trip estimates are local to one link. No addresses or session
+// identifiers are shown, sent to other players or written to profiles.
+export function connections(party, { panel, action, option, back }) {
+  const host = party.host
+  function open() {
+    const links = party.links.slice()
+    const field = party.players || lineup(party.rules, party.members)
+    const rows = links
+      .map((link, i) => {
+        const player = field[host ? (party.players ? link.seat : i + 1) : 0]
+        const route = link.peer ? (link.direct ? 'Direct' : 'Relay') : 'Connecting…'
+        const ms = Number.isFinite(link.rtt) ? ' · ' + Math.max(1, Math.round(link.rtt)) + ' ms' : ''
+        const name = player?.name || 'Joining…'
+        return (
+          '<div class="member">' +
+          crest(player || party.local) +
+          '<div><strong>' +
+          name +
+          '</strong><small>' +
+          route +
+          ms +
+          '</small></div>' +
+          (host
+            ? '<button class="opt" data-drop="' +
+              i +
+              '" aria-label="Remove ' +
+              name +
+              ' from party">Remove</button>'
+            : '') +
+          '</div>'
+        )
+      })
+      .join('')
+    panel(
+      'connections',
+      host ? 'Party members' : 'Connection to host',
+      (rows ? '<div class="members">' + rows + '</div>' : '<p>Waiting for your friends to join.</p>') +
+        '<p class="note">Times are estimated round trips. A bot takes over if a guest leaves during a match. The party closes if the host leaves.</p>' +
+        action('go', party.players ? 'Back to pause' : 'Back to party'),
+      back,
+    )
+    $('go').onclick = back
+    for (const button of document.querySelectorAll('[data-drop]'))
+      button.onclick = () => {
+        const link = links[+button.dataset.drop]
+        if (!party.links.includes(link)) return open()
+        const name = button.parentElement.querySelector('strong').textContent
+        panel(
+          'remove',
+          'Remove ' + name + '?',
+          '<p>' +
+            (party.players
+              ? 'A bot will take this seat until the match ends.'
+              : 'Their seat will be open for another friend.') +
+            ' Anyone with your link can rejoin an open lobby.</p>' +
+            option('keep', 'Keep player') +
+            action('remove', 'Remove from party'),
+          open,
+        )
+        $('keep').onclick = open
+        $('remove').onclick = () => {
+          party.drop(link)
+          open()
+        }
+      }
+  }
+  open()
+}
