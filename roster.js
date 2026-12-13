@@ -110,7 +110,9 @@ export class Roster {
       fov: earlier.fov,
       fovVersion: earlier.fovVersion,
     }
-    this.hosted = ['https:', 'http:'].includes(location.protocol)
+    this.hosted =
+      ['https:', 'http:'].includes(location.protocol) &&
+      !globalThis.document?.documentElement?.hasAttribute('data-local')
     this.enabled =
       this.hosted && isSecureContext && location.hostname !== '127.0.0.1' && browserSupportsWebAuthn()
     this.onUpdate = () => {}

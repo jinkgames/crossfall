@@ -4,6 +4,7 @@ import { handVolume, volumeSize } from './cinema.js'
 import { gun } from './models.js'
 import { deflateSync } from 'node:zlib'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { build } from 'esbuild'
@@ -60,6 +61,41 @@ fs.writeFileSync(
     notes.replaceAll('-->', '-- >') +
     '\n-->',
 )
+// Desktop webviews and static hosts have no account or room service.
+const offline = read('dist/index.html')
+const local = offline.replace('<html ', '<html data-local ')
+fs.mkdirSync('dist/lite', { recursive: true })
+fs.writeFileSync('dist/lite/index.html', local)
+
+const install = `<meta name="theme-color" content="#101a1e">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<script>
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register('./sw.js').catch(() => console.warn('Offline install unavailable'))
+</script>`
+const appPage = (page) => page.replace('</head>', () => install + '</head>')
+const assets = {}
+const version = createHash('sha256').update(offline).update(install)
+fs.mkdirSync('dist/pwa', { recursive: true })
+fs.writeFileSync('dist/pwa/index.html', appPage(local))
+function asset(name, mime, body) {
+  fs.writeFileSync('dist/pwa/' + name, body)
+  if (name !== 'sw.js') version.update(body)
+  assets['/' + name] = [mime, body.toString('base64')]
+}
+asset('manifest.webmanifest', 'application/manifest+json', fs.readFileSync('pwa/manifest.webmanifest'))
+for (const size of [192, 512]) {
+  const name = 'icon-' + size + '.png'
+  asset(name, 'image/png', fs.readFileSync('pwa/' + name))
+}
+const sw = read('pwa/sw.js')
+asset(
+  'sw.js',
+  'text/javascript',
+  Buffer.from(sw.replace('@version', version.update(sw).digest('hex').slice(0, 16))),
+)
+
 fs.mkdirSync('dist/server', { recursive: true })
 fs.mkdirSync('dist/.openai', { recursive: true })
 if (fs.existsSync('.openai/hosting.json'))
@@ -79,6 +115,11 @@ const worker = await build({
 const temporary = 'dist/server/index.' + process.pid + '.tmp'
 fs.writeFileSync(
   temporary,
-  'const GAME_PAGE=' + JSON.stringify(read('dist/index.html')) + ';\n' + worker.outputFiles[0].text,
+  'const GAME_PAGE=' +
+    JSON.stringify(appPage(offline)) +
+    ', PWA_ASSETS=' +
+    JSON.stringify(assets) +
+    ';\n' +
+    worker.outputFiles[0].text,
 )
 fs.renameSync(temporary, 'dist/server/index.js')

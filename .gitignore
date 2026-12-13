@@ -6,3 +6,6 @@ desktop/out/
 .env*
 *.log
 .crossfall/
+
+src-tauri/target/
+src-tauri/gen/

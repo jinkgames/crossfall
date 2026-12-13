@@ -224,10 +224,15 @@ export default {
     const path = new URL(request.url).pathname
     if (path === '/duel') return duel(request, env.DB)
     if (path === '/player') return read(request, env.DB, player)
-    if (
-      (request.method === 'GET' || request.method === 'HEAD') &&
-      (path === '/' || path === '/index.html')
-    )
+    const get = request.method === 'GET' || request.method === 'HEAD'
+    if (get && typeof PWA_ASSETS !== 'undefined' && PWA_ASSETS[path]) {
+      const [type, encoded] = PWA_ASSETS[path]
+      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))
+      return new Response(request.method === 'HEAD' ? null : bytes, {
+        headers: { 'Content-Type': type, 'Cache-Control': 'no-cache' },
+      })
+    }
+    if (get && (path === '/' || path === '/index.html'))
       return new Response(GAME_PAGE, {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',

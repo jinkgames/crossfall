@@ -81,7 +81,9 @@ export function tour({ warm, panel, action, option, resume, postcards, S, diffic
       time.oninput = () => {
         times.set(stop, time.value)
         const value = readTime(time.value)
-        const link = courseLink(location.href, stop, value || best)
+        const link =
+          !document.documentElement.hasAttribute('data-local') &&
+          courseLink(location.href, stop, value || best)
         $('runLink').hidden = true
         copy.hidden = !link
         copy.textContent = value || best ? 'Copy time link' : 'Copy link'

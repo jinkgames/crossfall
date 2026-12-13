@@ -59,10 +59,7 @@ http
       }
       const url = new URL('http://' + req.headers.host + req.url)
       const post = req.method === 'POST'
-      if (
-        !post &&
-        !(['GET', 'HEAD'].includes(req.method) && ['/', '/index.html'].includes(url.pathname))
-      ) {
+      if (!post && !['GET', 'HEAD'].includes(req.method)) {
         res.writeHead(404).end()
         return
       }
