@@ -443,7 +443,20 @@ function batch(root, map, list, shadows) {
   root.add(o)
   return clock
 }
-export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, sign, blocks, cheap }) {
+export function grove({
+  root,
+  block,
+  trim,
+  overhead,
+  wire,
+  pipe,
+  crate,
+  wood,
+  steel,
+  sign,
+  blocks,
+  cheap,
+}) {
   let r = seed(24168)
   const tint = (c, level = 1) => new T.Color(c).multiplyScalar(level)
   const leaves = [],
@@ -866,13 +879,10 @@ export function grove({ root, block, trim, overhead, pipe, crate, wood, steel, s
     pipe([u - 2 * s, 6.42, v - 0.16], [u - 2 * s, 6.42, v + 0.16], 0.23, 0xab642a)
     pipe([u - 2 * s, 6.27, v], [u - 2 * s, 5.57, v], 0.024, tar)
     trim(u - 2 * s, 5.48, v, 0.25, 0.25, 0.18, 0xc3892e)
-    if (s === -1) trim(x, 3.39, 2.15 * s, 0.17, 6.78, 0.15, tar)
-    const at = (t) => [
-      x + (u - x) * t,
-      6.83 - 0.38 * t - 4.17 * t * (1 - t),
-      2.15 * s + t * (v - 2.15 * s),
-    ]
-    for (let k = 0; k < 24; k++) pipe(at(k / 24), at((k + 1) / 24), 0.027, tar)
+    const base = s === 1 ? 6.18 : 0
+    trim(x, (base + 7) / 2, 2.15 * s, 0.17, 7 - base, 0.15, tar)
+    trim(x, 6.83, 2.15 * s, 0.24, 0.12, 0.23, steel)
+    wire([x, 6.83, 2.15 * s], [u, 6.45, v], 1.04, 0.027)
   }
   const pineClock = batch(root, (fir ??= firTree()), spruce, true)
   const clock = batch(root, (canopy ??= leafCluster()), leaves, true)

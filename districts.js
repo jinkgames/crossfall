@@ -14,6 +14,7 @@ export function district({
   block,
   trim,
   overhead,
+  wire,
   pipe,
   crate,
   wood,
@@ -52,10 +53,6 @@ export function district({
   function lamp(x, y, z, w, h, d, c, r) {
     lit.push([x, y, z, w, h, d, c])
     if (r) glow.push([x, y, z, c, r])
-  }
-  function wire(x, y, z, u, v, w, dip = 0.72) {
-    const at = (t) => [x + (u - x) * t, y + (v - y) * t - dip * 4 * t * (1 - t), z + (w - z) * t]
-    for (let i = 0; i < 9; i++) pipe(at(i / 9), at((i + 1) / 9), 0.018, ink)
   }
   function boundary(x, z, w, d, h) {
     const b = new T.Box3(new T.Vector3(x - w / 2, 0, z - d / 2), new T.Vector3(x + w / 2, h, z + d / 2))
@@ -232,17 +229,22 @@ export function district({
         trim(x * 1.07, 0.035, 0, 0.17, 0.07, 55, steel)
       }
       for (let i = 0; i < 8; i++) trim(-3.88 + i * 1.1, 0.012, 17.15 * s, 0.54, 0.013, 2.45, 0xc8c5b8)
-      for (let z of [-21, -6, 6, 21]) {
+      const poles = [-21, -6, 6, 21]
+      for (const [i, z] of poles.entries()) {
         let x = s * 6.25
         block(x, 0, z, 0.17, 5.43, 0.17, ink)
         pipe([x, 4.8, z], [s * 4.82, 5.47, z], 0.045, steel)
         trim(5.42 * s, 5.5, z, 1.83, 0.084, 0.094, ink)
         trim(4.68 * s, 5.38, z, 0.81, 0.19, 0.41, steel)
         lamp(4.68 * s, 5.27, z, 0.68, 0.091, 0.34, 0xffd391, 4.57)
-        wire(x, 5.42, z, x, 5.42, z + 12, 0.56)
+        if (i) wire([x, 5.42, poles[i - 1]], [x, 5.42, z], 0.56)
       }
-      wire(-19, 10.2, 4 * s, 19, 10.2, 3 * s, 2.5)
-      wire(-19, 10.3, 4 * s, 19, 10.3, 4 * s, 2.3)
+      for (const x of [-20.45, 20.45]) {
+        trim(x, 9.63, 4 * s, 0.14, 1.78, 0.14, ink)
+        trim(x, 10.28, 3.52 * s, 0.16, 0.15, 1.2, ink)
+      }
+      wire([-20.45, 10.26, 4 * s], [20.45, 10.26, 3 * s], 2.5)
+      wire([-20.45, 10.34, 4 * s], [20.45, 10.34, 4 * s], 2.3)
       // Staggered subway entrances, center ticket bridge and offset roof access.
       kiosk(8.96 * s, 15 * s, s, 4.8, s > 0 ? 'NIGHT MART' : 'CAFE 24', s > 0 ? green : red)
       kiosk(-11 * s, 4.4 * s, -s, 4.65, 'TICKETS', 0x445387)
@@ -354,14 +356,21 @@ export function district({
     )
     // Wires lined with fabric pennants.
     for (let j = 0; j < 2; j++) {
-      const z = (12.62 + j * 6.29) * s
-      wire(-19, 7.59, z, 19, 7.59, z + 1.93, 2.85)
+      const z = (12.62 + j * 6.29) * s,
+        sag = 2.85
+      wire([-19, 7.59, z], [19, 7.59, z + 1.93], sag)
+      for (const side of [-1, 1]) {
+        const p = side < 0 ? z : z + 1.93
+        trim(side * 20.79, 4.32, p, 0.15, 6.88, 0.15, green)
+        trim(side * 19.93, 7.59, p, 1.91, 0.14, 0.14, green)
+        pipe([side * 20.79, 6.7, p], [side * 19.54, 7.59, p], 0.057, green)
+      }
       for (let k = 0; k < 34; k++) {
         const t = (k + 0.5) / 34,
           x = -19 + t * 38,
-          y = 7.59 - 11.4 * t * (1 - t)
+          y = 7.59 - 4 * sag * t * (1 - t)
         const c = [red, cream, green, ochre, 0x3a6fa6][k % 5]
-        fabric.pennant(x, y, z + 1.93 * t, c)
+        fabric.pennant(x, y, z + 1.93 * t, c, (4 * sag * (2 * t - 1)) / 38, 1.93 / 38)
       }
     }
     kiosk(s * 9.4, s * 16.9, s, 4.53, 'MERCATO', red)

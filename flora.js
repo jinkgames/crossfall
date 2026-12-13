@@ -110,21 +110,31 @@ export function foliage(root, shade = false) {
       time.value = t
     }
   }
-  function pennant(x, y, z, c) {
-    const col = new T.Color(c)
+  // The hem follows the local slope of the rope. Only the fabric below it
+  // can lift in the sea breeze, with a soft fold rolling down the middle.
+  function pennant(x, y, z, c, dy, dz) {
+    const col = new T.Color(c),
+      hem = col.clone().multiplyScalar(0.58),
+      crease = col.clone().multiplyScalar(1.16)
     let last
-    for (let j = 0; j <= 5; j++) {
-      const u = j / 5,
-        center = x + 0.14 * u * u,
+    for (const u of [0, 0.045, 0.24, 0.43, 0.62, 0.81, 1]) {
+      const center = x + 0.14 * u * u,
         w = 0.43 * (1 - u),
         v = y - 0.86 * u,
-        h = z + 0.31 * u * u + 0.057 * Math.sin(u * 6 + x)
-      const a = vertex([center - w, v - 0.015 * w, h - 0.05 * w], col, u * u * 0.095)
-      const b = vertex([center + w, v + 0.015 * w, h + 0.05 * w], col, u * u * 0.095)
-      if (j) {
-        face(last, last + 1, a)
-        face(last + 1, b, a)
-      }
+        h = z + 0.31 * u * u + 0.057 * Math.sin(u * 6 + x) * Math.min(1, u * 3),
+        sway = u * u * 0.095
+      const a = vertex([center - w, v - w * dy, h - w * dz], u ? col : hem, sway)
+      vertex(
+        [center, v, h + 0.065 * Math.sin(Math.PI * u)],
+        u ? crease : hem,
+        sway * (1 + 0.34 * (1 - u)),
+      )
+      vertex([center + w, v + w * dy, h + w * dz], u ? col : hem, sway)
+      if (u)
+        for (const k of [0, 1]) {
+          face(last + k, last + k + 1, a + k)
+          if (u < 1) face(last + k + 1, a + k + 1, a + k)
+        }
       last = a
     }
   }

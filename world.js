@@ -1,3 +1,4 @@
+import { cables } from './cables.js'
 import { signage } from './signage.js'
 import { spillway } from './spillway.js'
 import { markings, workshop } from './foundry.js'
@@ -275,6 +276,10 @@ export function warmWorld(arena) {
 export function world(scene, arena, cheap = false) {
   while (warmWorld(arena)) {}
   const indoor = arena === 1
+  const spans = []
+  function wire(a, b, sag, r = 0.018) {
+    spans.push([a, b, sag, r])
+  }
   const boards = []
   function sign(x, y, z, w, h, text, bg, fg, angle = 0) {
     boards.push({ x, y, z, w, h, text, bg, fg, angle })
@@ -508,6 +513,7 @@ export function world(scene, arena, cheap = false) {
       block,
       trim,
       overhead,
+      wire,
       pipe,
       crate,
       wood,
@@ -522,7 +528,7 @@ export function world(scene, arena, cheap = false) {
       night: arena === 3,
     })
   else if (arena === 2)
-    animate = grove({ root, block, trim, overhead, pipe, crate, wood, steel, sign, blocks, cheap })
+    animate = grove({ root, block, trim, overhead, wire, pipe, crate, wood, steel, sign, blocks, cheap })
   else {
     block(0, -0.32, 0, 44, 0.32, 58, gravel, false)
     if (!indoor)
@@ -711,10 +717,9 @@ export function world(scene, arena, cheap = false) {
       }
       if (indoor) continue
       for (let j = 0; j < 3; j++) {
-        for (let i = -20; i < 20; i += 2) {
-          let h = (x) => 7.9 + 0.005 * x * x - j * 0.22
-          line([i, h(i), s * (17 + j * 0.4)], [i + 2, h(i + 2), s * (17 + j * 0.4)], 0.022, ink)
-        }
+        const y = 9.9 - j * 0.22,
+          z = s * (17 + j * 0.4)
+        wire([-20, y, z], [20, y, z], 2, 0.022)
       }
       for (let i of [-1, 1]) {
         line([i * 20, 0, s * 17.45], [i * 20, 10.2, s * 17.45], 0.11, steel)
@@ -737,10 +742,7 @@ export function world(scene, arena, cheap = false) {
         }
         for (let h of [14, 17, 20]) {
           line([x - 4, h, z], [x + 4, h, z], 0.15, steel)
-          for (let j = -26; j < 26; j += 2) {
-            let y = (u) => h - 0.0045 * (676 - u * u)
-            line([j, y(j), z], [j + 2, y(j + 2), z], 0.028, ink)
-          }
+          if (s === 1) wire([-26, h, z], [26, h, z], 3.042, 0.028)
         }
       }
     }
@@ -791,6 +793,7 @@ export function world(scene, arena, cheap = false) {
     )
     ao.rotation.x = -Math.PI / 2
   }
+  cables(root, spans, arena === 3 ? 0x131b27 : 0x283138)
   const plates = group(root)
   signage(plates, boards, arena)
   bake(plates, false)
