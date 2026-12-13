@@ -1593,11 +1593,16 @@ decals.frustumCulled = false
 decals.count = 0
 scene.add(decals)
 const ray = new T.Ray(),
-  point = vec()
-function wall(start, dir, d = 95) {
+  point = vec(),
+  clearance = new T.Box3()
+function wall(start, dir, d = 95, margin = 0) {
   ray.set(start, dir)
-  for (let b of blocks) if (ray.intersectBox(b, point)) d = Math.min(d, start.distanceTo(point))
-  if (dir.y < 0) d = Math.min(d, -start.y / dir.y)
+  for (const b of blocks) {
+    const bounds = margin ? clearance.copy(b).expandByScalar(margin) : b
+    if (margin && bounds.containsPoint(start)) return 0
+    if (ray.intersectBox(bounds, point)) d = Math.min(d, start.distanceTo(point))
+  }
+  if (dir.y < 0) d = Math.min(d, (margin - start.y) / dir.y)
   return d
 }
 function canSee(a, b) {
@@ -2279,19 +2284,39 @@ function update(dt) {
 }
 // Keep the camera on the visible side of nearby surfaces, with a margin for the near plane.
 function shoulderView(actor, strength, narrow, dt) {
-  if (!strength || !actor.hp) {
-    actor.anim.arm = 0
+  const rig = actor.anim
+  if (scenic || spy || !actor.hp || (!strength && !rig.arm)) {
+    rig.arm = rig.stow = 0
     return false
   }
   const origin = cam.position.clone()
-  const hinge = vec(0.51 * narrow, 0.18, 1.38).applyQuaternion(cam.quaternion)
-  const distance = hinge.length()
-  hinge.normalize()
-  const available = Math.min(distance * strength, wall(origin, hinge, distance + 0.16) - 0.16)
-  const limit = (actor.anim.arm = Math.min(available, (actor.anim.arm ?? available) + dt * 6.6))
-  if (limit < 0.52) return false
   const forward = cam.getWorldDirection(vec())
   let reach = wall(origin, forward, 60)
+  const down = T.MathUtils.smoothstep(-actor.pitch, 0.24, 1.18)
+  const up = T.MathUtils.smoothstep(actor.pitch, 0.54, 1.33)
+  const hinge = vec(
+    0.51 * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
+    0.18 + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
+    1.38 - 0.56 * down - 0.42 * up,
+  ).applyQuaternion(cam.quaternion)
+  const distance = hinge.length()
+  hinge.normalize()
+  // Sweep the whole near plane. A center ray alone grazes corners when
+  // turning beside a wall, particularly on ultrawide displays.
+  const corner = cam.near * Math.hypot(1, Math.hypot(1, cam.aspect) / cam.projectionMatrix.elements[5])
+  const free = wall(origin, hinge, distance * 1.4, Math.max(0.16, corner + 0.03))
+  // Start pulling forward before reaching cover. Interpolate out again
+  // more slowly, but never let smoothing carry the camera into a solid.
+  const shoulderRoom = T.MathUtils.smoothstep(free, 0.42, distance * 1.4)
+  const sightline = T.MathUtils.smoothstep(reach, 1.08, 1.62)
+  const goal = distance * strength * Math.min(shoulderRoom, sightline)
+  const prev = rig.arm ?? goal
+  const move = reduced.matches ? goal : clamp(goal, prev - dt * 14, prev + dt * 6.6)
+  const limit = (rig.arm = Math.min(free, move))
+  if (!limit) {
+    rig.stow = 0
+    return false
+  }
   for (const target of people) {
     if (!target.hp || target.team === actor.team) continue
     const delta = target.p.clone().sub(origin)
@@ -2302,7 +2327,14 @@ function shoulderView(actor, strength, narrow, dt) {
   }
   cam.position.copy(origin).addScaledVector(hinge, limit)
   cam.lookAt(origin.addScaledVector(forward, Math.max(1, reach)))
-  return true
+  // Leave room for the helmet at the edge of a narrow screen. Lower
+  // the foreground hands through the swap, never while fully zoomed.
+  const threshold = distance * 0.77
+  const clear = reach > 1.38
+  rig.stow = reduced.matches
+    ? 0
+    : clamp((rig.stow || 0) + dt * (goal > threshold && clear ? 8 : -7), 0, 1)
+  return limit > threshold && clear
 }
 // Integrate presentation once per display frame. Input, collisions and hit
 // tests keep their exact simulation orientation even during a fast turn.
@@ -2399,18 +2431,18 @@ function render() {
     motion * wave * 0.005 - lean * 0.005 - rig.roll * amount * (1 - aiming) * 0.35,
     'YXZ',
   )
-  const shoulder = shoulderView(
-    focus,
-    !scenic && S.shoulder && !spy ? 1 - T.MathUtils.smoothstep(aiming, 0.04, 0.62) : 0,
-    narrow,
-    dt,
-  )
   cam.fov = lerp(
     fieldAngle() + run * 4 * (reduced.matches ? 0 : 1),
     spy ? 20 : (Math.atan(Math.tan((fieldAngle() * PI) / 360) / magnification()) * 360) / PI,
     aiming,
   )
   cam.updateProjectionMatrix()
+  const shoulder = shoulderView(
+    focus,
+    S.shoulder ? 1 - T.MathUtils.smoothstep(aiming, 0, 0.84) : 0,
+    narrow,
+    dt,
+  )
   const progress = reload && self ? 1 - reload / me.duration : 0
   const smooth = T.MathUtils.smoothstep
   const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
@@ -2498,7 +2530,7 @@ function render() {
       )
       .multiplyScalar(reduced.matches ? 0 : 1)
     const settle = sin(progress * PI * 5) * tilt * 0.015
-    const draw = self ? smooth(me.draw, 0, 0.19) : 0
+    const draw = self ? Math.max(smooth(me.draw, 0, 0.19), rig.stow * (1 - aiming)) : 0
     handCam.fov = 58 + (1 - narrow) * 14
     handCam.updateProjectionMatrix()
     hand.scale.setScalar(lerp(0.89, 1, aiming))
