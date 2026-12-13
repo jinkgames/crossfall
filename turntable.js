@@ -2,12 +2,13 @@ import * as T from 'three'
 import { courier } from './courier.js'
 import { pip } from './letters.js'
 
-// The fitting room and the last train share this small second context.
-// Opening either page closes the previous one first.
+// WebKit counts even recently discarded contexts against its limit.
+// The journal and train never appear together. Move one canvas between
+// them and keep the match renderer independent.
+let renderer
 export function bookCanvas(host, ratio = 1.7) {
-  let renderer
   try {
-    renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
+    renderer ??= new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
   } catch {
     host.textContent = '3D preview unavailable'
     return
@@ -18,6 +19,23 @@ export function bookCanvas(host, ratio = 1.7) {
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio))
   return renderer
+}
+
+export function watchCanvas(scene, release, refresh) {
+  const canvas = renderer.domElement
+  // Drop Three’s old disposal listeners before the driver hands us a
+  // fresh context. Otherwise switching pages later deletes stale handles.
+  const clear = () => scene.traverse(release)
+  canvas.addEventListener('webglcontextlost', clear)
+  canvas.addEventListener('webglcontextrestored', refresh)
+  return () => {
+    canvas.removeEventListener('webglcontextlost', clear)
+    canvas.removeEventListener('webglcontextrestored', refresh)
+    clear()
+    canvas.remove()
+    renderer.renderLists.dispose()
+    renderer.setSize(1, 1, false)
+  }
 }
 
 export function turntable(host, player, releaseMesh, reduced) {
@@ -98,6 +116,7 @@ export function turntable(host, player, releaseMesh, reduced) {
       turn(e.key === 'ArrowRight' ? 0.501 : -0.501)
     }
   }
+  const closeCanvas = watchCanvas(scene, releaseMesh, size)
   const observer = new ResizeObserver(size)
   observer.observe(host)
   dress()
@@ -109,10 +128,8 @@ export function turntable(host, player, releaseMesh, reduced) {
     turn,
     close() {
       observer.disconnect()
-      scene.traverse(releaseMesh)
-      renderer.dispose()
-      renderer.forceContextLoss()
-      canvas.remove()
+      host.onkeydown = canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null
+      closeCanvas()
     },
   }
 }

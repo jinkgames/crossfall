@@ -2,7 +2,7 @@ import * as T from 'three'
 import * as fx from './audio.js'
 import { railway } from './railway.js'
 import { express, windows } from './express.js'
-import { bookCanvas } from './turntable.js'
+import { bookCanvas, watchCanvas } from './turntable.js'
 import { vision } from './vision.js'
 
 const { smoothstep, clamp, lerp } = T.MathUtils
@@ -196,7 +196,7 @@ export function ride({ host, S, release, reduced, finish }) {
   addEventListener('keydown', key)
   document.addEventListener('visibilitychange', visibility)
   reduced.addEventListener('change', preference)
-  renderer.domElement.addEventListener('webglcontextrestored', refresh)
+  const closeCanvas = watchCanvas(scene, release, refresh)
   show()
   return {
     draw(t) {
@@ -215,11 +215,7 @@ export function ride({ host, S, release, reduced, finish }) {
       removeEventListener('keydown', key)
       document.removeEventListener('visibilitychange', visibility)
       reduced.removeEventListener('change', preference)
-      renderer.domElement.removeEventListener('webglcontextrestored', refresh)
-      scene.traverse(release)
-      renderer.dispose()
-      renderer.forceContextLoss()
-      renderer.domElement.remove()
+      closeCanvas()
     },
   }
 }
