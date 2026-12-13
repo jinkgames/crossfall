@@ -3255,6 +3255,7 @@ function render() {
 // A paused resize, lens preview or photo can redraw the current instant
 // without advancing the weather, interpolating poses or playing sounds.
 function paint(dt) {
+  if (story?.present(renderer, width / height)) return
   if (focus.proxy) cuffs.copy(focus.proxy.material.userData.thread)
   const { yaw, pitch } = focus === me ? me : focus.anim
   if (dt) fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)

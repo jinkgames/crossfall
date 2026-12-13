@@ -17,13 +17,14 @@ export function lamplight() {
         `
   // Ink clings to the flecks of the building's grain. A gold leading
   // edge picks out the point where the paper gets its color back.
+  {
   vec3 lampVector = probe-wick.xyz;
   float radius = length(lampVector);
   float pinLight = 1./(1.+.74*radius*radius);
   float curl = (grain.g-.5)*.76+(coarse.r-.5)*.97;
   float tide = length(probe-wave.xyz)+curl-wave.w;
-  float pool = 1.-smoothstep(1.16,3.35+wick.w*3.,radius+.53*curl);
-  float clear = max(ink.x,pool*.78);
+  float lampPool = 1.-smoothstep(1.16,3.35+wick.w*3.,radius+.53*curl);
+  float clear = max(ink.x,lampPool*.78);
   clear = max(clear,ink.y*(1.-smoothstep(-1.3,.53,tide)));
   float gleam = max(0.,1.-abs(tide)*1.4);
   float grey = dot(outgoingLight,vec3(.279,.65,.071));
@@ -34,6 +35,7 @@ export function lamplight() {
   outgoingLight = mix(parchmentColor,outgoingLight,clear);
   outgoingLight += (diffuseColor.rgb+.018)*pinLight*warmth*(1.51+2.57*wick.w);
   outgoingLight += ((diffuseColor.rgb+.1)*.7+.24)*gleam*warmth*ink.z;
+  }
   #include <opaque_fragment>`,
       )
   }

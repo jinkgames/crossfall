@@ -1158,6 +1158,16 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .glass>div{position:absolute;left:50%;top:50%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;touch-action:manipulation;border-radius:50%}
 @media(hover:hover){.glass>div.inPlace{cursor:default}
 .glass>div:not(.inPlace):hover{box-shadow:inset 0 0 0 3px #fff4bdcf,0 0 9px #ffe18479}}
+
+#riddle.flight .musicSlip{position:relative;z-index:1;margin-top:0;pointer-events:none}
+#riddle.flight .responses{position:relative;margin-bottom:0}
+#riddle.flight .chords button{background:#1b3657}
+#riddle.flight .chords [aria-pressed="true"]{color:#14273e;background:#ffd98e}
+#airfield{position:absolute;inset:0;touch-action:none;cursor:pointer}
+@media(max-width:600px) and (orientation:portrait){
+ #riddle.flight .musicSlip{max-width:calc(100vw - 117px);min-width:0;padding:9px 15px}
+ #riddle.flight .chords button{min-height:46px;flex-direction:row;gap:5px}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>

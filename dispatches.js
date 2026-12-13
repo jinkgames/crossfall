@@ -1,3 +1,5 @@
+import { little } from './little.js'
+import { ticket, postMoth, fly } from './airmail.js'
 import { ione } from './ione.js'
 import { pointer, nightStar, clockwork, playClock, orrery } from './clockwork.js'
 import { moss } from './moss.js'
@@ -360,5 +362,73 @@ export const dispatches = [
     greeting: 'You got so tall. And I haven’t aged a minute.',
     message:
       'You asked tomorrow to wait. I set the clock back one minute. And every minute after, I set it back again. You were seven, and afraid to go alone. There’s still a child on that platform. Will you go with them?',
+  },
+  {
+    resident: little,
+    name: 'Little me',
+    home: [-3.794, 3.6, 0.334],
+    portrait: 0.682,
+    angle: -Math.PI * 0.5,
+    secret: [-9.04, 0, -17.829],
+    note: 'The other half of the ticket',
+    keepsake:
+      'Valid on any night train. A small person may bring one grown-up. There is no extra charge for late arrivals, folded animals or second thoughts.',
+    steps: [
+      {
+        start: [6.73, 0, 25.97, 0.019, -0.044],
+        goal: 'Find both tickets',
+        action: 'Pick up',
+        kind: 'ticket',
+        build: ticket,
+        range: 4.07,
+        points: [
+          [6.047, 0, 22.381],
+          [10.107, 0, 17.676],
+        ],
+        line: 'Two tickets to tomorrow. One full fare. One half.',
+        hint: 'Follow the railings to the gates. Look for a little gold ticket.',
+      },
+      {
+        start: [10.222, 0, 17.418, 0.728, -0.042],
+        goal: 'Follow the great ink moth',
+        action: 'Fly with Pip',
+        kind: 'gale',
+        build: postMoth,
+        play: fly,
+        keep: true,
+        range: 5.62,
+        points: [[5.149, 0, 11.546]],
+        line: 'The moths are carrying your lost letters out of town! Quick, let me fly.',
+        hint: 'Find the big one near the station steps. I’ll follow it into the sky.',
+      },
+      {
+        start: [4.926, 0, 11.061, 0.008, 0.324],
+        goal: 'Read the last lines',
+        action: 'Read',
+        kind: 'letter',
+        range: 3.91,
+        points: [
+          [5, 1, 8.11],
+          [5, 3.6, 1.887],
+          [1.641, 3.6, 0.029],
+        ],
+        line: 'The moths were keeping your words safe. All those letters you were too afraid to post.',
+        voice: 'Dear bigger me',
+        passages: ['“Did you ever get my letter?”', '“Will you still know me?”'],
+        hint: 'Three envelopes for you. Walk up the steps to the platform.',
+      },
+      {
+        start: [1.341, 3.6, 0.062, 1.637, -0.166],
+        goal: 'Find the other passenger',
+        action: 'Say hello',
+        kind: 'keeper',
+        range: 3.337,
+        line: '“I’ll be the one in the paper hat.”',
+        hint: 'Just across the platform. Your handwriting. Your eyes.',
+      },
+    ],
+    greeting: 'You’re here! I saved you the window.',
+    message:
+      'I thought I’d have to get really brave before we could go. But I think we can just be a bit scared together. I’ve got two buns and a map. Have you got the tickets?',
   },
 ]

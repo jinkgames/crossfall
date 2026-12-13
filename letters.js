@@ -222,6 +222,10 @@ export function moth(parent, seed = 0) {
       oval(petal, -0.009, 0.029, -0.02, width * 0.712, height * 0.748, 0.032, fur)
       oval(petal, 0, 0.012, -0.032, width * 0.42, height * 0.57, 0.025, dark)
       pin(petal, 0, 0.047, -0.066, 0.44 * width, turquoise)
+      // Pip sees the other side when they fly together.
+      const rim = hoop(petal, 0, 0, 0.024, width * 0.651, 0.009, brass, false, 15)
+      rim.scale.y = 1.461
+      pin(petal, 0, 0.019, 0.042, width * 0.557, parchment)
       for (let k = -1; k < 2; k++) {
         const dot = 0.012 + (k ? 0 : 0.004)
         oval(petal, width * 0.39 * k, height * 0.69, -0.032, dot, dot, 0.009, k ? celadon : cream)

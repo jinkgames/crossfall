@@ -84,6 +84,8 @@ export function delivery({
     document.getElementById('hud').hidden = true
     puzzle = task.play({
       actor: target.actor,
+      S,
+      release,
       root: document.getElementById('riddle'),
       done,
       exit,
@@ -145,7 +147,7 @@ export function delivery({
     flock = fireflies(root)
     guide = postRoute(me, route, wall, walkable)
     bird = pip(root, S)
-    keeper = job.resident(root)
+    keeper = job.resident(root, S)
     scenery = job.scenery?.(root, job.home, job.angle)
     keeper.root.position.set(...job.home)
     keeper.root.rotation.y = job.angle
@@ -420,10 +422,15 @@ export function delivery({
     get cut() {
       return !!puzzle || cut
     },
+    present(renderer, aspect) {
+      if (!puzzle?.render) return false
+      puzzle.render(renderer, aspect)
+      return true
+    },
     inspect(dt) {
       if (!puzzle || document.hidden) return false
       elapsed += dt
-      if (elapsed < 0.03) return false
+      if (!puzzle.render && elapsed < 0.03) return false
       puzzle.update(elapsed)
       elapsed = 0
       return true
@@ -455,6 +462,7 @@ export function delivery({
       })
     },
     close() {
+      puzzle?.close?.()
       hud?.close()
       light.close()
       if (root) hide(root)

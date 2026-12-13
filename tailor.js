@@ -52,7 +52,7 @@ export function hatCount(n) {
 }
 const warm = 0xb45533,
   leaf = 0x338e60
-function hairdo(g, hair, tone) {
+function hairdo(g, hair, tone, short) {
   const [, base, light] = dyes[tone]
   // Follow the curve of the brow, leaving the eyes clear at the temples.
   oval(g, 0, 0.231, 0.059, 0.228, 0.248, 0.218, base)
@@ -85,10 +85,15 @@ function hairdo(g, hair, tone) {
       oval(side, s * 0.061, 0.099, -0.131, 0.047, 0.035, 0.046, light)
     } else if (hair === 2) {
       oval(side, 0, 0.011, 0, 0.055, 0.123, 0.083, base)
+      const plait = group(g)
+      if (short) {
+        plait.position.set(0, 0.084, 0.039)
+        plait.scale.set(1.117, 0.54, 0.926)
+      }
       for (let i = 0; i < 8; i++) {
         const r = 0.071 - i * 0.003
         oval(
-          g,
+          plait,
           s * (0.178 + 0.048 * Math.sin(i * 0.6) + 0.022 * (i % 2)),
           0.148 - i * 0.05,
           -0.037 - i * 0.025,
@@ -98,8 +103,8 @@ function hairdo(g, hair, tone) {
           i % 2 ? base : light,
         ).rotation.z = s * (i % 2 ? 0.51 : -0.57)
       }
-      oval(g, s * 0.153, -0.28, -0.247, 0.039, 0.065, 0.041, base)
-      rod(g, vec(s * 0.153, -0.233, -0.232), vec(s * 0.153, -0.21, -0.226), 0.053, brass, 0.052)
+      oval(plait, s * 0.153, -0.28, -0.247, 0.039, 0.065, 0.041, base)
+      rod(plait, vec(s * 0.153, -0.233, -0.232), vec(s * 0.153, -0.21, -0.226), 0.053, brass, 0.052)
     } else {
       for (let i = 0; i < 5; i++)
         oval(
@@ -125,7 +130,7 @@ function hairdo(g, hair, tone) {
     oval(g, x - 0.009, y + 0.007, z - 0.051, 0.058, 0.012, 0.012, light).rotation.copy(strand.rotation)
   }
 }
-export function face(parent, s) {
+export function face(parent, s, short = false) {
   const g = group()
   const [, skin, blush] = skins[s.skin]
   const gaze = portrait(g, skin, blush, dyes[s.dye][1])
@@ -136,7 +141,7 @@ export function face(parent, s) {
     oval(g, 0.199 * x, 0.157, -0.024, 0.026, 0.033, 0.017, blush)
     oval(g, 0.207 * x, 0.113, -0.026, 0.016, 0.018, 0.016, gold)
   }
-  hairdo(g, s.hair, s.dye)
+  hairdo(g, s.hair, s.dye, short)
   headwear(g, s)
   join(g, parent, 0, 1.436, -0.049)
   return { head: g, gaze }

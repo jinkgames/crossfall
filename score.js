@@ -70,6 +70,7 @@ const arrangements = [
   [63, 5, stars],
   [79, 0, train],
   [73, 0, journal],
+  [109, 5, train],
 ]
 
 // Let the audio device sustain the two string voices. Only the short
