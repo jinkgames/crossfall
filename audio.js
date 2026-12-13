@@ -24,6 +24,9 @@ let rail,
   surf,
   surfPan,
   gullPan,
+  wrenPan,
+  perch,
+  nextSong,
   nextWave = 0,
   nextBreath = 0,
   nextBuoy = 0,
@@ -109,13 +112,13 @@ function atmosphere(map) {
   if (map === 0 || map === 4) {
     surfPan = panTo(bed, 0)
     surf = gain(surfPan, map === 4 ? 1 : 0.5)
-    gust(surf, -0.44, 830, 625, 0.156, 0.118)
-    gust(surf, 0.62, 468, 326, 0.116, 0.104)
+    gust(surf, -0.42, 830, 625, 0.156, 0.112)
+    gust(surf, 0.62, 468, 326, 0.116, 0.112)
     gust(surf, 0.25, 2300, 1620, 0.151, 0.035)
     if (map === 0) {
       const wind = gain(bed, 0.74)
-      gust(wind, -0.53, 380, 165, 0.093, 0.148)
-      gust(wind, 0.64, 1320, 370, 0.066, 0.062)
+      gust(wind, -0.47, 380, 165, 0.093, 0.14)
+      gust(wind, 0.64, 1320, 370, 0.066, 0.069)
     } else gullPan = panTo(bed, 0)
   }
   if (map === 3) {
@@ -135,9 +138,9 @@ function atmosphere(map) {
     rainFilter.frequency.value = 15500
     rainFilter.connect(bed)
     rain = gain(rainFilter)
-    gust(rain, -0.61, 4700, 570, 0.16, 0.067)
-    gust(rain, 0.77, 2460, 310, 0.13, 0.054)
-    gust(rain, -0.09, 570, 210, 0.114, 0.093)
+    gust(rain, -0.54, 4700, 570, 0.16, 0.058)
+    gust(rain, 0.71, 2460, 310, 0.13, 0.071)
+    gust(rain, 0, 570, 210, 0.114, 0.093)
   }
   if (map === 1) {
     motorPan = panTo(bed, 0)
@@ -186,31 +189,53 @@ function atmosphere(map) {
     songs = setTimeout(call, 2300 + random() * 3800)
   }
   if (map === 2) {
-    const woods = gain(bed)
-    gust(woods, -0.48, 770, 310, 0.118, 0.11)
-    gust(woods, 0.68, 2980, 1120, 0.166, 0.022)
-    const sing = () => {
-      const pan = random() * 1.75 - 0.875
-      const rate = 0.75 + random() * 0.51
-      for (const delay of [0, 0.14, 0.28 + random() * 0.1]) {
-        const voice = ctx.createBufferSource()
-        if (!bank.has('wren'))
-          bank.set(
-            'wren',
-            synth([
-              [0, 0.158, 2390, 3850, 0.057, 0, 0.039],
-              [0.043, 0.139, 3400, 2010, 0.036, 0, 0.009],
-            ]),
-          )
-        voice.buffer = bank.get('wren')
-        voice.playbackRate.value = rate + random() * 0.09
-        voice.connect(panTo(woods, pan))
-        voice.start(ctx.currentTime + delay)
-      }
-      songs = setTimeout(sing, 5400 + random() * 8700)
-    }
-    songs = setTimeout(sing, 800 + random() * 1450)
+    gust(bed, -0.38, 770, 310, 0.118, 0.083)
+    gust(bed, 0.56, 2980, 1120, 0.133, 0.04)
+    wrenPan = panTo(bed, 0)
+    perch = null
+    nextSong = ctx.currentTime + 0.8 + random() * 1.45
   }
+}
+// Pick a nearby fork, then hold that position through the three chirps.
+// Turning mid-song moves the bird continuously across the stereo field.
+function forest(p, yaw, perches) {
+  const now = ctx.currentTime
+  const sing = now >= nextSong
+  if (sing) {
+    const start = Math.floor(random() * perches.length)
+    for (let i = 0; i < perches.length; i++) {
+      perch = perches[(start + i) % perches.length]
+      if (Math.hypot(perch[0] - p.x, perch[2] - p.z) < 18) break
+    }
+  }
+  if (!perch) return
+  const dx = perch[0] - p.x,
+    dz = perch[2] - p.z,
+    distance = Math.hypot(dx, dz, perch[1] - p.y - 1.6)
+  const pan = (0.88 * (dx * Math.cos(yaw) - dz * Math.sin(yaw))) / Math.max(1, distance)
+  if (!sing) {
+    wrenPan.pan?.setTargetAtTime(pan, now, 0.032)
+    return
+  }
+  wrenPan.pan?.setValueAtTime(pan, now)
+  if (!bank.has('wren'))
+    bank.set(
+      'wren',
+      synth([
+        [0, 0.158, 2390, 3850, 0.057, 0, 0.039],
+        [0.043, 0.139, 3400, 2010, 0.036, 0, 0.009],
+      ]),
+    )
+  const rate = 0.75 + random() * 0.51
+  const volume = gain(wrenPan, 1.5 / (1 + 0.041 * distance))
+  for (const delay of [0, 0.14, 0.28 + random() * 0.1]) {
+    const voice = ctx.createBufferSource()
+    voice.buffer = bank.get('wren')
+    voice.playbackRate.value = rate + random() * 0.09
+    voice.connect(volume)
+    voice.start(now + delay)
+  }
+  nextSong = now + 5.4 + random() * 8.7
 }
 // Schedule long, infrequent sounds on the audio thread. A wave and a
 // thunderclap can each span hundreds of thousands of samples. Their noise
@@ -308,7 +333,7 @@ function waterfront(p, yaw, gull) {
 }
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
-export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100) {
+export function listen(p, yaw, { train, sheltered, vents, gull, perches }, stamina = 100) {
   if (!bed || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && ctx.currentTime > nextBreath) {
@@ -330,6 +355,7 @@ export function listen(p, yaw, { train, sheltered, vents, gull }, stamina = 100)
     breath.start()
     nextBreath = ctx.currentTime + 1.37 - 0.32 * effort
   }
+  if (zone === 2 && perches) return forest(p, yaw, perches)
   if (indoors && vents) {
     // Crossfade all four rotors. Passing the middle of a bay should not
     // make the nearest source jump abruptly to the opposite wall.
@@ -671,6 +697,15 @@ const steps = {
     [0.044, 0.31, 148, 139, 0.062, 0, 0.005],
     [0.091, 0.14, 711, 505, 0.13, 1, 0.012],
   ],
+  // A duller heel than stone, followed by grit rolling under the toe.
+  dirt: [
+    ...sole,
+    [0.009, 0.131, 520, 164, 0.23, 1],
+    [0.016, 0.077, 2510, 930, 0.28, 2, 0.006],
+    [0.043, 0.052, 4720, 1860, 0.12, 2],
+    [0.071, 0.118, 3300, 820, 0.29, 2, 0.018],
+    [0.098, 0.046, 5120, 2520, 0.09, 2],
+  ],
   grass: [
     ...sole,
     [0.008, 0.16, 2920, 975, 0.18, 2, 0.01],
@@ -694,6 +729,7 @@ const rustle = [
 ]
 export function step(v, p = 0, surface = 'stone', foot = 0, blocked = false) {
   if (surface === 'grass') v *= 0.78
+  if (surface === 'dirt') v *= 0.87
   if (foot) {
     p = foot * 0.135
     if (v > 0.49) play('cloth' + foot, rustle, 0.62 * v, -p * 1.44, 0.84 + random() * 0.32, 0.036)

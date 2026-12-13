@@ -7,6 +7,7 @@ let dummy = new Proxy(() => dummy, {
 })
 global.document = { createElement: () => ({ getContext: dummy }) }
 const { world, vec } = await import('../world.js')
+const { pathDistance } = await import('../grove.js')
 const { soldier, pose } = await import('../models.js')
 const src = readFileSync('game.js', 'utf8')
 const test = new Function(
@@ -16,6 +17,7 @@ const test = new Function(
   'assert',
   'soldier',
   'pose',
+  'pathDistance',
   `
 let scene=new T.Scene(),room=null,mapID,atBase=()=>me.p.z>18,roaming=false,S={size:5,diff:1,kills:0,wins:0},people=[],me,focus,streaks=[],feed=[],side=[0,0],round=0,time,phase,modal='',money=800,owned,slot,primary=2,ammo,stock,perk=[0,0],shopTime,bonus,winTimer,info,hintT,recoil,reload,disp,sprint,aim,hit,injury,flashT,delay,jumpT,watch,matchKills,headshot,over,notice,noticeT,blocks,keys={},fire=false,ads=false,joyX=0,joyY=0,spy=false,mouseKick=0,queued=false,mobile=false
 let fx=new Proxy({},{get:(obj,k)=>obj[k]??(()=>{})}),$=()=>({hidden:true,classList:{remove(){},toggle(){}}}),save=()=>{}
@@ -111,4 +113,4 @@ for(let m of [0,1,2,3,4]){
 }
 `,
 )
-test(world, vec, T, assert, soldier, pose)
+test(world, vec, T, assert, soldier, pose, pathDistance)

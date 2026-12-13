@@ -1,4 +1,5 @@
 import { shadows } from './sun.js'
+import { pathDistance } from './grove.js'
 import { atmosphere } from './terrain.js'
 import { reach, canopy, damp } from './finish.js'
 import { cinema } from './cinema.js'
@@ -1533,6 +1534,11 @@ function route(p, x, z) {
   }
   return path
 }
+// Classify the trail only on contact. Keep the same arena surface on
+// the wire so both clients can use their own interpolated positions.
+function tread({ p, surface }) {
+  return surface === 'grass' && pathDistance(p.x, p.z) < 1.2 ? 'dirt' : surface
+}
 function move(a, dt, x, z) {
   const p = a.p,
     startY = p.y,
@@ -1582,7 +1588,7 @@ function move(a, dt, x, z) {
       }
       // Start a new support phase on contact, even after a standing jump.
       a.walk = (Math.round(a.walk / PI) % 2) * PI
-      if (a === me) fx.land(a.surface, -a.vy)
+      if (a === me) fx.land(tread(a), -a.vy)
     }
     p.y = floor
     a.ground = 0.115
@@ -2069,7 +2075,7 @@ function player(dt) {
     a.energy = Math.max(0, a.energy - (perk[4] ? 10 : 20))
     a.ground = -1
     jumpT = 0
-    fx.takeoff(a.surface)
+    fx.takeoff(tread(a))
   }
   jumpT -= dt
   // Ladder climbing, with an automatic step onto the roof
@@ -2094,7 +2100,7 @@ function player(dt) {
   move(a, dt, a.vx, a.vz)
   a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
   const foot = footfall(a, a.speed * dt, dt)
-  if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, a.surface, foot)
+  if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low), 0, tread(a), foot)
   if (mobile && S.assist && (fire || ads)) {
     let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
       max = 0.989,
@@ -2251,7 +2257,7 @@ function bot(a, dt) {
       fx.step(
         0.58 * (1 - d / 12),
         v.normalize().dot(vec(cos(focus.yaw), 0, -sin(focus.yaw))),
-        a.surface,
+        tread(a),
         false,
         !canSee(focus, a),
       )
@@ -3490,7 +3496,7 @@ function updateDuel(dt) {
       fx.step(
         0.68 * (1 - d / 16) * (1 - 0.55 * b.low),
         v.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw))),
-        b.surface,
+        tread(b),
         false,
         !canSee(me, b),
       )

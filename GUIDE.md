@@ -17,13 +17,13 @@ Keep the match in the foreground. Rooms expire after an hour. If disconnected, c
 
 In **Settings → Sound**, try **Test sound** with headphones. A dull footstep plays to the left, a metallic step to the right, and a two-note chime in the center. Master volume scales everything. Ambience adjusts wind, water, machinery, forest birds, rain, distant thunder and gulls. UI and cues adjusts the menus, hit confirmations, countdowns and round results. The speaker on the main menu mutes the entire game. Only the active arena plays background loops. Pausing, muting or turning Ambience to zero fades them out and stops them. With Ambience at zero, footsteps and other players are still audible.
 
-On Night Line, follow the train in stereo as it crosses the station. Its headlights sweep the wet road, and each pair of wheels sets the rhythm over the rail joints. The rain softens under the bridge. At Sunport, turn as you approach the sea wall to hear the surf shift between your ears. Listen for the buoy bell. When stamina runs low, you can hear your breathing. A wall between you and another player mutes the high frequencies of their footsteps.
+At Alder Mill, listen for wrens in the trees and the change from soft grass to grit as you cross the trail. On Night Line, follow the train in stereo as it crosses the station. Its headlights sweep the wet road, and each pair of wheels sets the rhythm over the rail joints. The rain softens under the bridge. At Sunport, turn as you approach the sea wall to hear the surf shift between your ears. Listen for the buoy bell. When stamina runs low, you can hear your breathing. A wall between you and another player mutes the high frequencies of their footsteps.
 
 ## Arena guide
 
 | Arena | Routes and landmarks | Sound |
 | --- | --- | --- |
-| Alder Mill | The covered bridge crosses a forest path between two stacks of logs. | Soft grass, birds and wood |
+| Alder Mill | The covered bridge crosses a forest path between two stacks of logs. | Grass, grit, birds and wood |
 | Night Line | Find the platform stairs on opposite sides of the pedestrian bridge. A train passes overhead. | Passing trains, rain, distant thunder and splashes |
 | Sunport | The market arches overlook the central square. The stairs by the water lead up to the terraces. | Surf and gulls |
 | Spillway | Container lanes lead to a raised crossing at the dam. | Wind and running water |

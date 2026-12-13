@@ -421,6 +421,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
   const tint = (c, level = 1) => new T.Color(c).multiplyScalar(level)
   const leaves = [],
     plants = foliage(root)
+  root.userData.perches = []
   const botanical = seed(15675)
   const spruce = []
   // Cool evergreens break up the warm rounded crowns behind the mill.
@@ -552,6 +553,7 @@ export function grove({ root, block, trim, pipe, crate, wood, steel, sign, block
         y = h * (0.58 + (i * 0.36) / sides + r() * 0.085)
       if (near) {
         const fork = [(u + topX) * 0.5, y - h * 0.128, (w + z) * 0.5]
+        if (!i) root.userData.perches.push(fork)
         log([x + (topX - x) * 0.56, y - h * 0.24, z], fork, 0.102, 0.066)
         log(fork, [u, y, w], 0.065, 0.019)
         log(fork, [u + 0.63, y - 0.4, w + 0.55], 0.037, 0.012)
