@@ -30,6 +30,7 @@ export function cinema(renderer, world, camera, hands, closeup) {
   lightProbe.value = env.texture
   const gl = renderer.getContext()
   let hdr = renderer.extensions.has('EXT_color_buffer_float')
+  const explicitResolve = !renderer.extensions.has('WEBGL_multisampled_render_to_texture')
   const msaa =
     hdr &&
     Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || []).some(
@@ -53,21 +54,41 @@ export function cinema(renderer, world, camera, hands, closeup) {
     targets[id] = new T.WebGLRenderTarget(width, height, {
       type: T.HalfFloatType,
       depthBuffer: !!depth,
+      resolveDepthBuffer: depth === 2,
       depthTexture: depth === 2 ? new T.DepthTexture(width, height, T.UnsignedIntType) : null,
       samples,
     })
     allocated = true
   }
   function geometry(id, foreground) {
-    renderer.setRenderTarget(targets[id])
+    const surface = targets[id]
+    renderer.setRenderTarget(surface)
     renderer.clear()
-    renderer.render(world, camera)
+    // Three resolves MSAA at the end of each render(). The arena and the
+    // hands share one framebuffer, so defer the first copy. Only suppress
+    // the resolve after binding it and when no nested pass can rebind it.
+    // The mirror and moving shadows run before geometry().
+    const samples = surface?.samples
+    if (
+      samples &&
+      foreground &&
+      explicitResolve &&
+      !renderer.shadowMap.needsUpdate &&
+      !renderer.shadowMap.autoUpdate
+    ) {
+      surface.samples = 0
+      try {
+        renderer.render(world, camera)
+      } finally {
+        surface.samples = samples
+      }
+    } else renderer.render(world, camera)
     const depth = sun.shadow.map?.depthTexture
     canopy.value = depth?.compareFunction ? depth : null
     if (canopy.value) cameraToLight.value.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld)
     if (foreground) {
       eyeSpace.value.setFromMatrix4(camera.matrixWorld)
-      if (targets[id]?.depthTexture) {
+      if (surface?.depthTexture) {
         // The nearest 0.3 percent of clip depth belongs to the hands. Keep
         // world depth for the light pass without allocating a second HDR image.
         gl.depthRange(0, 0.003)
