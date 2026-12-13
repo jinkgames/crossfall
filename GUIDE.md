@@ -37,6 +37,14 @@ Select your callsign on the home screen. Pick an insignia and color, then select
 
 The offline file has local slots only. Clearing browser data can erase local progress. Browsers keep local saves separate for different addresses, including `127.0.0.1` and `localhost`.
 
+### Move a player between devices
+
+1. Select your callsign, then **Profiles & saves → Save to file**. A signed-in player can use **Account & saves → Save to file**. Keep the JSON file somewhere private. It includes your callsign, outfit, story progress, Circuit times, recent results and play preferences. It cannot sign anyone in.
+2. On the other device, open the game with a local profile. Pick **Profiles & saves → Load file**. Choose the JSON, then check the name, insignia, wins, deliveries, letters and destination slot before you load it. Your graphics, audio and controller calibration stay as they were.
+3. Start playing. This is an independent copy. Moving it back takes another transfer. To use a passkey with that copy, create a new online profile from the local slot. Loading a file never changes an existing online save.
+
+A new player can use the untouched starting slot. Otherwise Crossfall offers the first empty slot. If all three are occupied, it offers to replace only the selected local player. Back them up first, or cancel and choose another slot. If another tab changes a slot, save your current progress to a file before reloading that slot.
+
 ### Keep access to your profile
 
 Open **Account & saves → Manage passkeys** while signed in. Crossfall accepts up to two passkeys per profile. Add the second while you still have the first. There’s no email reset if you lose access to both.
@@ -201,7 +209,7 @@ The third migration (`0002_passkeys.sql`) moves each existing sign-in key into i
 
 ### Desktop app
 
-The app bundles the offline game. You can play Story, Daily Circuit and solo matches without starting a server. Three local slots belong to this app and operating system user. A browser tab has its own save. Use the hosted browser game for party links, relay connections and passkeys.
+The app bundles the offline game. You can play Story, Daily Circuit and solo matches without starting a server. Three local slots belong to this app and operating system user. A browser tab has its own save. You can [transfer a player](#move-a-player-between-devices) in either direction. Use the hosted browser game for party links, relay connections and passkeys.
 
 Build from the repository root with Node.js 22.13 or later. The first build downloads Electron. The desktop dependencies live separately so the web build needs no desktop runtime.
 

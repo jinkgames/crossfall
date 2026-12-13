@@ -86,7 +86,7 @@ Pick a callsign, choose your insignia and look down. The mark you picked is stit
 
 [![Choosing a violet fox for Orbit in the player profile](screens/profile.jpg)](GUIDE.md#your-profile)
 
-Share a device with up to three local profiles. Each player has their own results and settings. Want to pick up on a different device? Create an online profile with a passkey, then sign in on the same game site. Save a [second passkey](GUIDE.md#keep-access-to-your-profile) with a different provider or security key. If you lose a device, keep the passkey you still control and sign out everywhere else.
+Share a device with up to three local profiles. Each player has their own results and settings. Use a [player file](GUIDE.md#move-a-player-between-devices) to take your progress between a browser, the offline game and the desktop app. Want to pick up on a different device? Create an online profile with a passkey, then sign in on the same game site. Save a [second passkey](GUIDE.md#keep-access-to-your-profile) with a different provider or security key. If you lose a device, keep the passkey you still control and sign out everywhere else.
 
 ## Bring your squad
 
