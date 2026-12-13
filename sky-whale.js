@@ -187,9 +187,13 @@ export function skyWhale(parent, mother = false) {
     )
   }
   join(fan, tail, 0, 0.071, 0.62)
-  const drops = Array.from({ length: 3 }, (_, i) =>
-    oval(body, 0, 0, 0, 0.027, 0.044, 0.027, i === 1 ? gold : mint),
-  )
+  // Use the same sewn material as the courier. No new shader to link
+  // when the first drops break the surface.
+  const drops = Array.from({ length: 3 }, (_, i) => {
+    const g = group()
+    oval(g, 0, 0, 0, 0.027, 1, 0.027, i === 1 ? gold : mint)
+    return join(g, body)
+  })
   function swim(t, call = 0) {
     const phase = t * (mother ? 1.863 : 3.174)
     body.rotation.x = 0.093 * Math.sin(phase) + call * 0.293

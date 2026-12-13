@@ -52,7 +52,7 @@ function initial(root, screen) {
   if (screen === 'journal') {
     const first =
       root.querySelector(
-        '#nextShot, #toPost, #nextLetter, [data-wish]:enabled, [aria-current=step]:enabled',
+        '#nextShot, #toPost, #nextLetter, #skySolo, [data-wish]:enabled, [aria-current=step]:enabled',
       ) || root.querySelector('.redInk:enabled, [data-page][aria-pressed=true]')
     if (available(first)) return first
   }

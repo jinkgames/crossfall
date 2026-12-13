@@ -64,4 +64,9 @@ const newer = new Room(null, 1, 'Blue', assert.fail, (error) => errors.push(erro
 const fallback = new Room(newer.id, 0, 'Red', assert.fail, assert.fail)
 newer.consume(fallback.packet())
 assert.match(errors.at(-1), /arena/)
+// Sky Mail and duels can both visit Saffron. An invite opened with
+// the wrong activity must not put the friends in different games.
+const duel = new Room(null, 5, 'Blue', assert.fail, (error) => errors.push(error))
+duel.consume(JSON.stringify({ mode: 'lobby', seq: 1, arena: 5, duet: 1 }))
+assert.match(errors.at(-1), /different games/)
 console.log('PASS • room health and game mode stay locked to the host')

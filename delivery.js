@@ -332,12 +332,12 @@ export function delivery({
     }
     tending = false
     if (duet) {
-      if (duet.update(step, dt, say)) {
+      if (duet.update(step, dt, say, target)) {
         finish(objects[0])
         refresh(0)
         return
       }
-      if (duet.waiting || (step === 2 && duet.listening)) {
+      if (duet.waiting(step) || (step === 2 && duet.listening)) {
         me.pulse = Math.sin((pi * pulse) / 0.674) ** 4
         return
       }
@@ -395,6 +395,7 @@ export function delivery({
     if (bird.root.visible) {
       guidePos.copy(guide.bird)
       guidePos.y += Math.sin(tick * 3.76) * 0.131 + 0.169
+      duet?.perch(guidePos, quiet)
       const turn = direction.subVectors(guidePos, me.p)
       const flying = me.speed > 0.42 || guide.guiding > 0
       const heading = flying ? Math.atan2(-turn.x, -turn.z) : Math.atan2(turn.x, turn.z)
@@ -436,6 +437,7 @@ export function delivery({
       trail: bird.root.visible ? guidePos : null,
       steady: step === 4 ? me.p : null,
       full: S.quality !== 1,
+      melody: step === 2 || step === 3 ? duet?.melody : null,
     })
     const { hand, light: lamp } = wrist
     hand.visible = !hide

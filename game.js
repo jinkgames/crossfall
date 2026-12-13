@@ -27,6 +27,8 @@ import { complete, delivered, stops } from './journey.js'
 import { engraving } from './twilight.js'
 import { delivery } from './delivery.js'
 import { lamplight } from './lamplight.js'
+import { skyMap } from './sky-mail.js'
+import { skyRoom } from './duet.js'
 import { journal } from './journal.js'
 import * as fx from './audio.js'
 const $ = (id) => document.getElementById(id)
@@ -570,8 +572,9 @@ function init() {
     const self = partyActors[party.you]
     people = [self, ...partyActors.filter((a) => a !== self)]
   } else
-    people = Array.from({ length: room ? 2 : roaming ? 1 : soloRules().size * 2 }, (_, i) =>
-      newAgent(room && i ? S.size : i),
+    people = Array.from(
+      { length: room || story?.duet?.link?.peer ? 2 : roaming ? 1 : soloRules().size * 2 },
+      (_, i) => newAgent(room && i ? S.size : i),
     )
   // A room or circuit stop owns this arena. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
@@ -678,6 +681,9 @@ function init() {
 // The menu can compare levels without building geometry or starting WebGL.
 const postcards = '@level_previews'.split(',').map((image) => 'data:image/jpeg;base64,' + image)
 let warming
+function warmTrip() {
+  if (!warming) warming = requestAnimationFrame(warmMenu)
+}
 function warmMenu() {
   warming = 0
   if (entering || phase !== 'menu') return
@@ -685,7 +691,7 @@ function warmMenu() {
   const start = performance.now()
   // Reading the first letter gives the courier's next destination a
   // few short slices to prepare its textures before departure.
-  const area = modal === 'journal' ? (stops[delivered(S)]?.map ?? S.map) : S.map
+  const area = modal === 'duet' ? skyMap : modal === 'journal' ? book.map : S.map
   do {
     if (!warmWorld(area)) return
   } while (performance.now() - start < 4)
@@ -797,6 +803,7 @@ function panel(id, title, body, back = resume) {
   $('dialog').classList.toggle('lens', id === 'lens')
   $('home').inert = $('hud').inert = true
   modal = id
+  if (modal === 'duet') warmTrip()
   if (party) party.snapshot = null
   if (room && duelMatch) room.state.waiting = true
   resetInput()
@@ -904,6 +911,7 @@ function pause() {
       option('keys', 'Controls') +
       option('set', 'Settings') +
       (party ? option('connections', party.host ? 'Party members' : 'Connection to host') : '') +
+      (story?.duet?.link?.peer ? option('takePart', 'Leave duet & finish with Pip') : '') +
       option('leave', story ? 'Return to story' : party?.host ? 'Close party' : 'Leave match') +
       action('go', 'Resume'),
   )
@@ -919,6 +927,11 @@ function pause() {
   $('set').onclick = options
   $('keys').onclick = () => controls()
   if (party) $('connections').onclick = () => connections(party, { panel, action, option, back: pause })
+  if ($('takePart'))
+    $('takePart').onclick = () => {
+      story.duet.link.close()
+      resume()
+    }
   $('leave').onclick = story
     ? () => {
         const sky = story.duet
@@ -1468,7 +1481,10 @@ $('settings').onclick = options
 $('pause').onclick = pause
 $('play').onclick = start
 $('story').onclick = openStory
+const duet = skyRoom({ S, panel, enableAudio, openStory, beginStory })
 const book = journal({
+  warm: warmTrip,
+  mailParty: roster.hosted ? (part) => duet.invite(null, part) : null,
   S,
   save,
   releaseMesh,
@@ -1499,7 +1515,6 @@ function openCircuit(stop = today(), target = 0) {
 $('daily').onclick = () => openCircuit()
 function openStory(page) {
   welcome.preview(true)
-  if (!warming) warming = requestAnimationFrame(warmMenu)
   openProgress('journal', 'The Lost Hours', () => book.open(page === 'sky' ? 'sky' : undefined))
 }
 function openProgress(id, title, show) {
@@ -2170,7 +2185,7 @@ function land(a, speed) {
   }
   // Start a new support phase on contact, even after a standing jump.
   a.walk = (Math.round(a.walk / PI) % 2) * PI
-  if ((room && a === me) || (party && (a === me || (party.host && a.bot))))
+  if (((room || story?.duet?.link?.peer) && a === me) || (party && (a === me || (party.host && a.bot))))
     a.impact = { at: round2(time), y: round2(a.p.y), speed: round2(speed), surface: a.surface }
   footSound(a, 0, speed)
 }
@@ -2290,7 +2305,7 @@ function newAgent(i, entry) {
       ? i
       : +(i >= S.size)
   const model = story
-    ? { ...courier(scene, S), blob: footShadow(scene) }
+    ? { ...courier(scene, i ? story.duet.link.peer.look : S), blob: footShadow(scene) }
     : soldier(scene, +!!team, entry || (i ? room?.peer : S))
   return {
     ...model,
@@ -2442,6 +2457,7 @@ function nextRound() {
     $('fire').setAttribute('aria-label', 'Shine lantern')
     $('scope').setAttribute('aria-label', 'Call your guide')
     story.open({ scene, weaponScene, level, me, releaseMesh })
+    if (people[1]) prepareDuet(story.duet.link, people[1])
   } else if (!gunGame || round === 1) fx.round()
 }
 function resetLoadout() {
@@ -3321,7 +3337,15 @@ function update(dt) {
   if (gunGame) raceUpdate(dt)
   else if (!roaming) shopTime -= dt
   player(dt)
-  if (story) return
+  if (story) {
+    const friend = people[1],
+      link = story.duet?.link
+    if (friend?.hp) {
+      if (link?.peer) movePeer(friend, dt, link.direct)
+      else friend.hp = 0
+    }
+    return
+  }
   for (let a of people) if (a != me && (!party || a.bot) && a.hp && phase === 'active') bot(a, dt)
   if (gunGame) return
   let blue = people.filter((a) => a.hp && !a.team),
@@ -4570,6 +4594,7 @@ function duelMenu(invite, many = false) {
       '<p class="note">Play with people you trust. A direct link can reveal your IP address.' +
       (!invite && !many ? ' <button id="codes">Use connection codes</button>' : '') +
       '</p>' +
+      (!invite && !many ? option('skyPair', 'Sky Mail · Duet') : '') +
       (invite ? '' : option('groupType', many ? 'Duel · 1v1' : 'Party · 2–6 friends')) +
       action(
         'make',
@@ -4579,6 +4604,7 @@ function duelMenu(invite, many = false) {
   )
   refreshScenery()
   $('alias').value = S.name
+  if ($('skyPair')) $('skyPair').onclick = () => openStory('sky')
   buttons()
   showMode()
   if (!invite) {
@@ -4827,6 +4853,30 @@ function prepareDuel() {
 }
 const round2 = (x) => Math.round(x * 100) / 100
 const groundTypes = ['stone', 'wood', 'metal', 'grass', 'wet']
+// Friends keep local movement and their own lantern. Only the other
+// courier's pose crosses the room. Finishing a duet never awards a match.
+function prepareDuet(link, friend) {
+  me.actions = 0
+  friend.hp = 0
+  friend.name = link.peer.name
+  link.movement = () => ({
+    pose: wire.pose(me, 0, time),
+    clock: round2(time),
+    glow: round2(me.pulse),
+    paused: !!modal,
+  })
+  link.move = (message) => {
+    if (!Number.isFinite(message.clock)) return
+    const s = wire.motion(message.pose, message.clock)
+    if (!s) return
+    remotePose(friend, s)
+    if (!friend.hp) {
+      friend.p.copy(friend.goal)
+      friend.hp = 100
+    }
+    friend.pulse = Number.isFinite(message.glow) ? clamp(message.glow, 0, 1) : 0
+  }
+}
 function remotePose(other, s) {
   other.goal ??= vec()
   other.goal.set(clamp(s.pos[0], -21, 21), clamp(s.pos[1], 0, 13), clamp(s.pos[2], -28, 28))
@@ -5315,6 +5365,7 @@ function rematch() {
 }
 $('duel').onclick = () => duelMenu(null)
 addEventListener('pagehide', () => {
+  duet.leave()
   room?.close()
   if (
     party &&
@@ -5335,7 +5386,7 @@ addEventListener('pagehide', () => {
   party?.close()
 })
 addEventListener('pageshow', (event) => {
-  if (event.persisted && (party || room || modal === 'return')) location.reload()
+  if (event.persisted && (party || room || modal === 'duet' || modal === 'return')) location.reload()
 })
 const invitation = query.get('party') || query.get('duel')
 openLink(takeSeat(query.get('party')))
@@ -5343,6 +5394,8 @@ async function openLink(seat) {
   await roster.restore()
   if (phase !== 'menu' || modal || entering) return
   if (!invitation) {
+    const pair = query.get('duet')
+    if (roster.hosted && /^[a-f0-9]{32}$/.test(pair)) return duet.invite(pair)
     if (query.has('sky')) return openStory('sky')
     const request = challenge(query)
     if (request) openCircuit(request.stop, request.target)

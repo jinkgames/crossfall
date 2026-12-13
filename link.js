@@ -157,6 +157,10 @@ export class Room {
     )
       return
     let s = parse(text)
+    if (this.duet && direct && s?.mode === 'left') {
+      this.fail('Your friend left Sky Mail.')
+      return
+    }
     if (this.party && direct && s?.mode === 'left') {
       this.fail(
         this.host
@@ -174,6 +178,10 @@ export class Room {
       !['lobby', 'game', 'end'].includes(s.mode)
     )
       return
+    if (!this.party && this.duet !== s.duet) {
+      this.fail('These invitations are for different games. Check the Sky Mail or duel link.')
+      return
+    }
     if (!this.party && s.arena !== undefined && s.arena !== this.map) {
       this.fail(arenaMismatch)
       return
@@ -312,7 +320,7 @@ export class Room {
   }
   close(localOnly = false) {
     if (this.closed) return
-    if (this.party && this.dc?.readyState === 'open') {
+    if ((this.party || this.duet) && this.dc?.readyState === 'open') {
       try {
         this.dc.send(JSON.stringify({ mode: 'left', all: localOnly }))
       } catch {}

@@ -28,6 +28,7 @@ const tablet = profile({
   wins: 4,
   post: 3,
   keepsakes: 1,
+  whale: 1,
   coat: 2,
   records: [8535, 9880, 0, 5502],
   kills: 24,
@@ -51,6 +52,7 @@ assert.equal(merged.emblem, 4)
 // later checkpoint and both hidden letters when the first comes online.
 assert.equal(merged.post, 5)
 assert.equal(merged.keepsakes, 3)
+assert.equal(merged.whale, 1)
 assert.equal(merged.coat, 2)
 assert.equal(merged.hat, 3)
 assert.equal(merged.wins, 5)
@@ -82,6 +84,11 @@ assert.doesNotMatch(JSON.stringify(file), /"id"|"session"|"padSpeed"/)
 file.player.token = 'discard'
 assert.equal(readPlayerFile(JSON.stringify(file)).token, undefined)
 assert.throws(() => readPlayerFile(JSON.stringify({ ...file, version: 99 })))
+// Files from before Sky Mail have no pin, but keep the original journey.
+assert.equal(readPlayerFile(JSON.stringify(file)).whale, 1)
+delete file.player.whale
+const older = readPlayerFile(JSON.stringify(file))
+assert.deepEqual([older.whale, older.post, older.keepsakes], [0, 5, 3])
 delete file.player.post
 assert.throws(() => readPlayerFile(JSON.stringify(file)))
 console.log('PASS • player files preserve progress, omit credentials and reject partial saves')

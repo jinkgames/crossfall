@@ -1,4 +1,4 @@
-import { skyTitle, skyMail } from './sky-mail.js'
+import { skyTitle, skyMail, skyMap } from './sky-mail.js'
 import { ride } from './epilogue.js'
 import { keepsake } from './keepsake.js'
 import { complete, delivered, stops, wishes, hasGift, hatCount } from './journey.js'
@@ -42,6 +42,7 @@ export function journal({
   home,
   beginStory,
   mailParty,
+  warm,
   postcards,
   refresh,
 }) {
@@ -50,6 +51,7 @@ export function journal({
   function turn(to, body, foot) {
     fx.page()
     page = to
+    warm()
     for (const el of $('chapters').children)
       el.setAttribute('aria-pressed', String(el.dataset.page === to))
     spread.innerHTML = '<div class="writing">' + body + '</div><div class="pageFoot">' + foot + '</div>'
@@ -292,17 +294,26 @@ export function journal({
   </g>
 </svg>` +
         '<p>A wet envelope arrived this morning. I put it by the fire to dry. It sneezed.</p>' +
-        '<p>Help a lost calf sing to her family. You carry the high notes. ' +
-        (withFriend ? 'Pip or a friend can sing the low ones.' : 'Pip will sing the low ones.') +
-        '</p>' +
+        '<p>Help a sky whale sing to her family. Pick your part.</p>' +
+        '<div id="skyParts" role="group" aria-label="Your part"><button aria-pressed="true">High notes <small>Mill court</small></button><button aria-pressed="false">Low notes <small>East Canal</small></button></div>' +
         (S.whale ? '<small class="fineprint">Enamel pin · On your satchel</small>' : ''),
       (withFriend
         ? '<button id="skyFriends">Invite a friend</button>'
         : '<button id="skyOutfit">Dress up</button>') +
         '<button id="skySolo" class="redInk">Play with Pip →</button>',
     )
-    $('skySolo').onclick = () => beginStory(6, 'replay', skyMail())
-    if (withFriend) $('skyFriends').onclick = () => mailParty()
+    let side = 0
+    const buttons = Array.from($('skyParts').children)
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          side = i
+          buttons.forEach((a) => a.setAttribute('aria-pressed', String(a === b)))
+          fx.whaleCall(i)
+        }),
+    )
+    $('skySolo').onclick = () => beginStory(6, 'replay', skyMail(null, side))
+    if (withFriend) $('skyFriends').onclick = () => mailParty(side)
     else $('skyOutfit').onclick = dress
   }
   function whaleReply() {
@@ -473,6 +484,9 @@ export function journal({
     }
   }
   return {
+    get map() {
+      return page === 'sky' ? skyMap : (stops[delivered(S)]?.map ?? S.map)
+    },
     open,
     reply,
     draw(t) {

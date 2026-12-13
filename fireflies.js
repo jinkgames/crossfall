@@ -48,7 +48,7 @@ export function fireflies(parent) {
       flock.visible = on
     },
     spray,
-    draw({ dt, t, at, path, guide, quiet, player, trail, secret, pulse, cast, steady, full }) {
+    draw({ dt, t, at, path, guide, quiet, player, trail, secret, pulse, cast, steady, full, melody }) {
       flock.count = 0
       for (let i = flights.length - 1; i >= 0; i--) {
         const f = flights[i]
@@ -126,6 +126,7 @@ export function fireflies(parent) {
           )
         }
       }
+      melody?.(add, t, quiet, flare, sky, snow)
       if (!quiet && steady)
         for (let i = 0; i < (full ? 97 : 46); i++) {
           const a = 2.39996 * i + 0.17 * t
