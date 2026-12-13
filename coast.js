@@ -1,6 +1,59 @@
 import * as T from 'three'
 import { noiseTexture } from './finish.js'
 
+// At the distance of the opposite shore a window is only a few pixels.
+// Paint its shadows, shutters and ironwork once, leaving the roof and the
+// stepped footprint in 3D where they affect the silhouette.
+function facades() {
+  const sheet = document.createElement('canvas')
+  sheet.width = 512
+  sheet.height = 384
+  const c = sheet.getContext('2d')
+  function rect(x, y, w, h, color) {
+    c.fillStyle = color
+    c.fillRect(x, y, w, h)
+  }
+  for (let i = 0; i < 8; i++) {
+    const style = i % 4,
+      rows = i < 4 ? 2 : 3
+    c.save()
+    c.translate(style * 128, i < 4 ? 0 : 192)
+    const stucco = ['#e9d29b', '#d77853', '#f7efd8', '#f6b66b'][style]
+    const wood = ['#3b6c59', '#39596a', '#357676', '#68362b'][style]
+    rect(0, 0, 128, 192, stucco)
+    rect(0, 29, 128, 11, '#2c192957')
+    rect(0, 29, 128, 5, '#28122056')
+    rect(0, 170, 128, 22, '#68533461')
+    for (let j = 0; j < rows; j++) {
+      const y = 47 + (j * 134) / rows,
+        h = 90 / rows
+      for (const x of [28, 80]) {
+        rect(x - 9, y + 2, 46, h + 6, '#2a141734')
+        rect(x - 3, y - 2, 26, h + 4, '#fff5d5')
+        rect(x, y, 20, h, '#192b37')
+        rect(x + 2, y + 5, 16, h * 0.52, '#476476')
+        rect(x + 9, y, 2, h, '#acac93')
+        if ((i + j + x) % 3 !== 0) {
+          rect(x - 10, y, 7, h, wood)
+          rect(x + 23, y, 7, h, wood)
+        } else rect(x, y, 20, h * 0.76, wood)
+        rect(x - 4, y + h, 29, 3, '#ffffe7')
+      }
+      if (j === 0 && style !== 0) {
+        rect(13, y + h + 4, 102, 10, '#2b18235e')
+        rect(10, y + h + 1, 105, 4, '#f8efd2')
+        rect(13, y + h - 11, 100, 2, '#253634')
+        for (let k = 0; k < 21; k++) rect(13 + 5 * k, y + h - 11, 1.5, 12, '#243234')
+      }
+    }
+    c.restore()
+  }
+  const map = new T.CanvasTexture(sheet)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return new T.MeshStandardMaterial({ map })
+}
+
 // Limestone shelves around the harbour are a continuous eroded surface.
 // The same sampled heights anchor the houses, trees, and waterline rocks.
 export function coast(root, updates, cheap, trim, pipe, bake) {
@@ -108,28 +161,49 @@ export function coast(root, updates, cheap, trim, pipe, bake) {
         }
     }
   }
+  const walls = facades()
+  const footing = new T.BoxGeometry()
+  const bottom = footing.attributes.position
+  for (let j = 0; j < bottom.count; j++) {
+    if (bottom.getY(j) < 0) bottom.setXYZ(j, bottom.getX(j) * 1.25, -0.5, bottom.getZ(j) * 1.25)
+  }
+  footing.computeVertexNormals()
   function villa(x, y, z, k) {
     const w = 2 + r() * 2.5,
       h = 1.93 + r() * 3.2,
       d = 3.3 + r()
     const roof = r() > 0.5 ? 0x9d442e : 0xb85c35
-    const plaster = [0xe1c593, 0xce7651, 0xf2e2c4, 0xe4ab68, 0xd0b989][k % 5]
-    trim(x, y + h * 0.5 - 1.55, z, w, h + 3.1, d, plaster)
+    const height = h + 0.7
+    const shell = trim(x, y + h - height / 2, z, w, height, d, walls)
+    const g = new T.BoxGeometry(1, 1, 1, 2)
+    shell.geometry = g
+    const { uv, position } = g.attributes
+    const style = k % 4
+    const rise = Math.tan(0.39) * 0.5 * w
+    for (let i = 0; i < position.count; i++) {
+      const peak = position.getY(i) > 0 && position.getX(i) === 0
+      if (peak) position.setY(i, 0.5 + rise / height)
+      uv.setXY(
+        i,
+        (128 * style + 3 + 122 * uv.getX(i)) / 512,
+        1 - ((h > 3 ? 192 : 0) + (peak ? 3 : 188 - 158 * uv.getY(i))) / 384,
+      )
+    }
+    g.computeVertexNormals()
     // Stepped masonry footings tie the downhill side to the limestone.
-    trim(x, y - 2.25, z, w + 0.42, 3.18, d + 0.51, 0x8e7d63)
+    const base = trim(x, y - 2.25, z, w + 0.42, 3.18, d + 0.51, 0x635b52)
+    base.geometry = footing
     trim(x, y - 0.62, z, w + 0.54, 0.25, d + 0.66, 0xc8b393)
     for (const a of [-1, 1]) {
-      trim(x + w * 0.26 * a, y + h + 0.26, z, w * 0.59, 0.18, d + 0.31, roof).rotation.z = -a * 0.39
-      for (let row = 0; row < (h > 3 ? 3 : 2); row++) {
-        const u = x + w * 0.23 * a,
-          v = y + h - 0.87 - row * 1.64
-        trim(u, v, z - Math.sign(z) * (d * 0.5 + 0.05), 0.56, 1.01, 0.12, 0x25414a)
-        trim(u, v - 0.53, z - Math.sign(z) * (d * 0.5 + 0.09), 0.77, 0.121, 0.21, 0xe3d8b4)
-        trim(x + w * 0.51 * a, v, z + d * 0.25, 0.12, 0.93, 0.56, 0x203846)
-      }
+      trim(x + w * 0.26 * a, y + h + rise * 0.48, z, w * 0.59, 0.18, d + 0.38, roof).rotation.z =
+        -a * 0.39
     }
     trim(x, y + h - 0.07, z, w + 0.12, 0.17, d + 0.17, 0x87442c)
-    if (k % 2) trim(x + w * 0.28, y + h + 0.68, z + 0.73, 0.45, 1, 0.41, 0xc6906b)
+    if (k % 2) {
+      const offset = x + w * 0.28
+      trim(offset, y + h + 0.58, z + 0.73, 0.45, 1.15, 0.41, 0xc6906b)
+      trim(offset, y + h + 1.13, z + 0.73, 0.57, 0.13, 0.52, 0x823c2a)
+    }
   }
   for (const s of [-1, 1]) {
     for (const [u, v, w, d, h] of [
