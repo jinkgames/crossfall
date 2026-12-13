@@ -58,7 +58,11 @@ const worker = await build({
   write: false,
   target: 'es2020',
 })
+// Publish the game and Worker together. A running preview sees either
+// complete release while a new bundle is being written.
+const temporary = 'dist/server/index.' + process.pid + '.tmp'
 fs.writeFileSync(
-  'dist/server/index.js',
+  temporary,
   'const GAME_PAGE=' + JSON.stringify(read('dist/index.html')) + ';\n' + worker.outputFiles[0].text,
 )
+fs.renameSync(temporary, 'dist/server/index.js')

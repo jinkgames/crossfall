@@ -91,11 +91,19 @@ export async function player(request, db, body) {
     const recent = current.revision.split(',')
     if (recent.includes(body.next)) return reply({ ...data(current), accepted: true })
     if (recent[0] !== body.rev) return reply(data(current), 409)
+    // A tab opened before an update can still finish a match. Carry over
+    // fields it doesn't know and keep the original details on completed
+    // matches it sends back. Both histories are bounded by historySize.
+    const previous = data(current).profile
+    const next = profile({ ...previous, ...body.profile })
+    next.history = next.history.map(
+      (row) => previous.history.find((old) => old.when === row.when) ?? row,
+    )
     const saved = await sql(
       `UPDATE players SET profile=?, revision=? WHERE id=? AND revision=?
        AND EXISTS (SELECT 1 FROM player_sessions WHERE digest=? AND player=players.id AND expires>?)
        RETURNING id, revision, profile`,
-      JSON.stringify(profile(body.profile)),
+      JSON.stringify(next),
       [body.next, ...recent.slice(0, 15)].join(','),
       current.id,
       current.revision,
