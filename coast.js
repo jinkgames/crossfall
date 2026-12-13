@@ -167,15 +167,8 @@ export function coast(root, updates, cheap, trim, pipe, bake) {
     for (let j = 0; j < 17; j++) {
       const a = (j * tau) / 17
       rock(x + 8.5 * cos(a), z + 6.3 * sin(a), 3.5, 3.1, r() * 1.8 - 0.54, true)
-      const at = (ang, y) => [x + 2.58 * cos(ang), y, z + 2.58 * sin(ang)]
-      pipe(at(a, 13.9), at(a, 14.91), 0.044, 0x23333d)
-      pipe(at(a, 14.91), at(a + tau / 17, 14.91), 0.051, 0x283943)
     }
-    for (let j = 0; j < 5; j++) {
-      let y = 1.06 + j * 2.35
-      trim(x, y, z + s * (2.78 - j * 0.21), 0.69, 1.21, 0.41, 0xeee3c1)
-      trim(x, y, z + s * (3.01 - j * 0.21), 0.41, 0.92, 0.13, 0x213947)
-    }
+    lighthouse(root, updates, trim, pipe, x, z, s)
   }
   const m = new T.ShaderMaterial({
     uniforms: { grit: { value: noiseTexture() }, t: { value: 0 } },
@@ -358,6 +351,105 @@ export function coast(root, updates, cheap, trim, pipe, bake) {
   bellBuoys(root, updates, pipe, bake)
   gulls(root, updates, cheap)
   return fleet.map((b) => b.berth)
+}
+
+// The two headlands have matching tapered towers. All the masonry,
+// railings and ironwork join the same static batches as the quay.
+function lighthouse(root, updates, trim, pipe, x, z, side) {
+  const ink = 0x22303b,
+    cream = 0xffe9c2,
+    red = 0xc7432e
+  const course = (lo, hi, bottom, top, color) => pipe([x, lo, z], [x, hi, z], bottom, color, top, 28)
+  const radius = (y) => 3.14 - ((y + 3) * 0.21) / 2.35
+  course(-1.7, 1.68, 3.28, 3.02, 0x887868)
+  course(1.68, 1.93, 3.11, 3, 0xcbb595)
+  for (let i = 2; i < 7; i++) {
+    const lo = i * 2.35 - 3,
+      hi = lo + 2.35
+    course(Math.max(1.93, lo), hi, radius(lo), radius(hi), i % 2 ? red : cream)
+    // Align the windows and their sills to the sloping wall.
+    const yaw = (side > 0 ? 0 : Math.PI) + (i - 4) * 0.52
+    const pane = (offset, depth, w, h, d, color) => {
+      const y = lo + 1.15 + offset,
+        r = radius(y) + depth
+      trim(x + Math.sin(yaw) * r, y, z + Math.cos(yaw) * r, w, h, d, color).rotation.set(
+        -0.089,
+        yaw,
+        0,
+        'YXZ',
+      )
+    }
+    pane(0, 0.04, 0.82, 1.34, 0.24, 0xe0cfac)
+    pane(0, 0.17, 0.59, 1.09, 0.04, 0x1b3540)
+    pane(0.12, 0.2, 0.61, 0.066, 0.05, cream)
+    pane(-0.65, 0.105, 0.96, 0.15, 0.35, 0xffeacc)
+  }
+  course(12.99, 13.24, 1.91, 2.07, 0xb5aa91)
+  course(13.45, 13.83, 2.28, 2.77, ink)
+  course(13.83, 14, 2.78, 2.78, 0x435560)
+  course(14, 14.33, 1.68, 1.54, ink)
+  const point = (a, h, r) => [x + Math.sin(a) * r, h, z + Math.cos(a) * r]
+  const step = Math.PI / 8
+  for (let i = 0; i < 16; i++) {
+    const a = i * step
+    pipe(point(a, 13.96, 2.61), point(a, 14.98, 2.61), 0.041, ink, 0.041, 5)
+    for (const y of [14.46, 14.98]) pipe(point(a, y, 2.61), point(a + step, y, 2.61), 0.04, ink, 0.04, 5)
+    if (i % 2 === 0) {
+      pipe(point(a, 12.85, 1.81), point(a, 13.78, 2.62), 0.092, ink, 0.071, 6)
+      trim(...point(a, 15.22, 1.466), 0.102, 2.04, 0.102, ink).rotation.y = a
+      pipe(point(a, 16.36, 2.04), point(a, 17.68, 0.43), 0.04, 0x7a372c, 0.033, 5)
+    }
+  }
+  course(16.1, 16.3, 1.64, 2.07, ink)
+  course(16.3, 16.41, 2.16, 2.16, 0x882a22)
+  course(16.41, 17.77, 2.12, 0.34, red)
+  course(17.77, 18.03, 0.34, 0.22, ink)
+  pipe([x, 18, z], [x, 19.22, z], 0.067, ink, 0.036, 6)
+
+  // A rotating pair of lenses behind blue glass. Evaluate the highlight
+  // from each camera, so the reflection and the direct view agree.
+  const clock = { value: 0 }
+  const glass = new T.ShaderMaterial({
+    uniforms: { clock },
+    vertexShader: `
+      varying vec3 pane;
+      varying vec3 view;
+      void main(){
+        pane=vec3(normal.xz,position.y);
+        view=cameraPosition-modelMatrix[3].xyz;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform float clock;
+      varying vec3 pane;
+      varying vec3 view;
+      void main(){
+        vec2 dir=normalize(view.xz);
+        vec2 n=normalize(pane.xy);
+        float edge=1.-max(0.,dot(n,dir));
+        float sun=pow(max(0.,dot(reflect(-dir,n),vec2(-.855,-.518))),24.);
+        float sky=.08+.36*edge+.12*smoothstep(-.19,.21,pane.z)+sun*.28;
+        vec3 color=mix(vec3(.009,.035,.052),vec3(.39,.65,.77),sky);
+        float angle=clock*.54-1.31;
+        vec2 ray=vec2(sin(angle),cos(angle));
+        vec2 right=vec2(dir.y,-dir.x);
+        float face=dot(ray,dir);
+        float shift=dot(ray,right)*face*.62;
+        float x=1.45*dot(n,right)-shift;
+        float y=pane.z-.34*normalize(view).y;
+        float r=length(vec2(x,y*.79));
+        float ridges=.8+.2*cos(r*48.)*(1.-smoothstep(.025,.093,fwidth(r)));
+        float beam=pow(abs(face),23.);
+        float lamp=(.28+beam*5.9)*ridges*(1.-smoothstep(.07,.64,r));
+        color+=vec3(1.,.65,.24)*(lamp+beam*.29*(1.-edge));
+        gl_FragColor=vec4(color,1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const lantern = new T.Mesh(new T.CylinderGeometry(1.45, 1.45, 1.81, 24, 1, true), glass)
+  lantern.position.set(x, 15.21, z)
+  root.add(lantern)
+  updates.push((t) => (clock.value = t))
 }
 
 // A bronze bell suspended between striped braces. Bake the entire marker

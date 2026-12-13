@@ -405,23 +405,6 @@ export function district({
       crate(u * s, v * s, h, w)
     block(3.3 * s, 0, -2.36 * s, 4.2, 1.18, 1.58, stucco)
     trim(3.3 * s, 1.18, -2.36 * s, 4.32, 0.12, 1.68, cream)
-    // Lighthouse and striped lantern room offshore.
-    const x = 10 * s,
-      z = -44 * s
-    for (let i = 0; i < 7; i++)
-      pipe(
-        [x, 2.35 * i - 3, z],
-        [x, 2.35 * (i + 1) - 3, z],
-        3.14 - 0.21 * i,
-        i % 2 ? red : cream,
-        2.93 - 0.21 * i,
-      )
-    pipe([x, 13.45, z], [x, 13.98, z], 2.72, ink)
-    pipe([x, 13.98, z], [x, 16.23, z], 1.48, 0x467481)
-    for (let i = 0; i < 10; i++)
-      trim(x + Math.sin(i * 0.628) * 1.49, 15, z + Math.cos(i * 0.628) * 1.49, 0.11, 2.24, 0.11, ink)
-    pipe([x, 16.22, z], [x, 17.87, z], 2.17, red, 0.1)
-    pipe([x, 17, z], [x, 19.36, z], 0.08, ink)
   }
 }
 
