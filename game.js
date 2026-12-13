@@ -20,6 +20,7 @@ import { Party } from './party.js'
 import { reserve, takeSeat, rejoin } from './return.js'
 import * as wire from './party-state.js'
 import { inviteButtons, formation, lounge, connections } from './friends.js'
+import { checkAlert, stopAlerts } from './attention.js'
 import * as T from 'three'
 import { vec, group, world, warmWorld, lighting, mesh } from './world.js'
 import { warmModels, gun, soldier, pose, tagSweep, footShadow } from './models.js'
@@ -756,6 +757,7 @@ function paused() {
   return modal || phase == 'menu'
 }
 function resume() {
+  stopAlerts()
   if (modal === 'journal') book.close()
   modal = ''
   $('home').inert = $('hud').inert = false
@@ -4445,6 +4447,7 @@ let room = null,
   partnerPause = false
 
 function disconnect() {
+  stopAlerts()
   const old = room
   const group = party
   room = party = null
@@ -4686,7 +4689,9 @@ async function openParty(invite, teams, seat) {
       if (modal === 'error') disconnect()
     },
     change() {
-      if (p === party && modal === 'party') refreshParty?.()
+      if (p !== party) return
+      if (p.host) checkAlert(p.canStart && !p.offline)
+      if (modal === 'party') refreshParty?.()
     },
     away(index) {
       const a = partyActors[index]
@@ -4775,10 +4780,10 @@ function waiting() {
       ' · 1v1 · <span id="hostHP"></span></h3><p id="hostRules"></p>' +
       '<div class="players"><div><small>You</small><strong id="you"></strong></div><b>VS</b><div><small>Opponent</small><strong id="rival"></strong></div></div>' +
       (host && !room.manual
-        ? '<p>Send this link to one friend. Keep this tab open.</p><input aria-label="Room invite" id="url" type="text" readonly><div class="pair">' +
+        ? '<div class="duelLink"><p>Share privately with one friend. Keep this tab open.</p><input aria-label="Room invite" id="url" type="text" readonly><div class="pair">' +
           option('copy', 'Copy link') +
           (navigator.share ? option('share', 'Share') : '') +
-          '</div>'
+          '</div></div>'
         : '') +
       '<p id="ready" class="note" aria-live="polite"></p>' +
       action('go', host ? 'Start duel' : 'Ready up'),
@@ -4822,6 +4827,7 @@ function lobbyStatus() {
           ? 'Gun Game · 20 stages · Finish with Crown'
           : 'Gun Game · 10 stages · Finish with Edge'
         : 'Elimination · First to four rounds'
+  if (room.host) checkAlert(ok)
   if (peer && room.host) fx.tone(ok ? 880 : 659, 0.19, 0.1)
   $('ready').dataset.status = flag
   $('rival').textContent = name
@@ -5407,6 +5413,7 @@ function rematch() {
 }
 $('duel').onclick = () => duelMenu(null)
 addEventListener('pagehide', () => {
+  stopAlerts()
   duet.leave()
   room?.close()
   if (

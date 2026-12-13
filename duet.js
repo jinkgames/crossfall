@@ -1,6 +1,7 @@
 import { engraving } from './twilight.js'
 import { Room } from './link.js'
 import { inviteButtons } from './friends.js'
+import { checkAlert, stopAlerts } from './attention.js'
 import { profile } from './progress.js'
 import { skyMail, skyMap, skyTitle } from './sky-mail.js'
 
@@ -62,7 +63,10 @@ export function skyRoom({ S, panel, enableAudio, openStory, beginStory }) {
       },
       close() {
         link.peer = null
-        if (active === link) active = null
+        if (active === link) {
+          stopAlerts()
+          active = null
+        }
         room.close()
       },
     })
@@ -119,6 +123,7 @@ export function skyRoom({ S, panel, enableAudio, openStory, beginStory }) {
         $('yourPart').textContent = host || peer ? 'You · ' + (link.side ? 'Low' : 'High') : 'You'
         $('otherPart').textContent = host || peer ? (link.side ? 'High notes' : 'Low notes') : 'Friend'
       }
+      if (host) checkAlert(peer?.ready)
       const go = $('goDuet')
       go.disabled = !peer || (host ? !peer.ready : ready)
       const status = !peer

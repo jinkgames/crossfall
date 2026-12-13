@@ -709,8 +709,32 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .seat small{font-size:11px;letter-spacing:0;margin-top:3px}
 .seat .present{color:var(--cyan)}
 .invites{gap:7px;margin-top:16px}
+#panel #readyBell{justify-content:center;white-space:nowrap}
+#replyPost #readyBell.on{color:var(--red);border-bottom-color:currentColor}
+#replyPost #readyBell:disabled{opacity:.5}
+@media(max-width:460px){
+ #panel .invites button{padding-inline:6px}
+ .duelLink .pair,#replyPost .replyFoot:has(#readyBell){gap:5px}
+ #panel .duelLink .pair button{font-size:15px}
+ #replyPost .replyFoot:has(#readyBell) button{font-size:10px;letter-spacing:.04em}
+}
 #panel .invites input{min-width:0;flex:1;font:14px Plex,monospace;padding:11px;background:#06131b7a;color:#c4d7de}
 #panel .invites button{margin:0;width:auto;height:42px;justify-content:center;font-size:18px;padding:0 20px}
+.duelLink .opt{justify-content:center;white-space:nowrap}
+@media(max-height:560px) and (orientation:landscape){
+ #panel:has(#hostRules){padding:12px 16px;font-size:16px}
+ #panel:has(#hostRules) h3{margin:6px 0 0;font-size:17px}
+ #panel:has(#hostRules) p{margin:5px 0;line-height:1.25}
+ #panel:has(#hostRules) .players{padding:9px}
+ #panel:has(#hostRules) .players strong{font-size:20px}
+ #panel:has(#hostRules) #go{height:43px;margin-top:5px;font-size:21px}
+ #panel:has(.duelLink){width:min(820px,96vw);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 18px;align-items:center}
+ #panel:has(.duelLink)>.row{grid-column:1/-1}
+ .duelLink{grid-column:2;grid-row:2/5;min-width:0}
+ #panel .duelLink .pair{gap:5px}
+ #panel .duelLink button{font-size:clamp(14px,2.5vw,17px);padding-block:8px}
+ #panel .duelLink input{padding:9px}
+}
 .partyFoot{margin-top:16px;justify-content:space-between;border-top:1px solid #b0c7db33;padding-top:16px}
 .partyFoot #ready{font:15px/1.4 system-ui,sans-serif;color:#c6d5dd;margin:0;min-height:0}
 #panel .partyFoot button{width:35%;flex-shrink:0;margin:0;font-size:22px}
@@ -742,6 +766,13 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  .partyFoot{padding-top:10px;display:block}
  .partyFoot #ready{font-size:13px;margin-bottom:9px}
  #panel .partyFoot button{width:100%;height:44px}
+}
+@media(max-width:375px){
+ .invites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #panel .invites input{grid-column:1/-1;padding:6px 10px}
+ #panel .invites button{padding:0 3px;height:36px}
+ .invites:not(:has(#share)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .seat,.emptySeat{height:49px}
 }
 @media(min-width:566px) and (max-height:560px){
  #panel:has(.lounge){padding:12px 16px}
@@ -1187,6 +1218,14 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #replyPost .replyFoot{margin-top:.22em}
  #replyPost .seal{margin-right:19px;font-size:24px}
  #replyPost .locator{padding-right:32px}
+}
+@media(max-height:371px) and (orientation:landscape){
+ #replyPost:has(#goDuet){padding-block:9px;font-size:14px}
+ #replyPost:has(#goDuet) .seal{display:none}
+ #replyPost:has(#goDuet) .singers{padding-block:5px;margin:6px 0}
+ #replyPost:has(#goDuet) p{margin:4px 0}
+ #replyPost #goDuet{margin-top:3px}
+ #replyPost #url{padding-block:6px}
 }
 @media (max-width:440px){
  #replyPost .seal{font-size:19px}

@@ -1,12 +1,14 @@
 import { lineup, partySize } from './party-rules.js'
 import { arenas } from './arenas.js'
 import { crest } from './badges.js'
+import { offerAlert, checkAlert } from './attention.js'
 const $ = (id) => document.getElementById(id)
 
 export function inviteButtons(url, text) {
   $('url').value = url
   $('url').onclick = () => $('url').select()
   const button = $('copy')
+  offerAlert(button)
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(url)
@@ -105,6 +107,7 @@ export function lounge(
     $('manage').onclick = manage
     $('rotate').onclick = () => party.nextMap()
     inviteButtons(party.url, 'Join my private party in Crossfall')
+    checkAlert(party.canStart && !party.offline)
   }
   $('go').onclick = go
   let last,
