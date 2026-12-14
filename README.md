@@ -2,7 +2,7 @@
 
 **A first-person arena shooter for up to six friends. Eleven maps, including Rosewater. Twenty stages in Gun Game.**
 
-[**Download latest**](#download-the-latest-build) ([HTML · 3.7 MiB](play/Crossfall.html?raw=1) · [Mac · 3.8 MiB](play/Crossfall-Mac-arm64.zip?raw=1) · [Windows · 5.2 MiB](play/Crossfall-Windows-x64.zip?raw=1) · [PWA · 2.3 MiB](play/Crossfall-PWA.zip?raw=1)) · [Watch the 22-second trailer](play/Crossfall.mp4?raw=1) ([Captions](play/Crossfall.vtt)) · [Play with friends](#play-with-friends)
+[**Play online now →**](https://crossfall-game.vercel.app) · [**Download by OS**](#play-or-download-by-os) ([HTML · 3.8 MiB](play/Crossfall.html?raw=1) · [Mac · 3.8 MiB](play/Crossfall-Mac-arm64.zip?raw=1) · [Windows · 5.2 MiB](play/Crossfall-Windows-x64.zip?raw=1) · [PWA · 2.3 MiB](play/Crossfall-PWA.zip?raw=1)) · [Watch the 22-second trailer](play/Crossfall.mp4?raw=1) ([Captions](play/Crossfall.vtt)) · [Play with friends](#play-with-friends)
 
 You’re tied at 19 in **Night Line**. The train rumbles overhead. Then you hear a pair of footsteps in the rain.
 
@@ -13,16 +13,17 @@ You’re tied at 19 in **Night Line**. The train rumbles overhead. Then you hear
   </picture>
 </a>
 
-## Download the latest build
+## Play or download by OS
 
-Every download below includes the latest eleven-arena build (**Rosewater** plus the original ten arenas), 20-stage Gun Game Marathon, offline bots, and synthesized stereo sound — no account required.
+Every option below runs the full eleven-arena build (**Rosewater** + 10 arenas, 20-stage Gun Game Marathon, offline bots, and synthesized stereo sound) — no account required.
 
-| Version | Download | Size | How to save and open |
+| Platform | Easiest way to play | Size | Simple steps |
 | --- | --- | ---: | --- |
-| **Browser · Single HTML** *(recommended)* | [Direct file](play/Crossfall.html?raw=1) · [File page](play/Crossfall.html) | 3.7 MiB | Open the **File page** and click **Download raw file** (or right-click **Direct file → Save Link As…**), then open `Crossfall.html` in Chrome or any WebGL 2 browser. Works offline and for 1v1 duels. |
-| **Web app · PWA** | [Download ZIP](play/Crossfall-PWA.zip?raw=1) | 2.3 MiB | Unzip, [serve the extracted folder once](GUIDE.md#install-the-web-app), and install from Chrome or Edge to launch offline from your apps. |
-| **Mac · Apple silicon** | [Download ZIP](play/Crossfall-Mac-arm64.zip?raw=1) | 3.8 MiB | Unzip and open **Crossfall.app** (uses macOS WebKit). Locally signed test build — if macOS blocks the first launch, right-click **Crossfall.app → Open**. |
-| **Windows · x64** | [Download ZIP](play/Crossfall-Windows-x64.zip?raw=1) | 5.2 MiB | Extract **both files** (`Crossfall.exe` and `WebView2Loader.dll`) into the same folder, then launch **Crossfall.exe** (requires WebView2). Unsigned test build. |
+| **Any OS · Instant web** *(recommended)* | [**crossfall-game.vercel.app**](https://crossfall-game.vercel.app) | 0 B | Open in Chrome, Safari, Edge, or Firefox (WebGL 2). Works for solo, bots, Free roam, and **1v1 Direct duels** via code exchange. |
+| **macOS** | [Offline HTML](play/Crossfall.html?raw=1) or [Mac App ZIP](play/Crossfall-Mac-arm64.zip?raw=1) | 3.8 MiB | **Zero warnings:** double-click `Crossfall.html` in Chrome/Safari. **Native app (Apple silicon):** unzip, then **Right-click → Open** on `Crossfall.app` the first time (macOS Gatekeeper prompts once for locally signed builds). |
+| **Windows** | [Offline HTML](play/Crossfall.html?raw=1) or [Windows ZIP](play/Crossfall-Windows-x64.zip?raw=1) | 3.8 / 5.2 MiB | **Zero warnings:** double-click `Crossfall.html` in Chrome or Edge. **Native app (x64):** extract **both** `Crossfall.exe` and `WebView2Loader.dll` into the same folder; if SmartScreen appears, click **More info → Run anyway**. |
+| **Linux / Chromebook** | [Offline HTML](play/Crossfall.html?raw=1) · [PWA ZIP](play/Crossfall-PWA.zip?raw=1) | 3.8 / 2.3 MiB | Open `Crossfall.html` directly in Chrome, Firefox, or Chromium — works completely offline. |
+| **Phone / Tablet** | [**crossfall-game.vercel.app**](https://crossfall-game.vercel.app) | 0 B | Open in mobile Chrome or Safari; touch controls and Bluetooth controllers work out of the box. |
 
 The Mac and Windows packages use **Tauri** and your system web engine instead of bundling Chromium. The Mac app is locally signed without notarization; the Windows build is unsigned and still needs a Windows hardware playtest. If your OS blocks an app download, use the [single HTML file](play/Crossfall.html).
 
@@ -58,10 +59,20 @@ Pick the setup that fits your group:
 
 Exchange codes privately — a direct peer-to-peer connection can reveal your IP address to your friend. [Connection guide](GUIDE.md#connections-and-privacy)
 
-### 2–6 friends in a Party (shared server)
+### 2–6 friends in a Party (any network via Cloudflare Tunnel)
 
-1. Open the same Crossfall server URL in everyone’s browser (see [Run locally](#run-locally) to host with `npm run preview`).
-2. **Host:** choose **Play with friends → Party**, pick a map and mode (team up against bots, split into rival teams, or race through Gun Game), and share the private invite link.
+You don’t need to deploy a cloud server to play 6-player Party matches across different networks — tunnel your local preview with a free Cloudflare quick tunnel:
+
+```sh
+# Terminal 1 — start Crossfall locally on port 8731
+npm run preview
+
+# Terminal 2 — open a temporary public HTTPS link (no Cloudflare account needed)
+cloudflared tunnel --url http://localhost:8731 --http-host-header localhost:8731
+```
+
+1. Open the printed `https://*.trycloudflare.com` link in your browser.
+2. **Host:** choose **Play with friends → Party**, pick a map and mode (team up against bots, split into rival teams, or race through Gun Game), and send the private invite link to your friends anywhere.
 3. Optional: click **Notify me** before switching tabs to get one quiet alert when everyone is ready. If a friend reloads mid-match, their seat stays held for **20 seconds**. [Party guide](GUIDE.md#host-a-party)
 
 ![Six friends in a private party in Saffron](screens/party.jpg)
