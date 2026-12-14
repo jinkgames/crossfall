@@ -569,7 +569,7 @@ function train(root, updates) {
 // color and depth pass for the reflection forces an expensive store and reload
 // on tile-based GPUs. Keep Three's own reflected camera and oblique clipping.
 // margin covers the maximum vertical distortion in the sampling shader.
-function mirrorPlane(root, w, d, y, textureWidth, textureHeight, margin) {
+export function mirrorPlane(root, w, d, y, textureWidth, textureHeight, margin) {
   const plane = new Reflector(new T.PlaneGeometry(w, d), {
     textureWidth,
     textureHeight,

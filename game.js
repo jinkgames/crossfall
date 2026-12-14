@@ -2,7 +2,7 @@ import { titleScene } from './lantern.js'
 import { Roster } from './roster.js'
 import { callsign, historySize } from './progress.js'
 import { locker } from './locker.js'
-import { arenas } from './arenas.js'
+import { arenas, slug } from './arenas.js'
 import * as race from './race.js'
 import { weapons } from './armory.js'
 import { challenge, today, watch as stopwatch } from './circuit.js'
@@ -628,6 +628,16 @@ function init() {
       horizon.intensity = 1.046
       fill.color.set(0xfff3e6)
       fill.groundColor.set(0x9d7163)
+    }
+    if (arena === 10) {
+      scene.fog.color.set(0x605853)
+      scene.fog.density = 0.009
+      sun.position.set(16, 50, -9.5)
+      sun.intensity = 1.78
+      horizon.intensity = 0.87
+      fill.intensity = 0.94
+      fill.color.set(0xcdeaff)
+      fill.groundColor.set(0x866541)
     }
     blocks = level.blocks
   }
@@ -2186,6 +2196,7 @@ function route(p, x, z, y = 0) {
 // Classify the trail and carpet on contact. Keep the same surface on
 // the wire so both clients can use their own interpolated positions.
 function tread({ p, surface }) {
+  if (mapID === 10 && p.y < 0.14 && Math.abs(p.x) < 5 && Math.abs(p.z) < 11) return 'wet'
   if (mapID === 9 && surface === 'stone' && p.y < 0.1 && Math.max(Math.abs(p.x), Math.abs(p.z)) > 10.26)
     return 'carpet'
   return surface === 'grass' && pathDistance(p.x, p.z) < 1.2 ? 'dirt' : surface
@@ -2557,6 +2568,9 @@ function spawn(a, i) {
     }
     a.opening = false
     a.shield = 1.25
+  } else if (roaming && mapID === 10) {
+    a.p.set(0, 0, 10.67)
+    a.pitch = 0.116
   } else a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 24.04 + rnd() * 0.52) * s)
   if (party) {
     a.goal = a.p.clone()
@@ -5516,8 +5530,15 @@ async function openLink(seat) {
     const request = challenge(query)
     if (request) return openCircuit(request.stop, request.target)
     const run = query.get('gun')
+    const chosen = arenas.findIndex((arena) => slug(arena) === query.get('map'))
+    if (chosen >= 0) {
+      S.map = chosen
+      preview()
+    }
     if (run === '10' || run === '20') {
       S.mode = run === '20' ? 2 : 1
+    }
+    if (chosen >= 0 || run === '10' || run === '20') {
       refresh()
       setup()
     }

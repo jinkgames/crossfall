@@ -32,7 +32,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(x,y,k)=>x+(y-x)*k,sin=Math.
     src.slice(src.indexOf('let grid'), src.indexOf('function newAgent')) +
     src.slice(src.indexOf('function nextRound'), src.indexOf('function render()')) +
     `
-for(let m of [0,1,2,3,4,5,6,7,8,9]){
+for(let m of [0,1,2,3,4,5,6,7,8,9,10]){
  mapID=m
  let w=world(new T.Scene(),m)
  blocks=w.blocks;navigation()
@@ -81,7 +81,12 @@ for(let m of [0,1,2,3,4,5,6,7,8,9]){
  keys={KeyW:true,ShiftLeft:true};run(1)
  console.log('map',m,'one second sprint',24.5-me.p.z,me.energy)
  assert(Math.abs(me.energy-83)<.01)
- if(m===9){
+ if(m===10){
+   me.p.set(0,0,6);run(.2)
+   assert.equal(tread(me),'wet')
+   me.p.set(-7,0,7);run(.2)
+   assert.equal(tread(me),'stone')
+ }else if(m===9){
    assert.equal(tread(me),'carpet')
    me.p.set(0,0,5.2);run(.103)
    assert.equal(tread(me),'stone')

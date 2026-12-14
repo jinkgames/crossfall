@@ -512,6 +512,17 @@ function airPost() {
   }
 }
 function atmosphere(map) {
+  if (map === 10) {
+    const springs = [emitter(7), emitter(7)]
+    for (const { bus } of springs) {
+      trickle(bus, 0.78 + random() * 0.19, 0.57)
+      gust(bus, 0.12, 1740, 672, 0.47, 0.061)
+    }
+    scenery = (p, yaw) => {
+      springs[0].place(p, yaw, 0, 1.54, -12.9)
+      springs[1].place(p, yaw, 0, 1.54, 12.9)
+    }
+  }
   if (map === 9) scenery = airPost()
   if (map === 8) scenery = fruitYard()
   if (map === 7) scenery = geothermal()
@@ -932,7 +943,7 @@ export function air(on, map = zone) {
   running = on
   if (zone !== map && ctx) nextBuoy = ctx.currentTime + 2.5
   zone = map
-  indoors = map === 1
+  indoors = map === 1 || map === 10
   if (!ctx) return
   if (ctx.createConvolver) {
     const i = +indoors

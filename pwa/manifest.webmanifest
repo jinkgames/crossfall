@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Crossfall",
   "short_name": "Crossfall",
-  "description": "Play Elimination or race through Gun Game across ten arenas.",
+  "description": "Play Elimination or race through Gun Game across eleven arenas.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

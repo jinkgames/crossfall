@@ -265,7 +265,8 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #panel #returnSeat{margin-top:0;height:44px}
 }
 .scenery small{font-size:10px;color:#ffe1b7;margin-bottom:5px}
-#panel .pair:has([data-key=map]){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;container:maps/inline-size}
+#panel .pair:has([data-key=map]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;container:maps/inline-size}
+#panel .pair [data-key=map]:last-child{grid-column:span 2}
 #panel .pair [data-key=map].choice{padding:0;height:clamp(58px,8.5vh,75px);position:relative;overflow:hidden;align-items:flex-end;white-space:nowrap;background:#142229;font-size:clamp(13px,3.82cqi,16px)}
 [data-key=map] img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9;transition:opacity .2s;pointer-events:none}
 [data-key=map] span{position:relative;flex:1;background:linear-gradient(transparent,#071218ef 49%);text-shadow:0 1px 3px #000;line-height:1.02;padding:15px 0 5px;pointer-events:none}
@@ -457,7 +458,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 @media(min-width:568px) and (max-width:739px){
  #panel:has(.atlas){column-gap:10px;padding-inline:9px}
  #panel:has(.atlas) .pair{gap:4px}
- #panel .pair:has([data-key=map]){grid-template-columns:1fr 1fr 1.1fr 1.1fr 1fr}
+ #panel .pair:has([data-key=map]){grid-template-columns:repeat(4,minmax(0,1fr))}
  #panel .pair:has([data-key=size]),#panel .pair:has([data-key=diff]){container-type:inline-size}
  #panel:has(#solo) .pair .choice[data-key=diff]{padding-inline:0;font-size:clamp(12px,5cqi,16px)}
  #panel:has(#solo) .pair .choice[data-key=size]{padding-inline:0;font-size:clamp(13px,5.6cqi,17px)}

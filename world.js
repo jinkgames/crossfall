@@ -1,6 +1,7 @@
 import { caldera } from './caldera.js'
 import { flow } from './thermal.js'
 import { orchard, railbed } from './orchard.js'
+import { rosewater, tesserae, illuminate } from './rosewater.js'
 import { annex, carpet } from './annex.js'
 import { meridian } from './almanac.js'
 import { vesper } from './vesper.js'
@@ -287,7 +288,9 @@ export function warmWorld(arena) {
 export function world(scene, arena, cheap = false) {
   while (warmWorld(arena)) {}
   const indoor = arena === 1
-  const floorArt = [null, markings, null, null, null, mosaic, meridian, flow, railbed, carpet][arena]
+  const floorArt = [null, markings, null, null, null, mosaic, meridian, flow, railbed, carpet, tesserae][
+    arena
+  ]
   let pavement
   const spans = []
   function wire(a, b, sag, r = 0.018) {
@@ -553,7 +556,8 @@ export function world(scene, arena, cheap = false) {
     gravel,
     rand,
   }
-  if (arena === 9) animate = annex(site)
+  if (arena === 10) animate = rosewater(site)
+  else if (arena === 9) animate = annex(site)
   else if (arena === 8) animate = orchard(site)
   else if (arena === 7) animate = caldera(site)
   else if (arena === 6) animate = vesper(site)
@@ -840,9 +844,22 @@ export function world(scene, arena, cheap = false) {
       const paint = floorArt && o.material.map === pavement ? floorMap : null
       finish(
         o.material,
-        ['', 'hall', 'grove', 'wet', 'port', 'sand', 'vesper', 'caldera', 'orchard', 'annex'][arena],
+        [
+          '',
+          'hall',
+          'grove',
+          'wet',
+          'port',
+          'sand',
+          'vesper',
+          'caldera',
+          'orchard',
+          'annex',
+          'rosewater',
+        ][arena],
         paint,
       )
+      if (arena === 10) illuminate(o.material, root.userData.roseWindow)
     }
   const ceilings = overhangs.map((o) => new T.Box3().setFromObject(o))
   return { blocks, root, animate, ceilings }
