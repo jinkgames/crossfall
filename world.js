@@ -13,7 +13,7 @@ import { markings, workshop } from './foundry.js'
 import { freight, panels } from './cargo.js'
 import { district } from './districts.js'
 import { grove, forestFloor } from './grove.js'
-import { finish, noiseTiles } from './finish.js'
+import { finish, noiseTiles, derivePBRMaps } from './finish.js'
 import { landscape, seedGen, treeTiles } from './terrain.js'
 import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -92,10 +92,47 @@ export function bake(root, lit = true, edges = lit) {
       color = make('color', 3)
     const skin = root.userData.rigged ? make('armIndex', 1) : null
     const edge = edges ? make('margin', 4) : null
+    const crevice = edges ? make('crevice', 1) : null
+    // Spatial hash of substantial neighbor AABBs for fast baked vertex AO (<2ms/arena).
+    const gridW = 16,
+      gridH = 16,
+      cells = crevice ? Array.from({ length: gridW * gridH }, () => []) : null
+    const boxes = crevice ? [] : null
+    if (crevice) {
+      const b = new T.Box3()
+      for (let pi = 0; pi < parts.length; pi++) {
+        const part = parts[pi]
+        const g = part.geometry
+        if (!g.boundingBox) g.computeBoundingBox()
+        b.copy(g.boundingBox).applyMatrix4(part.matrixWorld)
+        const sx = b.max.x - b.min.x,
+          sy = b.max.y - b.min.y,
+          sz = b.max.z - b.min.z
+        // Skip tiny trim slivers so only real structural masses cast architectural crevice AO.
+        if ((sx > 0.22) + (sy > 0.22) + (sz > 0.22) < 2) continue
+        const rec = {
+          pi,
+          minX: b.min.x,
+          minY: b.min.y,
+          minZ: b.min.z,
+          maxX: b.max.x,
+          maxY: b.max.y,
+          maxZ: b.max.z,
+        }
+        boxes.push(rec)
+        const gx0 = Math.max(0, Math.min(gridW - 1, Math.floor(((b.min.x - 0.65 + 32) / 64) * gridW)))
+        const gx1 = Math.max(0, Math.min(gridW - 1, Math.floor(((b.max.x + 0.65 + 32) / 64) * gridW)))
+        const gz0 = Math.max(0, Math.min(gridH - 1, Math.floor(((b.min.z - 0.65 + 40) / 80) * gridH)))
+        const gz1 = Math.max(0, Math.min(gridH - 1, Math.floor(((b.max.z + 0.65 + 40) / 80) * gridH)))
+        for (let gz = gz0; gz <= gz1; gz++)
+          for (let gx = gx0; gx <= gx1; gx++) cells[gz * gridW + gx].push(rec)
+      }
+    }
     const index = vertices >= 65535 ? new Uint32Array(indices) : new Uint16Array(indices)
     let base = 0,
       cursor = 0
-    for (const part of parts) {
+    for (let pi = 0; pi < parts.length; pi++) {
+      const part = parts[pi]
       const g = part.geometry,
         a = g.attributes,
         src = g.index?.array,
@@ -122,7 +159,42 @@ export function bake(root, lit = true, edges = lit) {
           } else edge.fill(1, 4 * at, 4 * at + 4)
         }
         p.applyMatrix4(part.matrixWorld).toArray(pos, at * 3)
-        n.applyNormalMatrix(normalMatrix).toArray(normal, at * 3)
+        n.applyNormalMatrix(normalMatrix).normalize().toArray(normal, at * 3)
+        if (crevice) {
+          let ao = 0
+          const wx = p.x,
+            wy = p.y,
+            wz = p.z
+          const nx = n.x,
+            ny = n.y,
+            nz = n.z
+          // Floor-joint grounding (y ~= 0) & underside overhang occlusion
+          if (wy > -0.02 && wy < 0.52 && Math.abs(ny) < 0.72) {
+            const t = 1 - wy / 0.52
+            ao += t * t * 0.46
+          }
+          if (ny < -0.3) ao += -ny * 0.28
+          // Architectural neighbor crevice AO
+          const px = wx + nx * 0.14,
+            py = wy + ny * 0.14,
+            pz = wz + nz * 0.14
+          const gx = Math.max(0, Math.min(gridW - 1, Math.floor(((px + 32) / 64) * gridW)))
+          const gz = Math.max(0, Math.min(gridH - 1, Math.floor(((pz + 40) / 80) * gridH)))
+          const bucket = cells[gz * gridW + gx]
+          for (let k = 0; k < bucket.length; k++) {
+            const rec = bucket[k]
+            if (rec.pi === pi) continue
+            const dx = px < rec.minX ? rec.minX - px : px > rec.maxX ? px - rec.maxX : 0
+            const dy = py < rec.minY ? rec.minY - py : py > rec.maxY ? py - rec.maxY : 0
+            const dz = pz < rec.minZ ? rec.minZ - pz : pz > rec.maxZ ? pz - rec.maxZ : 0
+            const d2 = dx * dx + dy * dy + dz * dz
+            if (d2 < 0.34) {
+              ao += (1 - Math.sqrt(d2) / 0.583) * 0.44
+              if (ao >= 0.84) break
+            }
+          }
+          crevice[at] = ao > 0.84 ? 0.84 : ao
+        }
         if (!a.color) part.material.color.toArray(color, at * 3)
       }
       if (src) for (let i = 0; i < src.length; i++) index[cursor++] = base + src[i]
@@ -248,7 +320,25 @@ function surface(base, kind) {
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.anisotropy = 4
   map.colorSpace = T.SRGBColorSpace
-  return new T.MeshStandardMaterial({ map })
+  // Derive matching procedural Sobel normalMap + roughnessMap at startup (0 bytes on disk).
+  const pbrParams =
+    kind === 2
+      ? { strength: 3.4, roughMin: 0.36, roughMax: 0.72 }
+      : kind === 3
+        ? { strength: 3.1, roughMin: 0.5, roughMax: 0.94 }
+        : kind === 4
+          ? { strength: 3.6, roughMin: 0.58, roughMax: 0.98 }
+          : kind === 0
+            ? { strength: 2.5, roughMin: 0.56, roughMax: 0.94 }
+            : { strength: 2.8, roughMin: 0.52, roughMax: 0.92 }
+  const derived = derivePBRMaps(c, pbrParams)
+  const opts = { map }
+  if (derived) {
+    opts.normalMap = derived.normalMap
+    opts.normalScale = new T.Vector2(kind === 2 || kind === 4 ? 0.95 : 0.78, kind === 2 || kind === 4 ? 0.95 : 0.78)
+    opts.roughnessMap = derived.roughnessMap
+  }
+  return new T.MeshStandardMaterial(opts)
 }
 let concrete, gravel, siding, wood, brick, steelTex, cargo
 // Prepare the selected arena one tile or strip per menu frame. If Play

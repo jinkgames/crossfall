@@ -580,9 +580,11 @@ export function mirrorPlane(root, w, d, y, textureWidth, textureHeight, margin) 
   plane.position.y = y
   const target = plane.getRenderTarget()
   target.texture.type = T.UnsignedByteType
+  plane.userData.target = target
   const reflect = plane.onBeforeRender.bind(plane)
   plane.onBeforeRender = () => {}
-  root.userData.reflect = (renderer, scene, camera) => {
+  root.userData.reflect = (renderer, scene, camera, skip = false) => {
+    if (skip) return
     camera.updateMatrixWorld()
     plane.updateWorldMatrix(true, false)
     // The mirror flips X, so its vertical texture coordinate still
@@ -640,25 +642,40 @@ function weather(root, cheap, updates, bridge) {
      vec4 fine=texture2D(grit,asphalt*.67);
      vec2 edge=abs(asphalt)-roof.xz;
      float openSky=smoothstep(-.24,.14,max(edge.x,edge.y));
-     // Carried-in water stays glossy near the rim, then thins out.
-     float wet=smoothstep(.47,.71,n.r+.21*fine.r)*mix(.37,1.,smoothstep(-1.3,.18,max(edge.x,edge.y)));
+     // Standing rainwater puddles vs damp micro-rough asphalt.
+     float wetness=n.r+.22*fine.r;
+     float carried=mix(.35,1.,smoothstep(-1.3,.18,max(edge.x,edge.y)));
+     float wet=smoothstep(.44,.70,wetness)*carried;
+     float puddle=smoothstep(.57,.73,wetness)*openSky;
+     vec3 worldPt=vec3(asphalt.x,.009,-asphalt.y);
+     vec3 eye=normalize(cameraPosition-worldPt);
+     float dist=length(cameraPosition-worldPt);
+     float distAtten=1./(1.+dist*.045);
+     float fresnel=.12+.88*pow(1.-max(eye.y,0.),3.6);
      vec2 ripple=texture2D(grit,asphalt*.31+vec2(.024,-.037)*clock).ba-.5;
-     vec2 bend=(.53*ripple+.62*(fine.ba-.5)+.47*(n.ba-.5))*(.035-.022*wet);
+     vec2 bend=(.46*ripple+.54*(fine.ba-.5)+.38*(n.ba-.5))*(.032-.024*puddle)*distAtten;
      float local=1.-smoothstep(.028,.21,length(fwidth(asphalt)));
      vec2 impact=vec2(0.);
      if(local>.001 && openSky>0.){
        impact=openSky*(splashes(asphalt*1.64)+splashes(asphalt*2.71+vec2(.15,.71)));
-       bend+=impact*local*.017*(.43+.57*wet);
+       bend+=impact*local*.019*(.38+.62*wet);
      }
-     vec2 uv=vUv.xy/vUv.w+bend;
-     vec3 col=texture2D(tDiffuse,uv).rgb;
-     col+=texture2D(tDiffuse,uv+bend*.54).rgb;
-     col+=texture2D(tDiffuse,uv-bend*.54).rgb;
+     vec2 baseUV=clamp(vUv.xy/vUv.w+bend,.002,.998);
+     float spread=mix(.009,.0018,puddle)*distAtten;
+     vec3 col=texture2D(tDiffuse,baseUV).rgb*.36;
+     col+=texture2D(tDiffuse,clamp(baseUV+vec2(spread,0.),.002,.998)).rgb*.16;
+     col+=texture2D(tDiffuse,clamp(baseUV-vec2(spread,0.),.002,.998)).rgb*.16;
+     col+=texture2D(tDiffuse,clamp(baseUV+vec2(0.,spread*1.4),.002,.998)).rgb*.16;
+     col+=texture2D(tDiffuse,clamp(baseUV-vec2(0.,spread*1.4),.002,.998)).rgb*.16;
+     // Crisp puddle specular sparkle from neon & amber streetlamps
+     float glint=pow(max(0.,1.-length(bend*38.)),6.)*puddle*fresnel;
      // The cab lights reach the street just ahead of the leading car.
      vec2 beam=vec2(asphalt.x-train.x+8.,-asphalt.y-train.z)*vec2(.24,.33);
      float pool=openSky*max(0.,1.-.35*dot(beam,beam));
-     vec3 light=vec3(.29,.19,.083)*pool*pool;
-     gl_FragColor=vec4(col*.31+light+local*abs(impact.y)*vec3(.095,.158,.22),.14+.39*wet);
+     vec3 light=vec3(.31,.20,.085)*pool*pool;
+     vec3 refl=col*(.62+.72*fresnel)*(1.+glint*.25);
+     float alpha=clamp((.12+.44*wet+.28*puddle)*(.55+.62*fresnel),.08,.86);
+     gl_FragColor=vec4(refl+light+local*abs(impact.y)*vec3(.12,.21,.29)*(.5+.5*puddle),alpha);
      #include <colorspace_fragment>
    }`
   const count = cheap ? 630 : 2000

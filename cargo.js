@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { derivePBRMaps } from './finish.js'
 
 // Four faces share a single texture and material batch. Dark lips and small
 // gutters keep neighbouring markings out of lower mip levels.
@@ -93,7 +94,14 @@ export function* freight() {
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  return new T.MeshStandardMaterial({ map })
+  const derived = derivePBRMaps(c, { strength: 3.0, roughMin: 0.52, roughMax: 0.95 })
+  const opts = { map }
+  if (derived) {
+    opts.normalMap = derived.normalMap
+    opts.normalScale = new T.Vector2(0.85, 0.85)
+    opts.roughnessMap = derived.roughnessMap
+  }
+  return new T.MeshStandardMaterial(opts)
 }
 
 export function panels(mesh, variant) {

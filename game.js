@@ -639,6 +639,7 @@ function init() {
       fill.color.set(0xcdeaff)
       fill.groundColor.set(0x866541)
     }
+    scene.userData.baseFog = scene.fog.density
     blocks = level.blocks
   }
   // A replay can reuse the scenery. Its shaders must keep reading the
@@ -647,7 +648,7 @@ function init() {
   if (relight) level.light = lamplight(level.root, !!story)
   if (rebuild || relight) composer.prepare(S.quality !== 1 && S.lens)
   if (rebuild) {
-    composer.bake(blocks)
+    composer.bake(blocks, arena, level.root)
     level.animate?.(weatherTime)
     mapID = arena
     navigation()
@@ -3962,7 +3963,13 @@ function paint(dt) {
     lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
   } else lensWater = 0
   damp.value = mapID === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0
-  level.root.userData.reflect?.(renderer, scene, cam)
+  // Reduce flat uniform FogExp2 when analytical height fog is active in the HDR compositor,
+  // keeping full FogExp2 as a graceful fallback on Fast/software WebGL paths.
+  if (scene.userData.baseFog != null) {
+    const heightFogActive = composer.supported && S.quality !== 1 && !!S.lens && !mobile && !skipCinema
+    scene.fog.density = scene.userData.baseFog * (heightFogActive ? 0.36 : 1)
+  }
+  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1)
   // The full silhouette still belongs in shadows and wet reflections.
   if (boots) me.head.visible = me.arms.visible = false
   composer.draw(
