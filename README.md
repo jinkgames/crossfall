@@ -1,8 +1,8 @@
 # Crossfall
 
-**A first-person arena shooter for up to six friends. Eleven maps. Twenty stages in Gun Game.**
+**A first-person arena shooter for up to six friends. Eleven maps, including Rosewater. Twenty stages in Gun Game.**
 
-[**Download the game** · HTML, 3.7 MiB](play/Crossfall.html?raw=1) · [Watch the 22-second trailer with sound](play/Crossfall.mp4?raw=1) · [Captions](play/Crossfall.vtt) · [Install the app](#install-the-app) · [Play with friends](#play-with-friends)
+[**Download latest**](#download-the-latest-build) ([HTML · 3.7 MiB](play/Crossfall.html?raw=1) · [Mac · 3.8 MiB](play/Crossfall-Mac-arm64.zip?raw=1) · [Windows · 5.2 MiB](play/Crossfall-Windows-x64.zip?raw=1) · [PWA · 2.3 MiB](play/Crossfall-PWA.zip?raw=1)) · [Watch the 22-second trailer](play/Crossfall.mp4?raw=1) ([Captions](play/Crossfall.vtt)) · [Play with friends](#play-with-friends)
 
 You’re tied at 19 in **Night Line**. The train rumbles overhead. Then you hear a pair of footsteps in the rain.
 
@@ -13,49 +13,65 @@ You’re tied at 19 in **Night Line**. The train rumbles overhead. Then you hear
   </picture>
 </a>
 
-## Start playing
+## Download the latest build
 
-[Save Crossfall.html](play/Crossfall.html?raw=1) and open it in Chrome or another WebGL 2 browser. If GitHub shows the file page, choose **Download raw file**. The one file includes every map, the bots and the sound. You can play offline without an account.
+Every download below includes the latest eleven-arena build (**Rosewater** plus the original ten arenas), 20-stage Gun Game Marathon, offline bots, and synthesized stereo sound — no account required.
 
-- **Gun Game** · Choose **Match setup → Gun Game → Marathon**. Try Vesper with Rookie bots. Each elimination takes you to a different gun, from Firefly to Crown. First to clear all twenty wins. **Classic** is a ten-stage sprint with one last Edge tag.
-- **Elimination** · Choose **Play now** for a five-on-five match at Alder Mill. You get one life each round. First team to four rounds wins.
-- **Free roam** · Pick a map in **Match setup** and explore it without a timer or opponents. Press **H** for Photo mode.
+| Version | Download | Size | How to save and open |
+| --- | --- | ---: | --- |
+| **Browser · Single HTML** *(recommended)* | [Direct file](play/Crossfall.html?raw=1) · [File page](play/Crossfall.html) | 3.7 MiB | Open the **File page** and click **Download raw file** (or right-click **Direct file → Save Link As…**), then open `Crossfall.html` in Chrome or any WebGL 2 browser. Works offline and for 1v1 duels. |
+| **Web app · PWA** | [Download ZIP](play/Crossfall-PWA.zip?raw=1) | 2.3 MiB | Unzip, [serve the extracted folder once](GUIDE.md#install-the-web-app), and install from Chrome or Edge to launch offline from your apps. |
+| **Mac · Apple silicon** | [Download ZIP](play/Crossfall-Mac-arm64.zip?raw=1) | 3.8 MiB | Unzip and open **Crossfall.app** (uses macOS WebKit). Locally signed test build — if macOS blocks the first launch, right-click **Crossfall.app → Open**. |
+| **Windows · x64** | [Download ZIP](play/Crossfall-Windows-x64.zip?raw=1) | 5.2 MiB | Extract **both files** (`Crossfall.exe` and `WebView2Loader.dll`) into the same folder, then launch **Crossfall.exe** (requires WebView2). Unsigned test build. |
+
+The Mac and Windows packages use **Tauri** and your system web engine instead of bundling Chromium. The Mac app is locally signed without notarization; the Windows build is unsigned and still needs a Windows hardware playtest. If your OS blocks an app download, use the [single HTML file](play/Crossfall.html).
+
+Keep your progress when switching builds: [export your player file](GUIDE.md#move-a-player-between-devices) first, then import it in the new version. [Build the apps yourself](GUIDE.md#lightweight-desktop-app).
+
+### Ways to play
+
+- **Gun Game** · Choose **Match setup → Gun Game → Marathon**. Try **Rosewater** or **Vesper** with Rookie bots. Each elimination advances you to a different weapon, from Firefly to Crown. First to clear all twenty wins. **Classic** is a ten-stage sprint ending on an Edge tag.
+- **Elimination** · Choose **Play now** for a five-on-five match. One life per round; first team to four rounds wins.
+- **Free roam** · Pick any map in **Match setup** (try **Rosewater** for the stained-glass pool hall) and explore without a timer or opponents. Press **H** for Photo mode.
 
 ![The opening stage of a Gun Game Marathon at dusk in Vesper](screens/marathon.jpg)
 
-Move with **WASD** and look with the mouse. **P** pauses and **V** switches to a shoulder view. You can also [play with a controller](GUIDE.md#play-with-a-controller) or use touch controls.
-
-## Install the app
-
-| Download | Size | How to play |
-| --- | ---: | --- |
-| [Web app · PWA](play/Crossfall-PWA.zip?raw=1) | 2.3 MiB | [Serve the extracted folder once](GUIDE.md#install-the-web-app), then install from Chrome or Edge. Reopen from your apps offline. |
-| [Mac · Apple silicon](play/Crossfall-Mac-arm64.zip?raw=1) | 3.8 MiB | Unzip and open **Crossfall.app**. Uses the Mac’s WebKit. |
-| [Windows · x64](play/Crossfall-Windows-x64.zip?raw=1) | 5.2 MiB | Extract **both files** into one folder. Start **Crossfall.exe** with WebView2 installed. |
-
-The two desktop downloads use **Tauri** and the web engine already on your computer. These are test builds. The Mac app has a local signature and no notarization. The Windows app is unsigned and still needs a Windows playtest. If your system blocks a download, try the [single HTML file](play/Crossfall.html?raw=1).
-
-Keep your progress when switching versions. [Export your player file](GUIDE.md#move-a-player-between-devices) first, then import it on the new device. [Build the apps yourself](GUIDE.md#lightweight-desktop-app).
+Move with **WASD** and look with the mouse. **P** pauses, **V** switches to a shoulder view, and **H** toggles Photo mode in Free roam. You can also [play with a controller](GUIDE.md#play-with-a-controller) or use touch controls.
 
 ## Play with friends
 
-| Who’s playing? | Where to start |
-| --- | --- |
-| Two friends with the HTML download | Open the game in Chrome on both computers and choose **Play with friends**. One picks **Host duel**, the other **Join with code**. |
-| Two to six friends on a shared server | Choose **Play with friends → Party**. Send the private link. Team up against bots, split into rival teams or race through Gun Game. |
+Pick the setup that fits your group:
 
-**Joining a duel** · The guest pastes the host code and sends the reply back. The host pastes the reply and chooses **Connect**. The guest selects **Ready up**, then the host starts. Check that the six characters beside the arena name match. Exchange codes privately. A direct connection can reveal your IP address. [Connection guide](GUIDE.md#connections-and-privacy)
+| Group | What you need | Best for |
+| --- | --- | --- |
+| **2 friends (Direct duel)** | The downloaded [Crossfall.html](play/Crossfall.html) file in **Chrome** (no server needed) | Quick 1v1 Elimination or Gun Game with private codes |
+| **2 to 6 friends (Party)** | A shared Crossfall server ([Run locally](#run-locally) or a hosted Worker) | Group lobbies, team matches vs bots, split teams, or Gun Game with invite links and relay fallback |
 
-**Hosting a party** · Choose **Notify me** before switching tabs. You’ll get one alert when everyone is ready. A guest who refreshes has 20 seconds to return. [Party guide](GUIDE.md#host-a-party)
+### 1v1 Direct duel (no server required)
+
+1. Both players download [**Crossfall.html**](play/Crossfall.html) (**Download raw file**) and open it in **Chrome** (or Edge).
+2. Both choose **Play with friends**.
+3. **Host:** choose **Host duel**, pick the arena (including **Rosewater**) and mode (**Elimination**, **Classic**, or **Marathon**), copy the **Host code**, and send it privately to your friend.
+4. **Guest:** choose **Join with code**, paste the host code, check that the **six-character label** beside the arena name matches, and send the **Reply code** back.
+5. **Host:** paste the reply code and click **Connect**.
+6. **Guest** clicks **Ready up**, then **Host** starts the match.
+
+Exchange codes privately — a direct peer-to-peer connection can reveal your IP address to your friend. [Connection guide](GUIDE.md#connections-and-privacy)
+
+### 2–6 friends in a Party (shared server)
+
+1. Open the same Crossfall server URL in everyone’s browser (see [Run locally](#run-locally) to host with `npm run preview`).
+2. **Host:** choose **Play with friends → Party**, pick a map and mode (team up against bots, split into rival teams, or race through Gun Game), and share the private invite link.
+3. Optional: click **Notify me** before switching tabs to get one quiet alert when everyone is ready. If a friend reloads mid-match, their seat stays held for **20 seconds**. [Party guide](GUIDE.md#host-a-party)
 
 ![Six friends in a private party in Saffron](screens/party.jpg)
 
 <details>
-<summary>What if the codes don’t work?</summary>
+<summary>Troubleshooting connections</summary>
 
-Keep the host window open. If the reply belongs to another duel, send the current code again and paste the new reply. Older downloads can join without a label.
-
-If the devices can’t connect directly, try a shared browser room with relay support. For direct duels, two copies of the HTML played together in Chrome on our test Mac. Desktop connectivity varies with the web engine and local network permissions.
+- **Wrong or stale reply code:** keep the host window open while waiting. If a reply belongs to a different duel, send the current host code again and paste the new reply. Older HTML downloads can still join without the six-character label.
+- **Direct connection blocked:** some networks block peer-to-peer WebRTC. Switch to a shared browser room (**Party**), which automatically falls back to the built-in relay.
+- **Desktop app vs. browser:** two copies of `Crossfall.html` in Chrome are the verified path for direct code duels. Desktop app direct pairing varies with the system web engine and local network permissions.
 
 </details>
 
