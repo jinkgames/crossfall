@@ -2,6 +2,13 @@
 
 Continue [parsakhaz/crossfall](https://github.com/parsakhaz/crossfall) on [main](https://github.com/parsakhaz/crossfall/tree/main). Read this whole file and any repository instructions before editing. Fetch the branch and compare the current tip, open work and working tree with this handoff. The original baseline is `62ae667`. The [public game](https://crossfall-spillway.parsakhaz.chatgpt.site/) is the earlier release. Development works locally without hosting credentials. Keep the repository private. The owner authorized publishing this work to main. A public deployment requires a separate decision.
 
+## Rosewater · December 14, 2026
+
+- The [fourth photo in the reference post](https://x.com/Dimillian/status/2132153148768985162/photo/4) inspired a new palace bathhouse. The floral glass, brass arches, pearl fountains and stonework are built in `rosewater.js`. The same procedural ceiling texture projects onto the architecture. The shallow water shares the clipped reflector with Night Line and Sunport.
+- [Open Rosewater](http://localhost:8731/?map=rosewater) and choose **Free roam** for the pool view. Press **H** for Photo mode. [Marathon](http://localhost:8731/?map=rosewater&gun=20) goes straight to setup. Map links accept the arena slug. The existing ten stops and both sets of Daily Circuit times are unchanged.
+- Rosewater is ID 10. Preserve the order in `arenas.js`. Use `screens/rosewater.jpg` for comparison. The player can cross the shallows, with wet footsteps in the pool and stone on the deck. Positional water loops come from both ends. Check the far fountain, the reflection and the ceiling when changing the light direction.
+- Verified the picker, Free roam, Marathon and Elimination in Pane. Fixed a stale preview on direct links and fountain clipping at the initial Free roam position. The gameplay and renderer suites and the 250-room local simulation passed. Physical mobile performance, Windows play and cross-device matches on this map remain unverified.
+
 ## Arena trailer and lightweight downloads · December 13, 2026
 
 - The owner asked to leave Story out of the preview. The [22-second trailer](play/Crossfall.mp4), [captions](play/Crossfall.vtt), animated README and still fallback focus on arena play. Keep Story, Sky Mail, profiles and their controls in the game. The full [guide](GUIDE.md) covers them.
@@ -55,7 +62,8 @@ Open [the preview](http://localhost:8731/) in two tabs. Try [Marathon](http://lo
 | Character rigs, poses and first-person models | `models.js`, `animateActor` and `render` in `game.js` |
 | GPU rendering | `scripts/renderer.cpp`, `cinema.js`, `finish.js`, `sun.js` |
 | Scenery and geometry | `world.js`, `cargo.js`, `terrain.js`, `grove.js`, `flora.js`, `districts.js`, `coast.js` |
-| Arena list and the five new locations | `arenas.js`, `saffron.js`, `vesper.js`, `caldera.js`, `orchard.js`, `annex.js` |
+| Arena list and the palace baths | `arenas.js`, `rosewater.js`, `districts.js`, `world.js` |
+| Five additional locations | `arenas.js`, `saffron.js`, `vesper.js`, `caldera.js`, `orchard.js`, `annex.js` |
 | Story title, animated preview and Pip’s greeting | `lantern.js`, `railway.js`, `turntable.js` |
 | Story chapters and checkpoints | `journey.js`, `dispatches.js`, `delivery.js`, `journal.js`, `post-hud.js`, `guide-bird.js` |
 | Sky Mail side story and two-player rooms | `sky-mail.js`, `sky-swim.js`, `sky-whale.js`, `duet.js`, `link.js` |

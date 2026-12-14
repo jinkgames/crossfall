@@ -1,6 +1,6 @@
 # Crossfall
 
-**A first-person arena shooter for up to six friends. Ten maps. Twenty stages in Gun Game.**
+**A first-person arena shooter for up to six friends. Eleven maps. Twenty stages in Gun Game.**
 
 [**Download the game** · HTML, 3.7 MiB](play/Crossfall.html?raw=1) · [Watch the 22-second trailer with sound](play/Crossfall.mp4?raw=1) · [Captions](play/Crossfall.vtt) · [Install the app](#install-the-app) · [Play with friends](#play-with-friends)
 
@@ -29,8 +29,8 @@ Move with **WASD** and look with the mouse. **P** pauses and **V** switches to a
 
 | Download | Size | How to play |
 | --- | ---: | --- |
-| [Web app · PWA](play/Crossfall-PWA.zip?raw=1) | 2.2 MiB | [Serve the extracted folder once](GUIDE.md#install-the-web-app), then install from Chrome or Edge. Reopen from your apps offline. |
-| [Mac · Apple silicon](play/Crossfall-Mac-arm64.zip?raw=1) | 3.7 MiB | Unzip and open **Crossfall.app**. Uses the Mac’s WebKit. |
+| [Web app · PWA](play/Crossfall-PWA.zip?raw=1) | 2.3 MiB | [Serve the extracted folder once](GUIDE.md#install-the-web-app), then install from Chrome or Edge. Reopen from your apps offline. |
+| [Mac · Apple silicon](play/Crossfall-Mac-arm64.zip?raw=1) | 3.8 MiB | Unzip and open **Crossfall.app**. Uses the Mac’s WebKit. |
 | [Windows · x64](play/Crossfall-Windows-x64.zip?raw=1) | 5.2 MiB | Extract **both files** into one folder. Start **Crossfall.exe** with WebView2 installed. |
 
 The two desktop downloads use **Tauri** and the web engine already on your computer. These are test builds. The Mac app has a local signature and no notarization. The Windows app is unsigned and still needs a Windows playtest. If your system blocks a download, try the [single HTML file](play/Crossfall.html?raw=1).
@@ -78,10 +78,14 @@ The game exported this card after ten scripted wins. The total adds the fastest 
 
 ## Explore Crossfall
 
+**Rosewater** · Enter the palace baths under a stained-glass rose. Cut through the shallow water or follow the columns into the side galleries. In **Free roam**, you start at the pool’s edge. Press **H** to hide the HUD.
+
+![Daylight through the flowered glass roof reflects in the shallow pool at Rosewater](screens/rosewater.jpg)
+
 Choose **Match setup → Free roam** to walk the maps without a clock or opponents. Put on headphones. Follow the bells up to Vesper’s telescope or the sound of the surf down to Sunport. [Listen to a 20-second walk in stereo](play/Crossfall-stereo.wav)
 
 <details>
-<summary>All ten arenas in pictures</summary>
+<summary>The other ten arenas in pictures</summary>
 
 | | |
 | --- | --- |
@@ -131,7 +135,7 @@ npm test
 npm run preview
 ```
 
-[Open Crossfall](http://localhost:8731/) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10)
+[Open Crossfall](http://localhost:8731/) · [Rosewater](http://localhost:8731/?map=rosewater) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10)
 
 Use two tabs to try a room locally. The preview stores profiles in a private SQLite file. A party across computers needs a server everyone can reach. The [public preview](https://crossfall-spillway.parsakhaz.chatgpt.site/) still runs the earlier five-arena build.
 
