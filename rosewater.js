@@ -170,35 +170,123 @@ export function tesserae(a, rand) {
   }
 }
 
-function bath(root, cheap) {
+function bath(root, cheap, glass) {
   const pool = mirrorPlane(root, 10, 22, 0.136, cheap ? 320 : 896, cheap ? 180 : 504, 0.12)
   const m = pool.material
   m.transparent = true
   m.depthWrite = false
   m.uniforms.time = { value: 0 }
   m.uniforms.waves = { value: noiseTexture() }
+  m.uniforms.roseWindow = { value: glass }
   m.vertexShader =
     'varying vec2 basin;\n' + m.vertexShader.replace('void main() {', 'void main() {basin=position.xy;')
   m.fragmentShader = `
  varying vec4 vUv;
  varying vec2 basin;
- uniform sampler2D tDiffuse,waves;
+ uniform sampler2D tDiffuse,waves,roseWindow;
  uniform float time;
  void main(){
    vec2 p=basin;
-   vec2 ripple=texture2D(waves,p*vec2(.094,.15)+vec2(.017,.026)*time).ba-.5;
-   ripple+=texture2D(waves,p*vec2(.31,.54)-vec2(.024,.013)*time).ba-.5;
+   vec3 worldPt=vec3(p.x,.136,-p.y);
+   vec3 toEye=cameraPosition-worldPt;
+   float dist=length(toEye);
+   vec3 eye=toEye/max(dist,.001);
+   float calm=1./(1.+dist*.065);
+   // Layered slow swell + counter-drifting ripples + concentric fountain rings (smooth, alias-free).
+   vec2 r1=texture2D(waves,p*vec2(.062,.092)+vec2(.012,.018)*time).ba-.5;
+   vec2 r2=texture2D(waves,p*vec2(.16,.24)-vec2(.017,.011)*time).ba-.5;
+   vec2 r3=texture2D(waves,p*vec2(.36,.48)+vec2(-.021,.014)*time).ba-.5;
    float d=length(vec2(p.x,11.-abs(p.y)));
-   ripple.y+=.18*sin(19.*d-4.*time)/(1.+d*.38);
-   vec2 uv=clamp(vUv.xy/vUv.w+ripple*vec2(.025,.049),.001,.999);
-   vec3 sheen=texture2D(tDiffuse,uv).rgb;
-   vec3 eye=normalize(cameraPosition-vec3(p.x,.136,-p.y));
-   float f=pow(1.-max(eye.y,0.),3.);
-   vec3 water=mix(vec3(.009,.122,.115),sheen*vec3(.84,.99,.93),.52+.45*f);
-   water+=pow(max(0.,ripple.y+.29),8.)*vec3(.085,.174,.161);
-   gl_FragColor=vec4(water,.61+.36*f);
+   float ring=.14*sin(15.*d-3.8*time)/(1.+d*.42);
+   vec2 ripple=(r1*.72+r2*.42+r3*.18*calm);
+   ripple.y+=ring;
+   vec2 shift=ripple*vec2(.022,.038)*(.42+.58*calm);
+   vec2 uv=clamp(vUv.xy/vUv.w+shift,.002,.998);
+   // Soft 4-tap water reflection sample eliminates shimmer while preserving stained-glass brilliance.
+   vec2 blur=vec2(.0024,.0034)*(.5+.5*(1.-calm));
+   vec3 sheen=(texture2D(tDiffuse,uv).rgb*.46
+     +texture2D(tDiffuse,clamp(uv+vec2(blur.x,0.),.002,.998)).rgb*.18
+     +texture2D(tDiffuse,clamp(uv-vec2(blur.x,0.),.002,.998)).rgb*.18
+     +texture2D(tDiffuse,clamp(uv+vec2(0.,blur.y),.002,.998)).rgb*.18);
+   vec3 N=normalize(vec3(ripple.x*.19,1.,ripple.y*.23));
+   float ndv=max(dot(eye,N),0.);
+   float f=.04+.96*pow(1.-ndv,3.6);
+   // Shimmering underwater stained-glass caustics projected onto the turquoise basin.
+   vec2 glassUV=(vec2(p.x,-p.y)+vec2(.32,-.19)*11.71+ripple*1.15)/vec2(20.,30.)+.5;
+   vec3 glassTint=texture2D(roseWindow,clamp(glassUV,.01,.99),1.4).rgb;
+   float c1=texture2D(waves,p*.28+vec2(.022,.017)*time+r1*.35).r;
+   float c2=texture2D(waves,p*.34-vec2(.016,.024)*time-r2*.35).r;
+   float caustic=pow(smoothstep(.35,.88,c1*c2*1.9),2.2)*(1.-f*.65);
+   vec3 deep=vec3(.008,.118,.124)+glassTint*glassTint*caustic*.48;
+   // Edge foam / meniscus catchlight along the raised marble coping.
+   float rimEdge=1.-smoothstep(.04,.38,min(5.-abs(p.x),11.-abs(p.y)));
+   // Crisp specular sparkle from skylight & golden sconces.
+   vec3 sunDir=normalize(vec3(.32,1.,-.19));
+   vec3 H=normalize(eye+sunDir);
+   float spec=pow(max(dot(N,H),0.),96.)*1.65+pow(max(0.,ripple.y+.24),7.)*.22;
+   vec3 water=mix(deep,sheen*vec3(.88,1.02,.97),.38+.58*f);
+   water+=vec3(.78,.96,.92)*spec*(.45+.55*f)+vec3(.24,.44,.42)*rimEdge*.16;
+   gl_FragColor=vec4(water,.64+.33*f);
    #include <colorspace_fragment>
  }`
+  // Zero-extra-pass planar wet-marble reflection overlay on the bathhouse deck
+  // surrounding the pool, reusing the pool's half-res planar reflection target!
+  if (!cheap) {
+    const deckMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        tDiffuse: m.uniforms.tDiffuse,
+        textureMatrix: m.uniforms.textureMatrix,
+        waves: m.uniforms.waves,
+      },
+      vertexShader: `
+        uniform mat4 textureMatrix;
+        varying vec4 vUv;
+        varying vec2 deck;
+        void main(){
+          deck=position.xy;
+          vec4 wp=modelMatrix*vec4(position,1.);
+          vUv=textureMatrix*wp;
+          gl_Position=projectionMatrix*viewMatrix*wp;
+        }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse,waves;
+        varying vec4 vUv;
+        varying vec2 deck;
+        void main(){
+          // Cut out the central pool basin itself; only wet stone surround reflects here.
+          if(abs(deck.x)<5.06 && abs(deck.y)<11.06) discard;
+          float dPool=length(max(abs(deck)-vec2(5.1,11.1),vec2(0.)));
+          float dampZone=1.-smoothstep(.2,6.8,dPool);
+          if(dampZone<.01) discard;
+          vec4 n=texture2D(waves,deck*.19);
+          vec4 fine=texture2D(waves,deck*.85);
+          // Subtle tile grout breaks up the wet marble reflection.
+          vec2 tile=abs(fract(deck)-.5);
+          float grout=smoothstep(.465,.495,max(tile.x,tile.y));
+          float puddle=smoothstep(.26,.78,n.r*.78+fine.r*.28+dampZone*.38)*dampZone*(1.-grout*.82);
+          vec3 worldPt=vec3(deck.x,.011,-deck.y);
+          vec3 eye=normalize(cameraPosition-worldPt);
+          float fresnel=.08+.92*pow(1.-max(eye.y,0.),3.4);
+          vec2 uv=vUv.xy/vUv.w+(fine.ba-.5)*.012;
+          float s=.0075;
+          vec3 r=texture2D(tDiffuse,clamp(uv,.003,.997)).rgb*.4
+            +texture2D(tDiffuse,clamp(uv+vec2(s,0.),.003,.997)).rgb*.15
+            +texture2D(tDiffuse,clamp(uv-vec2(s,0.),.003,.997)).rgb*.15
+            +texture2D(tDiffuse,clamp(uv+vec2(0.,s*1.5),.003,.997)).rgb*.15
+            +texture2D(tDiffuse,clamp(uv-vec2(0.,s*1.5),.003,.997)).rgb*.15;
+          float alpha=puddle*fresnel*.36;
+          gl_FragColor=vec4(r*vec3(.92,.97,.95),alpha);
+          #include <colorspace_fragment>
+        }`,
+    })
+    const deck = new T.Mesh(new T.PlaneGeometry(36, 48), deckMat)
+    deck.rotation.x = -Math.PI / 2
+    deck.position.y = 0.011
+    deck.userData.wetOverlay = true
+    root.add(deck)
+  }
   return (t) => {
     m.uniforms.time.value = t
   }
@@ -378,7 +466,38 @@ export function rosewater({ root, solid, block, trim, pipe, collider, gravel, ch
   root.userData.roseWindow = glass
   const roof = new T.Mesh(
     new T.PlaneGeometry(20, 30),
-    new T.MeshBasicMaterial({ map: glass, color: new T.Color(1.52, 1.52, 1.52) }),
+    new T.ShaderMaterial({
+      uniforms: { map: { value: glass }, patina: { value: noiseTexture() } },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorld;
+        void main(){
+          vUv=uv;
+          vec4 wp=modelMatrix*vec4(position,1.);
+          vWorld=wp.xyz;
+          gl_Position=projectionMatrix*viewMatrix*wp;
+        }`,
+      fragmentShader: `
+        uniform sampler2D map,patina;
+        varying vec2 vUv;
+        varying vec3 vWorld;
+        void main(){
+          vec3 col=texture2D(map,vUv).rgb;
+          float luma=dot(col,vec3(.2126,.7152,.0722));
+          // Dark leaded cames stay crisp & slightly metallic; translucent glass glows richly with sun angle.
+          float glassMask=smoothstep(.08,.28,luma);
+          vec3 V=normalize(cameraPosition-vWorld);
+          vec3 S=normalize(vec3(.32,1.,-.19));
+          float sunAlign=pow(max(0.,dot(-V,S)),3.);
+          vec4 n=texture2D(patina,vWorld.xz*.45);
+          float ripple=.92+.16*n.r;
+          vec3 lit=col*mix(.85,(1.48+.52*sunAlign)*ripple,glassMask);
+          // Subtle warm golden lead-cane highlight at grazing angles
+          float caneSpec=(1.-glassMask)*pow(1.-abs(V.y),2.5)*.22;
+          gl_FragColor=vec4(lit+vec3(.9,.74,.45)*caneSpec,1.);
+          #include <colorspace_fragment>
+        }`,
+    }),
   )
   roof.rotation.x = Math.PI / 2
   roof.position.y = 11.85
@@ -505,5 +624,5 @@ export function rosewater({ root, solid, block, trim, pipe, collider, gravel, ch
         oval(x + i * 0.217, 5, 26.96 * s, 0.153, 0.93, 0.123, marble, -i * 0.37)
     }
   }
-  return bath(root, cheap)
+  return bath(root, cheap, glass)
 }

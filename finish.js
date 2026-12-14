@@ -1,5 +1,6 @@
 import { emblems, tints } from './badges.js'
 import { receive } from './sun.js'
+import { radianceVolume, playerWorldPos } from './radiance.js'
 import * as T from 'three'
 // The same paths used by the profile screen are woven into a single
 // mask. One uniform per rig selects a design and thread color.
@@ -95,12 +96,26 @@ function* buildNoise() {
     }
   }
   yield
-  const slope = (a, b) => Math.min(255, Math.max(0, 128 + (a - b) * 2280))
-  for (let i = 0; i < n * n; i++) {
-    b[i * 4] = Math.min(255, Math.max(0, (sum[i] - 0.42) * 380 + 110))
-    b[i * 4 + 1] = random() * 255
-    b[i * 4 + 2] = slope(sum[i], sum[(i + 1) % n ? i + 1 : i + 1 - n])
-    b[i * 4 + 3] = slope(sum[i], sum[(i + n) % (n * n)])
+  // 3x3 periodic Sobel gradients for crisp, alias-free procedural normal relief.
+  const hAt = (x, y) => sum[((x + n) % n) + ((y + n) % n) * n]
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = x + y * n
+      const tl = hAt(x - 1, y - 1),
+        tc = hAt(x, y - 1),
+        tr = hAt(x + 1, y - 1)
+      const ml = hAt(x - 1, y),
+        mr = hAt(x + 1, y)
+      const bl = hAt(x - 1, y + 1),
+        bc = hAt(x, y + 1),
+        br = hAt(x + 1, y + 1)
+      const gx = tr + 2 * mr + br - (tl + 2 * ml + bl)
+      const gy = bl + 2 * bc + br - (tl + 2 * tc + tr)
+      b[i * 4] = Math.min(255, Math.max(0, (sum[i] - 0.42) * 380 + 110))
+      b[i * 4 + 1] = random() * 255
+      b[i * 4 + 2] = Math.min(255, Math.max(0, 128 - gx * 640))
+      b[i * 4 + 3] = Math.min(255, Math.max(0, 128 - gy * 640))
+    }
   }
   atlas = new T.DataTexture(b, n, n)
   atlas.wrapS = atlas.wrapT = T.RepeatWrapping
@@ -108,6 +123,73 @@ function* buildNoise() {
   atlas.minFilter = T.LinearMipmapLinearFilter
   atlas.magFilter = T.LinearFilter
   atlas.needsUpdate = true
+}
+
+// Derive matching tangent-space Sobel normalMap + roughnessMap from any procedural
+// surface canvas at startup (0 bytes on disk). Safe no-op under Node test stubs.
+export function derivePBRMaps(
+  canvas,
+  { strength = 2.6, roughMin = 0.46, roughMax = 0.92, invertRough = true } = {},
+) {
+  const ctx = canvas?.getContext?.('2d')
+  const w = canvas?.width | 0,
+    h = canvas?.height | 0
+  if (!ctx || !w || !h || typeof ctx.getImageData !== 'function') return null
+  const img = ctx.getImageData(0, 0, w, h)
+  const src = img?.data
+  if (!(src instanceof Uint8ClampedArray || src instanceof Uint8Array) || src.length < w * h * 4) return null
+  const len = w * h
+  const luma = new Float32Array(len)
+  for (let i = 0; i < len; i++) {
+    const o = i * 4
+    luma[i] = (0.299 * src[o] + 0.587 * src[o + 1] + 0.114 * src[o + 2]) / 255
+  }
+  const norm = new Uint8Array(len * 4)
+  const rough = new Uint8Array(len * 4)
+  const at = (x, y) => luma[((x + w) % w) + ((y + h) % h) * w]
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = at(x - 1, y - 1),
+        tc = at(x, y - 1),
+        tr = at(x + 1, y - 1)
+      const ml = at(x - 1, y),
+        mc = at(x, y),
+        mr = at(x + 1, y)
+      const bl = at(x - 1, y + 1),
+        bc = at(x, y + 1),
+        br = at(x + 1, y + 1)
+      const gx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * strength
+      const gy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * strength
+      const inv = 1 / Math.hypot(gx, gy, 1)
+      const o = (x + y * w) * 4
+      norm[o] = Math.min(255, Math.max(0, Math.round((-gx * inv * 0.5 + 0.5) * 255)))
+      norm[o + 1] = Math.min(255, Math.max(0, Math.round((gy * inv * 0.5 + 0.5) * 255)))
+      norm[o + 2] = Math.min(255, Math.max(0, Math.round((inv * 0.5 + 0.5) * 255)))
+      norm[o + 3] = 255
+      // Crevices & high-gradient seams read rougher; smooth faces catch grazing speculars.
+      const edge = Math.min(1, Math.hypot(gx, gy) * 0.55)
+      const base = invertRough ? 1 - mc : mc
+      const r = Math.min(1, Math.max(0, roughMin + (roughMax - roughMin) * Math.min(1, base * 0.72 + edge * 0.42)))
+      const rv = Math.round(r * 255)
+      rough[o] = rough[o + 1] = rough[o + 2] = rv
+      rough[o + 3] = 255
+    }
+  }
+  const normalMap = new T.DataTexture(norm, w, h)
+  normalMap.wrapS = normalMap.wrapT = T.RepeatWrapping
+  normalMap.anisotropy = 4
+  normalMap.generateMipmaps = true
+  normalMap.minFilter = T.LinearMipmapLinearFilter
+  normalMap.magFilter = T.LinearFilter
+  normalMap.needsUpdate = true
+  const roughnessMap = new T.DataTexture(rough, w, h)
+  roughnessMap.wrapS = roughnessMap.wrapT = T.RepeatWrapping
+  roughnessMap.anisotropy = 4
+  roughnessMap.generateMipmaps = true
+  roughnessMap.minFilter = T.LinearMipmapLinearFilter
+  roughnessMap.magFilter = T.LinearFilter
+  roughnessMap.needsUpdate = true
+  return { normalMap, roughnessMap }
 }
 // Use a narrow transition around each leaf silhouette only when the
 // target stores multiple coverage samples. Keep single-sample cutouts opaque.
@@ -154,6 +236,7 @@ export function finish(material, style, marks) {
       s.uniforms.crestInk = { value: material.userData.thread ?? cuffs }
     }
     if (!held) s.uniforms.bounce = visibility
+    s.uniforms.giVolume = radianceVolume
     if (marks) s.uniforms.markings = { value: marks }
     if (held) {
       s.uniforms.roomLight = lightProbe
@@ -164,16 +247,17 @@ export function finish(material, style, marks) {
       s.uniforms.eyeSpace = eyeSpace
       s.uniforms.reach = reach
       s.uniforms.dial = dial
+      s.uniforms.playerWorldPos = playerWorldPos
     }
     s.vertexShader =
       (held ? 'attribute float armIndex;uniform vec3 reach;varying float surfaceTag;\n' : '') +
-      (world ? 'attribute vec4 margin;varying vec4 faceEdges;\n' : '') +
+      (world ? 'attribute vec4 margin;attribute float crevice;varying vec4 faceEdges;varying float vCrevice;\n' : '') +
       'varying vec3 probe;varying vec3 rawPoint; varying vec3 faceN; varying vec2 localUV;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
  #include <begin_vertex>
- ${world ? 'faceEdges=margin;' : ''}
+ ${world ? 'faceEdges=margin;vCrevice=crevice;' : ''}
  ${
    held
      ? `
@@ -216,10 +300,10 @@ export function finish(material, style, marks) {
       (world ? '' : 'uniform sampler2D needlework;uniform vec4 crestInk;\n') +
       (marks ? 'uniform sampler2D markings;\n' : '') +
       (held
-        ? 'varying float surfaceTag;uniform vec2 dial;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;\n'
+        ? 'varying float surfaceTag;uniform vec2 dial;uniform float damp;uniform highp sampler2DShadow canopy;uniform mat4 cameraToLight;uniform vec3 playerWorldPos;\n'
         : '') +
-      (world ? 'varying vec4 faceEdges;\n' : 'uniform mat3 normalMatrix;\n') +
-      'uniform highp sampler3D bounce;uniform highp sampler3D micro;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
+      (world ? 'varying vec4 faceEdges;varying float vCrevice;\n' : 'uniform mat3 normalMatrix;\n') +
+      'uniform highp sampler3D bounce;uniform highp sampler3D giVolume;uniform highp sampler3D micro;uniform samplerCube roomLight;uniform mat3 eyeSpace;uniform sampler2D patina;varying vec3 probe;varying vec3 rawPoint;varying vec3 faceN;varying vec2 localUV;\n' +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -299,6 +383,18 @@ export function finish(material, style, marks) {
  paint+=vec3(.129,.118,.093)*ridge*(.18+patchiness)*(1.-worn*.63);
  paint*=1.-sediment*(.15+.48*stain);
  paint*=1.-smoothstep(.63,.89,grime.r+.16*grain.r)*vertical*.28;
+ // Seamless triplanar macro-variation breaks up large flat concrete, stone & marble spans.
+ vec3 triW=pow(max(an,vec3(.001)),vec3(4.));
+ triW/=triW.x+triW.y+triW.z;
+ float macroVal=texture2D(patina,pp.zy*.058).r*triW.x+texture2D(patina,pp.xz*.058).r*triW.y+texture2D(patina,pp.xy*.058).r*triW.z;
+ paint*=.905+.195*macroVal;
+ // Capillary moisture darkening & mineral grime hugging floor joints (y ~= 0) and baked crevices.
+ float dampEdge=pp.y+(coarse.r-.5)*.26+(grain.r-.5)*.11;
+ float floorWet=(1.-smoothstep(-.04,${style === 'wet' || style === 'rosewater' ? '.62' : style === 'grove' ? '.48' : '.36'},dampEdge))*vertical;
+ float bakedAO=clamp(vCrevice,0.,1.);
+ float cavity=clamp(bakedAO*.88+sediment*.32,0.,1.);
+ paint*=1.-floorWet*${style === 'wet' || style === 'rosewater' ? '.32' : '.22'};
+ paint=mix(paint,paint*vec3(.56,.54,.49),cavity*.42);
  ${style === 'annex' ? 'if(pp.y>.002)paint=mix(diffuseColor.rgb,paint,.341);' : ''}
  diffuseColor.rgb=paint;
  `
@@ -377,17 +473,33 @@ export function finish(material, style, marks) {
           '#include <normal_fragment_maps>',
           `
  #include <normal_fragment_maps>
- // Match the grain to the surface even when the camera pans past it.
+ // Match the dual-scale Sobel grain to the surface even when the camera pans past it.
  vec2 slope=grain.ba-.5;
  ${
    world
-     ? `vec3 detail=an.y>.65?vec3(slope.x,0.,slope.y):an.x>.65?vec3(0.,slope.yx):vec3(slope,0.);
- normal=normalize(normal+mat3(viewMatrix)*detail*${style === 'annex' ? '.132' : '.29'});`
+     ? `vec4 microPat=texture2D(patina,panelUV*1.63);
+ vec2 microSlope=microPat.ba-.5;
+ vec2 totalSlope=slope*.88+microSlope*.52;
+ vec3 detail=an.y>.65?vec3(totalSlope.x,0.,totalSlope.y):an.x>.65?vec3(0.,totalSlope.yx):vec3(totalSlope,0.);
+ normal=normalize(normal+mat3(viewMatrix)*detail*${style === 'annex' ? '.16' : '.38'});
+ // Material-aware roughness & metallic micro-detail: gilded trims gleam, damp bases & wet tiles shine.
+ float warmMetal=smoothstep(.16,.38,diffuseColor.r-diffuseColor.b)*smoothstep(.26,.62,diffuseColor.r)*step(.01,pp.y);
+ float coolMetal=smoothstep(.04,.14,diffuseColor.b-diffuseColor.r)*smoothstep(.12,.38,diffuseColor.b)*(1.-smoothstep(.55,.8,diffuseColor.r));
+ metalnessFactor=clamp(metalnessFactor+warmMetal*${style === 'rosewater' ? '.62' : '.36'}+coolMetal*.22,0.,.82);
+ float roughShift=(grain.r-.5)*.38+(microPat.g-.5)*.16+cavity*.16;
+ roughnessFactor=clamp(roughnessFactor+roughShift-warmMetal*.34-floorWet*.28,.16,.98);
+ ${
+   style === 'rosewater'
+     ? 'float wetDeck=step(pp.y,.02)*an.y*(1.-smoothstep(4.6,9.8,max(abs(pp.x),abs(pp.z)-5.5)));roughnessFactor=mix(roughnessFactor,.18+.16*grain.r,wetDeck*.82);'
+     : style === 'wet'
+       ? 'float rainFilm=smoothstep(.32,.78,coarse.r+.25*grain.r)*(an.y*.78+.22*vertical);roughnessFactor=mix(roughnessFactor,.16+.18*microPat.r,rainFilm*.68);'
+       : ''
+ }`
      : `vec3 detail=vec3(slope,dot(slope,${held ? 'vec2(.71,-.31)' : 'vec2(.62,.31)'}));
- normal=normalize(normal+normalize(normalMatrix*detail+vec3(.00001))*length(slope)*${held ? '.18' : '.155'});`
- }
+ normal=normalize(normal+normalize(normalMatrix*detail+vec3(.00001))*length(slope)*${held ? '.21' : '.175'});
  ${held ? 'metalnessFactor*=1.-cloth;roughnessFactor=mix(roughnessFactor,.89,cloth);' : ''}
- roughnessFactor=clamp(roughnessFactor+(grain.r-.5)*${held ? '.82' : '.32'},.21,.99);
+ roughnessFactor=clamp(roughnessFactor+(grain.r-.5)*${held ? '.82' : '.32'},.18,.99);`
+ }
  ${
    held
      ? `
@@ -577,15 +689,29 @@ export function finish(material, style, marks) {
  }
  ${
    held
-     ? ''
+     ? `
+ // Sample colored multi-bounce GI volume at the player's world position along eye-space normal.
+ vec3 heldWorldN=normalize(eyeSpace*normal);
+ vec3 heldProbe=(playerWorldPos+heldWorldN*.45).xzy/vec3(48.,64.,12.)+vec3(.5,.5,0.);
+ float heldValid=1.-smoothstep(.45,.5,max(abs(heldProbe.x-.5),abs(heldProbe.y-.5)));
+ vec3 heldGI=texture(giVolume,clamp(heldProbe,vec3(.01),vec3(.99))).rgb;
+ heldGI=heldGI*heldGI*2.4*heldValid;
+ outgoingLight+=diffuseColor.rgb*heldGI*.34+heldGI*vec3(.06,.07,.08)*(1.-cloth*.7)*(.4+.6*edge);
+ `
      : `
- // Two-channel visibility volume. Samples ride with the rig in world space.
+ // Two-channel visibility volume + 3D RGBA8 colored multi-bounce radiance volume.
  vec3 qProbe=probe.xzy/vec3(48.,64.,12.)+vec3(.5,.5,0.);
  vec2 ao=texture(bounce,qProbe).rg;
  float valid=1.-smoothstep(.462,.5,max(abs(qProbe.x-.5),abs(qProbe.y-.5)));
- float ambient=min(.81,ao.r*1.46+ao.g*.325)*valid;
+ float ambient=min(.82,ao.r*1.46+ao.g*.325)*valid;
  outgoingLight*=1.-ambient*vec3(.97,.88,.73);
- outgoingLight+=diffuseColor.rgb*vec3(.078,.054,.027)*ao.g;
+ ${world ? 'outgoingLight*=1.-bakedAO*.34;' : ''}
+ vec3 giProbe=(probe+normalize(faceN)*.52).xzy/vec3(48.,64.,12.)+vec3(.5,.5,0.);
+ vec4 giRaw=texture(giVolume,clamp(giProbe,vec3(.01),vec3(.99)));
+ vec3 giColor=giRaw.rgb*giRaw.rgb*2.4;
+ float giMask=valid*(1.-ambient*.42)${world ? '*(1.-bakedAO*.38)' : ''};
+ outgoingLight+=diffuseColor.rgb*giColor*${style === 'rosewater' ? '.56' : style === 'wet' ? '.52' : style === 'grove' ? '.44' : '.42'}*giMask;
+ outgoingLight+=diffuseColor.rgb*vec3(.052,.038,.021)*ao.g;
  `
  }
  ${

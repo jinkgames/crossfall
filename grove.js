@@ -1,9 +1,10 @@
 import { scatter } from './scatter.js'
 import { receive } from './sun.js'
 import { foliage, meadow } from './flora.js'
+import { mirrorPlane } from './districts.js'
 import * as T from 'three'
 import { landscape, seedGen as seed } from './terrain.js'
-import { leafEdges, noiseTexture, visibility } from './finish.js'
+import { leafEdges, noiseTexture, visibility, derivePBRMaps } from './finish.js'
 
 // Leaf clusters and undergrowth are drawn from a seeded stream. They share two
 // alpha-tested batches regardless of the number of branches in the clearing.
@@ -98,7 +99,16 @@ function timber() {
   const t = texture(a)
   t.wrapT = T.RepeatWrapping
   t.anisotropy = 4
-  return new T.MeshStandardMaterial({ map: t })
+  const derived = derivePBRMaps(a.canvas, { strength: 3.4, roughMin: 0.56, roughMax: 0.98 })
+  const opts = { map: t }
+  if (derived) {
+    derived.normalMap.wrapT = T.RepeatWrapping
+    derived.roughnessMap.wrapT = T.RepeatWrapping
+    opts.normalMap = derived.normalMap
+    opts.normalScale = new T.Vector2(1.05, 1.05)
+    opts.roughnessMap = derived.roughnessMap
+  }
+  return new T.MeshStandardMaterial(opts)
 }
 function leafCluster() {
   const a = canvas(512),
@@ -960,10 +970,59 @@ export function grove({
   }
   const floorClock = batch(root, (bunches ??= tuftTexture()), under, false)
   const field = meadow(plants, r, cheap, pathDistance, covered)
+  // Subtle rain-puddle planar reflections pooled in the muddy central sawmill wheel ruts.
+  let puddleClock = null
+  if (!cheap) {
+    const puddles = mirrorPlane(root, 36, 52, 0.019, 384, 216, 0.12)
+    const pm = puddles.material
+    pm.transparent = true
+    pm.depthWrite = false
+    pm.uniforms.waves = { value: noiseTexture() }
+    pm.uniforms.time = { value: 0 }
+    puddleClock = pm.uniforms.time
+    pm.vertexShader =
+      'varying vec2 ground;\n' + pm.vertexShader.replace('void main() {', 'void main() { ground=position.xy;')
+    pm.fragmentShader = `
+      varying vec4 vUv;
+      varying vec2 ground;
+      uniform sampler2D tDiffuse,waves;
+      uniform float time;
+      void main(){
+        float x=ground.x, z=-ground.y;
+        float bend=3.*sin(z*.21);
+        float verge=sin(z*.31);
+        vec2 dp=(abs(vec2(x,z))-8.)*vec2(.82,.67);
+        float pd=min(min(length(dp),abs(x-bend)),min(abs(z-.19*x)*1.5,abs(abs(x)-13.+verge)));
+        // Confine puddles strictly to hollows along the muddy dirt trail (clear of buildings & tall grass).
+        float trail=1.-smoothstep(.45,1.28,pd);
+        float keepClear=smoothstep(4.5,7.2,abs(z));
+        if(trail*keepClear<.02) discard;
+        vec4 n1=texture2D(waves,vec2(x,z)*.085);
+        vec4 n2=texture2D(waves,vec2(x,z)*.24);
+        float pool=smoothstep(.53,.74,n1.r*.78+n2.r*.34)*trail*keepClear;
+        if(pool<.02) discard;
+        vec3 wp=vec3(x,.019,z);
+        vec3 eye=normalize(cameraPosition-wp);
+        float fresnel=.08+.92*pow(1.-max(eye.y,0.),3.6);
+        vec2 rip=(texture2D(waves,vec2(x,z)*.38+vec2(.022,.015)*time).ba-.5)*.014;
+        vec2 uv=clamp(vUv.xy/vUv.w+rip,.002,.998);
+        vec3 refl=texture2D(tDiffuse,uv).rgb;
+        vec3 mud=vec3(.095,.076,.052);
+        vec3 col=mix(mud,refl*vec3(.96,.98,1.),.34+.62*fresnel);
+        // Warm sun glint on wind-rippled puddle
+        vec3 sunDir=normalize(vec3(-36.,26.,21.));
+        vec3 N=normalize(vec3(rip.x*6.,1.,rip.y*6.));
+        float glint=pow(max(dot(N,normalize(eye+sunDir)),0.),90.);
+        col+=vec3(1.15,.92,.58)*glint*fresnel*.9;
+        gl_FragColor=vec4(col,pool*(.44+.48*fresnel));
+        #include <colorspace_fragment>
+      }`
+  }
   return (t, player) => {
     clock.value = t
     floorClock.value = t
     pineClock.value = t
+    if (puddleClock) puddleClock.value = t
     field(t, player)
   }
 }
