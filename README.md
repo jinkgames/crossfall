@@ -2,7 +2,7 @@
 
 **A first-person arena shooter for up to six friends. Eleven maps, including Rosewater. Twenty stages in Gun Game.**
 
-[**Play online now →**](https://jink-arcade-284289128827.us-central1.run.app/play/crossfall) · [**Download by OS**](#play-or-download-by-os) ([HTML · 3.8 MiB](play/Crossfall.html?raw=1) · [Mac · 3.8 MiB](play/Crossfall-Mac-arm64.zip?raw=1) · [Windows · 5.2 MiB](play/Crossfall-Windows-x64.zip?raw=1) · [PWA · 2.3 MiB](play/Crossfall-PWA.zip?raw=1)) · [Watch the 22-second trailer](play/Crossfall.mp4?raw=1) ([Captions](play/Crossfall.vtt)) · [Play with friends](#play-with-friends)
+[**Play online now →**](https://jinkgames.com/crossfall/) · [**Download by OS**](#play-or-download-by-os) ([HTML · 3.8 MiB](play/Crossfall.html?raw=1) · [Mac · 3.8 MiB](play/Crossfall-Mac-arm64.zip?raw=1) · [Windows · 5.2 MiB](play/Crossfall-Windows-x64.zip?raw=1) · [PWA · 2.3 MiB](play/Crossfall-PWA.zip?raw=1)) · [Watch the 22-second trailer](play/Crossfall.mp4?raw=1) ([Captions](play/Crossfall.vtt)) · [Play with friends](#play-with-friends)
 
 You’re tied at 19 in **Night Line**. The train rumbles overhead. Then you hear a pair of footsteps in the rain.
 
@@ -19,11 +19,11 @@ Every option below runs the full eleven-arena build (**Rosewater** + 10 arenas, 
 
 | Platform | Easiest way to play | Size | Simple steps |
 | --- | --- | ---: | --- |
-| **Any OS · Instant web** *(recommended)* | [**Play Crossfall online (Cloud Run)**](https://jink-arcade-284289128827.us-central1.run.app/play/crossfall) | 0 B | Open in Chrome, Safari, Edge, or Firefox (WebGL 2). Works for solo, bots, Free roam, and **2–6 player online Party rooms** out of the box (no local tunnel needed). Also on the [Jink Arcade hub](https://jink-arcade-284289128827.us-central1.run.app). |
+| **Any OS · Instant web** *(recommended)* | [**Play Crossfall online**](https://jinkgames.com/crossfall/) | 0 B | Open in Chrome, Safari, Edge, or Firefox (WebGL 2). Works for solo, bots, Free roam, and **2–6 player online Party rooms** out of the box (no local tunnel needed). Also on the [Jink Arcade hub](https://jinkgames.com). |
 | **macOS** | [Offline HTML](play/Crossfall.html?raw=1) or [Mac App ZIP](play/Crossfall-Mac-arm64.zip?raw=1) | 3.8 MiB | **Zero warnings:** double-click `Crossfall.html` in Chrome/Safari. **Native app (Apple silicon):** unzip, then **Right-click → Open** on `Crossfall.app` the first time (macOS Gatekeeper prompts once for locally signed builds). |
 | **Windows** | [Offline HTML](play/Crossfall.html?raw=1) or [Windows ZIP](play/Crossfall-Windows-x64.zip?raw=1) | 3.8 / 5.2 MiB | **Zero warnings:** double-click `Crossfall.html` in Chrome or Edge. **Native app (x64):** extract **both** `Crossfall.exe` and `WebView2Loader.dll` into the same folder; if SmartScreen appears, click **More info → Run anyway**. |
 | **Linux / Chromebook** | [Offline HTML](play/Crossfall.html?raw=1) · [PWA ZIP](play/Crossfall-PWA.zip?raw=1) | 3.8 / 2.3 MiB | Open `Crossfall.html` directly in Chrome, Firefox, or Chromium — works completely offline. |
-| **Phone / Tablet** | [**Play Crossfall online (Cloud Run)**](https://jink-arcade-284289128827.us-central1.run.app/play/crossfall) | 0 B | Open in mobile Chrome or Safari; touch controls and Bluetooth controllers work out of the box. |
+| **Phone / Tablet** | [**Play Crossfall online**](https://jinkgames.com/crossfall/) | 0 B | Open in mobile Chrome or Safari; touch controls and Bluetooth controllers work out of the box. |
 
 The Mac and Windows packages use **Tauri** and your system web engine instead of bundling Chromium. The Mac app is locally signed without notarization; the Windows build is unsigned and still needs a Windows hardware playtest. If your OS blocks an app download, use the [single HTML file](play/Crossfall.html).
 
@@ -61,7 +61,7 @@ Exchange codes privately — a direct peer-to-peer connection can reveal your IP
 
 ### 2–6 friends in a Party (instant online — or self-host via Cloudflare Tunnel)
 
-**Easiest:** Open [**Play Crossfall online**](https://jink-arcade-284289128827.us-central1.run.app/play/crossfall), choose **Play with friends → Party**, pick a map and mode, and send the invite link to friends on any network.
+**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends → Party**, pick a map and mode, and send the invite link to friends on any network.
 
 **Or self-host locally via Cloudflare Tunnel:**
 
@@ -168,7 +168,7 @@ npm run preview
 
 [Open Crossfall](http://localhost:8731/) · [Rosewater](http://localhost:8731/?map=rosewater) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10)
 
-Use two tabs to try a room locally. The preview stores profiles in a private SQLite file. A party across computers needs a server everyone can reach. The [public preview](https://crossfall-spillway.parsakhaz.chatgpt.site/) still runs the earlier five-arena build.
+Use two tabs to try a room locally. The preview stores profiles in a private SQLite file. A party across computers needs a server everyone can reach. The live game is at [jinkgames.com/crossfall](https://jinkgames.com/crossfall/).
 
 <details>
 <summary>Builds and checks</summary>
