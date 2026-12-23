@@ -371,7 +371,9 @@ let keys = {},
 let width,
   height,
   repaint = false,
+  glassKey = '',
   ctx = $('overlay').getContext('2d'),
+  glass = $('glass').getContext('2d'),
   dust = $('dust').getContext('2d'),
   view = $('view')
 const recovery = $('recovery')
@@ -426,10 +428,11 @@ const padKeys = [
 function size() {
   width = Math.max(1, innerWidth)
   height = Math.max(1, innerHeight)
-  for (let id of ['overlay', 'dust']) {
+  for (let id of ['overlay', 'glass', 'dust']) {
     $(id).width = width
     $(id).height = height
   }
+  glassKey = ''
   for (let c of [cam, handCam]) {
     c.aspect = width / height
     c.updateProjectionMatrix()
@@ -2510,6 +2513,7 @@ function resetLoadout() {
   stock = ammo.map((c, i) => supply(i))
   ads = fire = spy = queued = false
   $('scope').classList.remove('active')
+  $('glass').hidden = true
 }
 function spawn(a, i) {
   const flip = round % 2 ? 1 : -1
@@ -4028,6 +4032,64 @@ function podium(w, h) {
   }
   ctx.restore()
 }
+// A full scope covers the whole screen but changes only with its zoom and the
+// window. Paint it once and let the compositor blend it over each frame.
+function showGlass(kind, opacity) {
+  const layer = $('glass')
+  layer.hidden = !kind
+  if (!kind) return
+  layer.style.opacity = opacity
+  const key = [kind, width, height].join()
+  if (key === glassKey) return
+  glassKey = key
+  const m = width / 2,
+    n = height / 2,
+    radius = Math.min(m, n) * 0.92
+  glass.clearRect(0, 0, width, height)
+  glass.beginPath()
+  if (kind === 'spy') {
+    glass.shadowBlur = 0
+    glass.rect(0, 0, width, height)
+    glass.arc(m, n, radius, 0, PI * 2, true)
+    glass.fillStyle = '#080d10'
+    glass.fill('evenodd')
+    return
+  }
+  const rim = glass.createRadialGradient(m, n, radius * 0.64, m, n, radius)
+  rim.addColorStop(0, '#060e1600')
+  rim.addColorStop(0.93, '#0a18204d')
+  rim.addColorStop(1, '#071017eb')
+  glass.shadowColor = '#000c'
+  glass.shadowBlur = 1
+  glass.fillStyle = rim
+  glass.fillRect(0, 0, width, height)
+  glass.arc(m, n, radius, 0, PI * 2)
+  glass.strokeStyle = '#5b7785'
+  glass.lineWidth = 1.5
+  glass.stroke()
+  const line = (x, y, X, Y, l) => {
+    glass.beginPath()
+    glass.moveTo(x, y)
+    glass.lineTo(X, Y)
+    glass.lineWidth = l
+    glass.stroke()
+  }
+  glass.strokeStyle = '#0a0f13'
+  for (const d of [-1, 1]) {
+    line(m + d * 6, n, m + d * radius, n, 1.3)
+    line(m, n + d * 6, m, n + d * radius, 1.3)
+    for (let i = 1; i <= 8; i++) {
+      const v = d * i * radius * 0.1,
+        t = i % 2 ? 3 : 6
+      line(m + v, n - t, m + v, n + t, 1.1)
+      line(m - t, n + v, m + t, n + v, 1.1)
+    }
+  }
+  glass.fillStyle = '#d0fbff'
+  glass.font = '12px Plex'
+  glass.textAlign = 'center'
+  glass.fillText(kind + '×', m + radius * 0.45, n + radius * 0.54)
+}
 function hud(self, a) {
   let w = width,
     h = height,
@@ -4122,13 +4184,9 @@ function hud(self, a) {
     }
     ctx.globalAlpha = 1
   }
-  if (spy) {
-    ctx.beginPath()
-    ctx.rect(0, 0, w, h)
-    ctx.arc(m, n, Math.min(m, n) * 0.92, 0, PI * 2, true)
-    ctx.fillStyle = '#080d10'
-    ctx.fill('evenodd')
-  }
+  const mult = magnification()
+  const scoped = a > 0.82 && self && slot && !spy && me.hp
+  showGlass(spy ? 'spy' : scoped && mult >= 3 ? mult : 0, spy ? 1 : Math.min(1, (a - 0.82) * 12))
   const k = me.kit
   $('aim').hidden = true
   if (self && me.hp && k.active > 0 && k.utility === 0)
@@ -4150,10 +4208,8 @@ function hud(self, a) {
     ctx.lineWidth = 2
     ctx.stroke()
   }
-  if (a > 0.82 && self && slot && !spy && me.hp) {
-    const mult = magnification(),
-      optic = k.lens
-    const radius = Math.min(m, n) * 0.92
+  if (scoped) {
+    const optic = k.lens
     const ring = (r, c, width = 1, lo = 0, hi = PI * 2) => {
       ctx.beginPath()
       ctx.arc(m, n, r, lo, hi)
@@ -4164,28 +4220,7 @@ function hud(self, a) {
     ctx.save()
     ctx.globalAlpha = Math.min(1, (a - 0.82) * 12)
     const c = optic === 6 ? '#ffd77b' : optic === 2 || optic === 5 ? '#7afaff' : '#ff562a'
-    if (mult >= 3) {
-      const glass = ctx.createRadialGradient(m, n, radius * 0.64, m, n, radius)
-      glass.addColorStop(0, '#060e1600')
-      glass.addColorStop(0.93, '#0a18204d')
-      glass.addColorStop(1, '#071017eb')
-      ctx.fillStyle = glass
-      ctx.fillRect(0, 0, w, h)
-      ring(radius, '#5b7785', 1.5)
-      for (const d of [-1, 1]) {
-        line(m + d * 6, n, m + d * radius, n, '#0a0f13', 1.3)
-        line(m, n + d * 6, m, n + d * radius, '#0a0f13', 1.3)
-        for (let i = 1; i <= 8; i++) {
-          const v = d * i * radius * 0.1,
-            t = i % 2 ? 3 : 6
-          line(m + v, n - t, m + v, n + t, '#0a0f13', 1.1)
-          line(m - t, n + v, m + t, n + v, '#0a0f13', 1.1)
-        }
-      }
-      ctx.fillStyle = '#d0fbff'
-      ctx.font = '12px Plex'
-      ctx.fillText(mult + '×', m + radius * 0.45, n + radius * 0.54)
-    } else if (optic === 1) ring(11, c, 1.6)
+    if (optic === 1) ring(11, c, 1.6)
     else if (optic === 5)
       for (let i = 0; i < 4; i++) ring(12, c, 2, (i * PI) / 2 + 0.22, ((i + 1) * PI) / 2 - 0.22)
     else if (optic === 6) {
