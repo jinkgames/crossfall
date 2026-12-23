@@ -5,7 +5,7 @@ import { circuit, marathon, courseLink, readTime, today, watch } from './circuit
 const $ = (id) => document.getElementById(id)
 
 export function tour({ warm, panel, action, option, resume, postcards, S, difficulties, startRun }) {
-  function open(first, target) {
+  function open(first, target, ghost) {
     const featured = today().map
     const times = new Map()
     if (target) times.set(first, watch(target))
@@ -81,19 +81,23 @@ export function tour({ warm, panel, action, option, resume, postcards, S, diffic
       time.oninput = () => {
         times.set(stop, time.value)
         const value = readTime(time.value)
+        // The ghost belongs to one time on one stop.
+        const shadow = stop === first && value === target ? ghost : null
         const link =
           !document.documentElement.hasAttribute('data-local') &&
-          courseLink(location.href, stop, value || best)
+          courseLink(location.href, stop, value || best, shadow?.text)
         $('runLink').hidden = true
         copy.hidden = !link
         copy.textContent = value || best ? 'Copy time link' : 'Copy link'
         copy.onclick = () => copyCourse(copy, link, $('runLink'))
-        start.onclick = () => startRun(stop, value)
+        start.onclick = () => startRun(stop, value, shadow)
         copy.disabled = start.disabled = value === null
         time.setAttribute('aria-invalid', String(value === null))
         hint.textContent =
           value === null
             ? 'Enter a time like 1:05.30 or 65.3 seconds. Clear it to race your own best.'
+            : shadow
+              ? 'Your friend’s ghost runs this course with you. Finish first, then send yours back.'
             : complete
               ? 'Circuit complete. Open your gold card to see all ten times and their total.'
               : wins

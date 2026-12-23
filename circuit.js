@@ -1,4 +1,5 @@
 import { arenas, slug } from './arenas.js'
+import { ghostRun } from './ghost.js'
 
 // A stop always has the same settings. Only the featured stop changes at
 // midnight UTC. Saved records and challenge links keep working on later days.
@@ -69,12 +70,20 @@ export function challenge(query) {
   const stop = allStops.find((s) => s.id === query.get('circuit'))
   if (!stop) return
   const beat = query.get('beat')
-  return { stop, target: /^\d{1,7}$/.test(beat) ? runTime(Number(beat)) : 0 }
+  const target = /^\d{1,7}$/.test(beat) ? runTime(Number(beat)) : 0
+  return { stop, target, ghost: target ? ghostRun(query.get('ghost') ?? '') : null }
 }
 
-export function courseLink(url, stop, target) {
+export function courseLink(url, stop, target, ghost) {
   // Start clean. Never forward a room invitation, name or unrelated parameters.
   const page = new URL(url)
   if (page.protocol !== 'https:' && page.protocol !== 'http:') return ''
-  return page.origin + page.pathname + '?circuit=' + stop.id + (target ? '&beat=' + target : '')
+  return (
+    page.origin +
+    page.pathname +
+    '?circuit=' +
+    stop.id +
+    (target ? '&beat=' + target : '') +
+    (target && ghost ? '&ghost=' + ghost : '')
+  )
 }
