@@ -5566,6 +5566,39 @@ async function openLink(seat) {
   })
 }
 
+// The world always moves in the same steps, so a match plays the same on any
+// screen. Each frame then draws players between their last two steps.
+const step = 1 / 120
+let carry = 0
+function moved({ p, yaw, pitch, rise, before }) {
+  before.p.subVectors(p, before.p)
+  before.yaw = yaw - before.yaw
+  before.pitch = pitch - before.pitch
+  // The part of a stair the view has yet to climb. It moves with the height.
+  before.rise = rise - before.rise
+  // A respawn or a full turn is a cut. Don't draw the way there.
+  if (before.p.lengthSq() > 1 || Math.abs(before.yaw) > 1) {
+    before.p.set(0, 0, 0)
+    before.yaw = before.pitch = before.rise = 0
+  }
+}
+function drawBetween(behind) {
+  const drawn = people.filter((a) => a.before)
+  const at = drawn.map((a) => [a.p.clone(), a.yaw, a.pitch, a.rise])
+  for (const a of drawn) {
+    a.p.addScaledVector(a.before.p, -behind)
+    a.yaw -= a.before.yaw * behind
+    a.pitch -= a.before.pitch * behind
+    a.rise -= a.before.rise * behind
+  }
+  render()
+  drawn.forEach((a, i) => {
+    a.p.copy(at[i][0])
+    a.yaw = at[i][1]
+    a.pitch = at[i][2]
+    a.rise = at[i][3]
+  })
+}
 let clock,
   soundPrompt = false
 function frame(t) {
@@ -5590,12 +5623,20 @@ function frame(t) {
     }
   } else if (!modal) {
     profile(delta)
-    while (dt > 0 && !modal) {
-      let part = Math.min(dt, 1 / 90)
-      update(part)
-      dt -= part
+    carry += dt
+    while (carry >= step && !modal) {
+      for (const a of people) {
+        a.before ??= { p: vec() }
+        a.before.p.copy(a.p)
+        a.before.yaw = a.yaw
+        a.before.pitch = a.pitch
+        a.before.rise = a.rise
+      }
+      update(step)
+      for (const a of people) if (a.before) moved(a)
+      carry -= step
     }
-    render()
+    drawBetween(1 - carry / step)
   } else if (modal === 'puzzle' && !recovery.open) {
     if (story?.inspect(dt) || repaint) paint(0)
   } else if (repaint && focus?.anim && !recovery.open) paint(0)
