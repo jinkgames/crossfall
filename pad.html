@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,"><meta name="theme-color" content="#071017"><title>Crossfall controller</title>
+<style>
+@font-face{font-family:Anton;src:url(data:font/woff2;base64,@anton)}
+@font-face{font-family:Barlow;src:url(data:font/woff2;base64,@barlow-condensed)}
+*{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#071017;color:#eef5f7;font:700 18px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.04em}
+button{font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;border:1px solid #cee6f24d;background:#c2e4ff14;touch-action:none}
+button.on{background:#c2e4ff4d}
+#welcome{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+h1{font:400 clamp(44px,13vmin,84px) Anton}
+#welcome p{max-width:30em;text-transform:none;letter-spacing:0;color:#b9cbd3}
+#padJoin{padding:18px 44px;background:#ff7a2f;border:0;color:#140a04;font-size:26px}
+#padJoin:disabled{opacity:.6}
+#pad{--seat:#5fd4ff;position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);border-top:4px solid var(--seat);transition:background .25s}
+#pad.jolt{background:#f0401c66;transition:none}
+#info{position:absolute;inset:8px 12px auto;display:flex;gap:14px;align-items:center;z-index:1;pointer-events:none}
+#info b{color:var(--seat)}#info button{pointer-events:auto;padding:10px 14px}
+#info #status{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#padPing{font-size:14px;color:#8ca3ad}
+#padStick,#padLook{position:absolute;top:60px;bottom:0;touch-action:none}
+#padStick{left:0;width:42%}#padLook{right:0;width:58%;padding-top:14px;text-align:center;font-size:14px;color:#8ca3ad}
+#ring,#nub{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#ring{left:50%;top:55%;width:136px;height:136px;border:2px solid #cee6f24d}
+#nub{left:50%;top:50%;width:58px;height:58px;background:#cee6f27a}
+#pad>.act{position:absolute;border-radius:50%;width:19vmin;height:19vmin;font-size:clamp(12px,4vmin,18px)}
+#pad>#padFire{right:5%;bottom:24%;width:30vmin;height:30vmin;background:#ff7a2f;border:0;color:#140a04;font-size:22px}
+#pad>#padFire.on{background:#ffb27f}
+#padAim{right:calc(7% + 32vmin);bottom:34%}#padJump{right:5%;bottom:3%}
+#padDuck{right:calc(7% + 21vmin);bottom:3%}#padLoad{right:calc(9% + 42vmin);bottom:3%}#padSwap{right:calc(9% + 54vmin);bottom:34%}
+@media(orientation:portrait){#info{flex-wrap:wrap}#info #status{order:1;flex:0 0 100%}#padPing{margin-left:auto}#padStick{top:96px;bottom:46%;width:100%}#padLook{top:54%;width:100%;display:grid;place-items:center}}
+</style></head><body>
+<main id="welcome"><h1>CROSSFALL</h1><p id="word">This phone becomes a controller for the big screen.</p><button id="padJoin">Join</button></main>
+<div id="pad" hidden>
+<div id="info"><b id="who"></b><span id="status"></span><span id="padPing"></span><button id="padMotion" aria-pressed="false">Motion off</button><button id="padCenter">Center</button></div>
+<div id="padStick"><div id="ring"><div id="nub"></div></div></div><div id="padLook">Drag to look</div>
+<button class="act" id="padFire">Fire</button><button class="act" id="padAim">Aim</button><button class="act" id="padJump">Jump</button>
+<button class="act" id="padDuck">Duck</button><button class="act" id="padLoad">Reload</button><button class="act" id="padSwap">Swap</button>
+</div>
+<script>/*SCRIPT*/</script></body></html>

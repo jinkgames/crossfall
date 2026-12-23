@@ -11,6 +11,7 @@ import { build } from 'esbuild'
 const req = createRequire(import.meta.url)
 const read = (p) => fs.readFileSync(p, 'utf8')
 let h = read('shell.html'),
+  controller = read('pad.html'),
   notes = read(dirname(req.resolve('three')) + '/../LICENSE')
 notes += '\n' + read(dirname(req.resolve('@simplewebauthn/browser')) + '/../LICENSE.md')
 for (const [font, weight] of [
@@ -19,10 +20,9 @@ for (const [font, weight] of [
   ['ibm-plex-mono', 500],
 ]) {
   const p = dirname(req.resolve('@fontsource/' + font + '/index.css'))
-  h = h.replace(
-    '@' + font,
-    fs.readFileSync(p + '/files/' + font + '-latin-' + weight + '-normal.woff2').toString('base64'),
-  )
+  const face = fs.readFileSync(p + '/files/' + font + '-latin-' + weight + '-normal.woff2')
+  h = h.replace('@' + font, face.toString('base64'))
+  controller = controller.replace('@' + font, face.toString('base64'))
   notes += '\n' + read(p + '/LICENSE')
 }
 const result = await build({
@@ -95,6 +95,17 @@ asset(
   'text/javascript',
   Buffer.from(sw.replace('@version', version.update(sw).digest('hex').slice(0, 16))),
 )
+
+// A phone that scans the code on screen loads only this small page.
+const pad = await build({
+  entryPoints: ['pad.js'],
+  bundle: true,
+  minify: true,
+  write: false,
+  target: 'es2020',
+})
+controller = controller.replace('/*SCRIPT*/', () => pad.outputFiles[0].text.replaceAll('</script', '<\\/script'))
+assets['/pad.html'] = ['text/html; charset=utf-8', Buffer.from(controller).toString('base64')]
 
 fs.mkdirSync('dist/server', { recursive: true })
 fs.mkdirSync('dist/.openai', { recursive: true })
