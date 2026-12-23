@@ -92,7 +92,7 @@ On a winning Circuit card, **Copy time link** uses that specific finish time. Af
 ## Host a party
 
 1. Set squad size and bot difficulty in **Match setup**. Select **Play with friends**. Your party opens at once. Select **Match rules** to pick an arena, health, game mode and how to fill the seats.
-2. Copy the private link for up to five friends. They can play as guests. The link opens your lobby, where they can change their callsign, check the rules and choose **Ready up**. A localhost link works only on the host machine. For play over the internet you need a reachable site running this build.
+2. Copy the private link for up to five friends. They can play as guests. The link first tells them that you may learn their IP address. Nothing connects until they select **Join party**. In your lobby they check the rules and choose **Ready up**. A localhost link works only on the host machine. For play over the internet you need a reachable site running this build.
 3. Select **Start match**. The party locks until the match ends. Pausing stops play for everyone. If a guest leaves mid-match a bot takes their place for the rest of the match. Leaving as host closes the room.
 4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. If the map or rules change just as you confirm, check them and select **Ready up** again. Your own solo setup stays intact.
 

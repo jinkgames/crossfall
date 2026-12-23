@@ -217,7 +217,7 @@ export function lounge(
             ? 'Ready · Waiting for the host' + bots
             : confirmed
               ? 'Match changed · Ready up again' + bots
-              : 'Ready when you are' + bots + '. A direct link can reveal your IP address to the host.'
+              : 'Ready when you are' + bots
     $('ready').textContent = label
     $('go').disabled = host ? !party.canStart || locking : waiting || ready
     $('go').textContent = host

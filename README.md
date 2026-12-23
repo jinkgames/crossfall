@@ -61,7 +61,7 @@ Exchange codes privately — a direct peer-to-peer connection can reveal your IP
 
 ### 2–6 friends in a Party (instant online — or self-host via Cloudflare Tunnel)
 
-**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends** and send the invite link. Friends on any network land in your lobby. Pick the map and mode in **Match rules** while they join.
+**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends** and send the invite link. Friends on any network select **Join party** to enter your lobby. Pick the map and mode in **Match rules** while they join.
 
 **Or self-host locally via Cloudflare Tunnel:**
 

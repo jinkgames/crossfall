@@ -4705,7 +4705,7 @@ async function manual(host) {
   }
 }
 
-function duelMenu(invite) {
+function duelMenu(invite, many = false) {
   if (!roster.hosted) {
     directMenu()
     return
@@ -4714,23 +4714,32 @@ function duelMenu(invite) {
     '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>'
   panel(
     'duel',
-    invite ? 'Duel invite' : 'Duel · 1v1',
+    invite ? (many ? 'Party invite' : 'Duel invite') : 'Duel · 1v1',
     (invite
-      ? '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>' +
+      ? '<p>A friend invited you to a private ' +
+        (many ? 'party' : 'duel') +
+        '. Join to see their settings, then ready up when you’re set.</p>' +
         alias
       : duelOptions(alias)) +
-      '<p class="note">Play with people you trust. A direct link can reveal your IP address.</p>' +
-      action('make', invite ? 'Join duel' : 'Create duel'),
+      '<p class="note">' +
+      (many
+        ? 'Joining connects you to the host, who may learn your IP address. Join only if you trust them.'
+        : 'Play with people you trust. A direct link can reveal your IP address.') +
+      '</p>' +
+      action('make', invite ? (many ? 'Join party' : 'Join duel') : 'Create duel') +
+      (many ? option('decline', 'Not now') : ''),
     exitRoom,
   )
   refreshScenery()
   $('alias').value = S.name
   buttons()
   showMode()
+  if (many) $('decline').onclick = exitRoom
   $('make').onclick = () => {
     S.name = callsign($('alias').value)
     save()
     enableAudio()
+    if (many) return openParty(invite)
     const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
@@ -5575,7 +5584,7 @@ async function openLink(seat) {
     return
   }
   if (!/^[a-f0-9]{32}$/.test(invitation)) return
-  if (!seat) return query.has('party') ? openParty(invitation) : duelMenu(invitation)
+  if (!seat) return duelMenu(invitation, query.has('party'))
   rejoin(seat, roster, {
     panel,
     action,
