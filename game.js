@@ -5,9 +5,10 @@ import { locker } from './locker.js'
 import { arenas, slug } from './arenas.js'
 import * as race from './race.js'
 import { weapons } from './armory.js'
-import { challenge, today, watch as stopwatch } from './circuit.js'
+import { challenge, courseLink, today, watch as stopwatch } from './circuit.js'
+import { recorder } from './ghost.js'
 import { tour, finishSlip } from './challenge.js'
-import { matchCard } from './match-card.js'
+import { copyCourse, matchCard } from './match-card.js'
 import { gamepad } from './gamepad.js'
 import { pacer } from './pacing.js'
 import { couchLobby, seatHud, tiles } from './couch.js'
@@ -343,7 +344,8 @@ function requestAim(down, toggle = S.toggleAim) {
 }
 
 // A circuit run temporarily replaces the solo rules, never the profile.
-let circuitRun = null
+let circuitRun = null,
+  ghost = null
 let couchRules = null
 const soloRules = () => circuitRun?.stop ?? couchRules ?? S
 function maxHP() {
@@ -577,7 +579,7 @@ function init() {
   if (!story) for (let i = 0; i < 3; i++) loadModel(i)
   decals.count = 0
   // Include both teams in the loading pass, even if they spawn behind cover.
-  for (let a of people) {
+  for (let a of ghost ? [...people, ghost] : people) {
     if (a.proxy) {
       a.proxy.material.dispose()
       scene.remove(a.root)
@@ -595,6 +597,7 @@ function init() {
       { length: room || story?.duet?.link?.peer ? 2 : roaming ? 1 : soloRules().size * 2 },
       (_, i) => newAgent(room && i ? soloRules().size : i),
     )
+  ghost = circuitRun?.ghost ? { ...newAgent(1), run: circuitRun.ghost, goal: vec() } : null
   // A room or circuit stop owns this arena. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
   const arena = room?.map ?? party?.rules.map ?? story?.map ?? soloRules().map
@@ -1577,16 +1580,16 @@ const circuit = tour({
   postcards,
   S,
   difficulties,
-  startRun(stop, target) {
-    circuitRun = { stop, target }
+  startRun(stop, target, ghost) {
+    circuitRun = { stop, target, ghost }
     start()
   },
 })
 function currentStop() {
   return today(S.history.find((m) => m.run)?.stages)
 }
-function openCircuit(stop = currentStop(), target = 0) {
-  openProgress('circuit', 'Daily Circuit', () => circuit.open(stop, target))
+function openCircuit(stop = currentStop(), target = 0, ghost = null) {
+  openProgress('circuit', 'Daily Circuit', () => circuit.open(stop, target, ghost))
 }
 $('daily').onclick = () => openCircuit()
 function openStory(page) {
@@ -2477,7 +2480,10 @@ function enterMatch(explore) {
       : (party?.rules.mode ?? S.mode)
   gunGame = !roaming && !!mode
   stages = race.course(mode)
-  if (circuitRun) circuitRun.best = S.records[circuitRun.stop.record]
+  if (circuitRun) {
+    circuitRun.best = S.records[circuitRun.stop.record]
+    circuitRun.path = recorder()
+  }
   try {
     init()
   } catch (e) {
@@ -2565,6 +2571,7 @@ function nextRound() {
     resetLoadout()
   })
   people.forEach(spawn)
+  if (ghost) spawn(ghost, 1)
   if (room) prepareDuel()
   if (party) prepareParty()
   if (story) {
@@ -2749,6 +2756,20 @@ function raceUpdate(dt) {
     })
   }
 }
+// A friend's run on the same course. It can't be hit, block the way or be heard.
+function haunt(dt) {
+  const at = ghost.run.at(-time)
+  ghost.hp = at ? 100 : 0
+  if (!at) return
+  ghost.goal.set(at.x, at.y, at.z)
+  ghost.yaw = at.yaw
+  ghost.speed = at.speed
+  if (ghost.p.distanceTo(ghost.goal) > 3) {
+    ghost.p.copy(ghost.goal)
+    ghost.anim = null
+  }
+  movePeer(ghost, dt, true)
+}
 function elapsed() {
   const seconds = Math.floor(-time)
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
@@ -2923,6 +2944,20 @@ function end() {
       action('go', party ? 'Back to party' : circuitRun ? 'Retry course' : 'Rematch'),
     home,
   )
+  // Winning a course gives it a time, and this run becomes the friend's ghost.
+  const won = circuitRun && S.history[0].score === 1
+  const reply =
+    won && !document.documentElement.hasAttribute('data-local')
+      ? courseLink(location.href, circuitRun.stop, S.history[0].run, circuitRun.path.text)
+      : ''
+  if (reply) {
+    $('toTour').insertAdjacentHTML(
+      'beforebegin',
+      option('sendReply', circuitRun.target ? 'Reply with your ghost' : 'Send your ghost') +
+        '<input type="text" id="replyLink" aria-label="Challenge link" readonly hidden>',
+    )
+    $('sendReply').onclick = () => copyCourse($('sendReply'), reply, $('replyLink'))
+  }
   const card = document.createElement('button')
   card.id = 'printResult'
   card.setAttribute('aria-label', 'Match card')
@@ -2938,9 +2973,9 @@ function end() {
     $('go').onclick = returnToParty
   } else if (circuitRun) {
     $('toTour').onclick = () => {
-      const { stop, target } = circuitRun
+      const { stop, target, ghost } = circuitRun
       home()
-      openCircuit(stop, target)
+      openCircuit(stop, target, ghost)
     }
   } else
     $('nextArena').onclick = () => {
@@ -3485,6 +3520,10 @@ function update(dt) {
     return
   }
   time -= dt
+  if (circuitRun) {
+    circuitRun.path.add(-time, me)
+    if (ghost) haunt(dt)
+  }
   if (gunGame) raceUpdate(dt)
   else if (!roaming) shopTime -= dt
   eachPlayer(() => player(dt))
@@ -3760,6 +3799,7 @@ function render() {
     dt = clamp((now - renderTime) * 0.001, 0.001, 0.08)
   renderTime = now
   for (const actor of people) animateActor(actor, dt)
+  if (ghost) animateActor(ghost, dt)
   if (!reduced.matches) {
     weatherTime += dt
     const ticks = weatherTime
@@ -3861,7 +3901,7 @@ function view3D(dt) {
   // The first-person body has no head or arms. Keep it hidden until
   // the camera is back at eye level, including while changing views.
   const boots = !rig.arm && leanOver > 0 && lowerEdge > 1.14
-  for (let a of people) {
+  for (let a of ghost ? [...people, ghost] : people) {
     const wearer = a === focus && boots
     a.root.visible = !story?.cut && (a != focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
@@ -3906,7 +3946,7 @@ function view3D(dt) {
     const opacity = 1 - smooth(out, 0.56, 1)
     if (a.proxy) {
       const material = a.proxy.material
-      material.opacity = opacity
+      material.opacity = a === ghost ? 0.45 : opacity
       const shield = wearer || !a.hp ? 0 : a.shield
       material.userData.protection.set(
         smooth(shield, 0, 0.18),
@@ -4819,15 +4859,19 @@ function roomError(reason) {
     return
   }
   const pairing = room?.manual && modal === 'code'
+  // Codes need no server, so they still work when a room can't open.
+  const hosting = party?.host && phase === 'menu'
   exitRoom()
   panel(
     'offline',
     pairing ? 'Duel unavailable' : 'Room closed',
     '<p id="reason"></p>' +
       (pairing ? option('retryDuel', roster.hosted ? 'Use a hosted room' : 'New direct duel') : '') +
+      (hosting ? option('codes', 'Duel with connection codes') : '') +
       action('go', 'Main menu'),
   )
   if (pairing) $('retryDuel').onclick = () => duelMenu(null)
+  if (hosting) $('codes').onclick = directMenu
   $('reason').textContent = reason
   $('go').onclick = resume
 }
@@ -4982,58 +5026,32 @@ async function manual(host) {
   }
 }
 
-function duelMenu(invite, many = false) {
+function duelMenu(invite) {
   if (!roster.hosted) {
     directMenu()
     return
   }
   const alias =
     '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>'
-  const choose = many
-    ? '<h3>Party · 2–6 friends</h3><div id="formation" class="pair"></div><p class="note" id="partyBrief"></p>'
-    : '<p id="duelBrief" class="note"></p>'
   panel(
     'duel',
-    invite ? (many ? 'Party invite' : 'Duel invite') : many ? 'Create a party' : 'Play with friends',
+    invite ? 'Duel invite' : 'Duel · 1v1',
     (invite
-      ? (many
-          ? '<p>Join a private room for up to six players. Check the map, teams and rules before you ready up.</p>'
-          : '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>') +
+      ? '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>' +
         alias
-      : duelOptions(alias, choose)) +
-      '<p class="note">Play with people you trust. A direct link can reveal your IP address.' +
-      (!invite && !many ? ' <button id="codes">Use connection codes</button>' : '') +
-      '</p>' +
-      (!invite && !many ? option('skyPair', 'Sky Mail · Duet') : '') +
-      (invite ? '' : option('groupType', many ? 'Duel · 1v1' : 'Party · 2–6 friends')) +
-      action(
-        'make',
-        invite ? (many ? 'Join party' : 'Join duel') : many ? 'Create party' : 'Create duel',
-      ),
+      : duelOptions(alias)) +
+      '<p class="note">Play with people you trust. A direct link can reveal your IP address.</p>' +
+      action('make', invite ? 'Join duel' : 'Create duel'),
     exitRoom,
   )
   refreshScenery()
   $('alias').value = S.name
-  if ($('skyPair')) $('skyPair').onclick = () => openStory('sky')
   buttons()
   showMode()
-  if (!invite) {
-    if (many) {
-      const revise = formation(S, difficulties)
-      for (const el of $('panel').querySelectorAll('[data-key=mode]'))
-        el.addEventListener('click', revise)
-    } else $('codes').onclick = directMenu
-    $('groupType').onclick = () => {
-      const name = $('alias').value
-      duelMenu(null, !many)
-      $('alias').value = name
-    }
-  }
   $('make').onclick = () => {
     S.name = callsign($('alias').value)
     save()
     enableAudio()
-    if (many) return openParty(invite, $('formation')?.dataset.teams)
     const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
@@ -5047,11 +5065,46 @@ function duelMenu(invite, many = false) {
       })
   }
 }
+// The party is already open here, so friends can join while the host decides.
+function matchRules() {
+  const p = party
+  const { map, mode, health } = p.rules
+  Object.assign(S, { map, mode, health })
+  const apply = () => {
+    p.setRules({ ...S, teams: $('formation').dataset.teams })
+    showParty()
+  }
+  panel(
+    'duel',
+    'Match rules',
+    duelOptions('', '<div id="formation" class="pair"></div><p class="note" id="partyBrief"></p>') +
+      '<div class="otherWays"><h3>Other ways to play</h3>' +
+      option('pairUp', 'Duel · 1v1') +
+      option('skyPair', 'Sky Mail · Duet') +
+      option('codes', 'Connection codes') +
+      '</div>' +
+      action('make', 'Back to lobby'),
+    apply,
+  )
+  refreshScenery()
+  buttons()
+  showMode()
+  const revise = formation(S, difficulties, p.rules.teams)
+  for (const el of $('panel').querySelectorAll('[data-key=mode]')) el.addEventListener('click', revise)
+  $('make').onclick = apply
+  const instead = (open) => () => {
+    exitRoom()
+    open()
+  }
+  $('pairUp').onclick = instead(() => duelMenu(null))
+  $('codes').onclick = instead(directMenu)
+  $('skyPair').onclick = instead(() => openStory('sky'))
+}
 
 let party = null,
   refreshParty
-async function openParty(invite, teams, seat) {
-  const p = (party = new Party(invite, S, teams, {
+async function openParty(invite, seat) {
+  const p = (party = new Party(invite, S, {
     start() {
       if (p !== party) return
       start()
@@ -5097,6 +5150,12 @@ function showParty() {
     action,
     option,
     back: exitRoom,
+    rules: matchRules,
+    rename(name) {
+      S.name = callsign(name)
+      save()
+      p.rename(S.name)
+    },
     manage: () => connections(p, { panel, action, option, back: showParty }),
     postcards,
     difficulties,
@@ -5360,7 +5419,7 @@ function movePeer(b, dt, fast) {
     b.vy = b.surface === 'air' ? (b.p.y - b.rise - height) / dt : 0
   }
   const foot = footfall(b, Math.min(travel, 8 * dt), dt)
-  if (foot) footSound(b, foot)
+  if (foot && b !== ghost) footSound(b, foot)
 }
 // The host owns the clock, bots, score, respawns and all round changes.
 // Guests play their own movement locally. Seats stay in host order on
@@ -5780,7 +5839,11 @@ function rematch() {
     if (room.host && room.peer?.mode == 'end' && room.peer.ready) launchDuel(id + 1)
   }
 }
-$('duel').onclick = () => duelMenu(null)
+$('duel').onclick = () => {
+  if (!roster.hosted) return directMenu()
+  enableAudio()
+  openParty(null)
+}
 addEventListener('pagehide', () => {
   stopAlerts()
   duet.leave()
@@ -5816,7 +5879,7 @@ async function openLink(seat) {
     if (roster.hosted && /^[a-f0-9]{32}$/.test(pair)) return duet.invite(pair)
     if (query.has('sky')) return openStory('sky')
     const request = challenge(query)
-    if (request) return openCircuit(request.stop, request.target)
+    if (request) return openCircuit(request.stop, request.target, request.ghost)
     const run = query.get('gun')
     const chosen = arenas.findIndex((arena) => slug(arena) === query.get('map'))
     if (chosen >= 0) {
@@ -5833,7 +5896,7 @@ async function openLink(seat) {
     return
   }
   if (!/^[a-f0-9]{32}$/.test(invitation)) return
-  if (!seat) return duelMenu(invitation, query.has('party'))
+  if (!seat) return query.has('party') ? openParty(invitation) : duelMenu(invitation)
   rejoin(seat, roster, {
     panel,
     action,
@@ -5842,11 +5905,44 @@ async function openLink(seat) {
     postcards,
     join(value) {
       enableAudio()
-      openParty(invitation, null, value)
+      openParty(invitation, value)
     },
   })
 }
 
+// The world always moves in the same steps, so a match plays the same on any
+// screen. Each frame then draws players between their last two steps.
+const step = 1 / 120
+let carry = 0
+function moved({ p, yaw, pitch, rise, before }) {
+  before.p.subVectors(p, before.p)
+  before.yaw = yaw - before.yaw
+  before.pitch = pitch - before.pitch
+  // The part of a stair the view has yet to climb. It moves with the height.
+  before.rise = rise - before.rise
+  // A respawn or a full turn is a cut. Don't draw the way there.
+  if (before.p.lengthSq() > 1 || Math.abs(before.yaw) > 1) {
+    before.p.set(0, 0, 0)
+    before.yaw = before.pitch = before.rise = 0
+  }
+}
+function drawBetween(behind) {
+  const drawn = (ghost ? [...people, ghost] : people).filter((a) => a.before)
+  const at = drawn.map((a) => [a.p.clone(), a.yaw, a.pitch, a.rise])
+  for (const a of drawn) {
+    a.p.addScaledVector(a.before.p, -behind)
+    a.yaw -= a.before.yaw * behind
+    a.pitch -= a.before.pitch * behind
+    a.rise -= a.before.rise * behind
+  }
+  render()
+  drawn.forEach((a, i) => {
+    a.p.copy(at[i][0])
+    a.yaw = at[i][1]
+    a.pitch = at[i][2]
+    a.rise = at[i][3]
+  })
+}
 let clock,
   soundPrompt = false
 function frame(t) {
@@ -5883,12 +5979,21 @@ function frame(t) {
     }
   } else if (!modal) {
     profile(delta)
-    while (dt > 0 && !modal) {
-      let part = Math.min(dt, 1 / 90)
-      update(part)
-      dt -= part
+    carry += dt
+    while (carry >= step && !modal) {
+      const cast = ghost ? [...people, ghost] : people
+      for (const a of cast) {
+        a.before ??= { p: vec() }
+        a.before.p.copy(a.p)
+        a.before.yaw = a.yaw
+        a.before.pitch = a.pitch
+        a.before.rise = a.rise
+      }
+      update(step)
+      for (const a of cast) if (a.before) moved(a)
+      carry -= step
     }
-    render()
+    drawBetween(1 - carry / step)
   } else if (modal === 'puzzle' && !recovery.open) {
     if (story?.inspect(dt) || repaint) paint(0)
   } else if (repaint && focus?.anim && !recovery.open) paint(0)

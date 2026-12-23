@@ -5,13 +5,13 @@ import { arenas } from './arenas.js'
 // One private, independently ordered link per guest. Each can switch
 // between direct messages and the relay without affecting other guests.
 export class Party {
-  constructor(invite, player, teams, events) {
+  constructor(invite, player, events) {
     this.host = !invite
     this.id = invite || roomID()
     this.key = roomID()
     this.events = events
     this.local = member(player, true, 2)
-    this.rules = rules({ ...player, teams })
+    this.rules = rules(player)
     this.phase = 'lobby'
     this.links = []
     this.members = this.host ? [this.local] : []
@@ -131,10 +131,27 @@ export class Party {
     this.events.change()
   }
   nextMap() {
+    this.setRules({ ...this.rules, map: (this.rules.map + 1) % arenas.length })
+  }
+  setRules(next) {
     if (!this.host || this.phase !== 'lobby' || this.locking) return
+    next = rules(next)
+    if (JSON.stringify(next) === JSON.stringify(this.rules)) return
     this.revision++
-    this.rules.map = (this.rules.map + 1) % arenas.length
+    this.rules = next
+    this.links.forEach((c) => this.brief(c))
     this.refresh()
+  }
+  // Each link repeats the health and mode it was opened with. Keep that current.
+  brief(c) {
+    c.hp = this.rules.health
+    c.gunGame = this.rules.mode > 0
+    c.marathon = this.rules.mode === 2
+  }
+  rename(name) {
+    this.local.name = name
+    for (const c of this.links) c.name = name
+    if (this.host) this.refresh()
   }
   go() {
     if (this.phase !== 'lobby' || this.locking) return
@@ -258,6 +275,7 @@ export class Party {
       this.you = s.you
       if (this.revision !== s.revision) this.ready = false
       this.rules = rules(s.rules)
+      this.brief(this.links[0])
       this.revision = s.revision
       this.match = s.match
       if (s.mode === 'lobby') return this.events.change()

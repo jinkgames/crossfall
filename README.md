@@ -65,7 +65,7 @@ Exchange codes privately — a direct peer-to-peer connection can reveal your IP
 
 ### 2–6 friends in a Party (instant online — or self-host via Cloudflare Tunnel)
 
-**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends → Party**, pick a map and mode, and send the invite link to friends on any network.
+**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends** and send the invite link. Friends on any network land in your lobby. Pick the map and mode in **Match rules** while they join.
 
 **On the same Wi-Fi:** [run `npm start`](#run-locally) on one computer. It prints an address such as `http://192.168.1.20:8731`. Open that address on every device, including the host, so the invite link works for everyone. No outside server takes part in the match.
 
@@ -82,7 +82,7 @@ cloudflared tunnel --url http://localhost:8731 --http-host-header localhost:8731
 ```
 
 1. Open the printed `https://*.trycloudflare.com` link in your browser.
-2. **Host:** choose **Play with friends → Party**, pick a map and mode (team up against bots, split into rival teams, or race through Gun Game), and send the private invite link to your friends anywhere.
+2. **Host:** choose **Play with friends** and send the private invite link to your friends anywhere. In **Match rules**, pick a map and mode: team up against bots, split into rival teams, or race through Gun Game.
 3. Optional: click **Notify me** before switching tabs to get one quiet alert when everyone is ready. If a friend reloads mid-match, their seat stays held for **20 seconds**. [Party guide](GUIDE.md#host-a-party)
 
 ![Six friends in a private party in Saffron](screens/party.jpg)
@@ -100,7 +100,7 @@ cloudflared tunnel --url http://localhost:8731 --http-host-header localhost:8731
 
 Try **Daily Circuit → Classic → 01 Vesper**. Enter **31.58** in **Time to beat**. That’s the time a simulated controller set in our playtest. Can you beat it?
 
-Win a stop to earn a Circuit card. Win all ten to turn it gold. **Marathon** keeps a separate set of times. Choose **Copy time link** to challenge a friend on the same server, or send a friend the card so they can enter the target themselves.
+Win a stop to earn a Circuit card. Win all ten to turn it gold. **Marathon** keeps a separate set of times. After a win, choose **Send your ghost** to challenge a friend on the same server. They race a faint copy of your run, then send theirs back. You can also use **Copy time link** for the time alone, or send a friend the card so they can enter the target themselves.
 
 <details>
 <summary>See a winning run and a completed Marathon card</summary>

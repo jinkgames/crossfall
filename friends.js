@@ -23,9 +23,8 @@ export function inviteButtons(url, text) {
     $('share').onclick = () => navigator.share({ title: 'Crossfall', text, url }).catch(() => {})
 }
 
-export function formation(player, difficulties) {
+export function formation(player, difficulties, teams) {
   const box = $('formation')
-  let teams = 'together'
   function change() {
     const choices = player.mode
       ? [
@@ -80,7 +79,7 @@ export function formation(player, difficulties) {
 
 export function lounge(
   party,
-  { panel, action, option, back, postcards, difficulties, warm, chime, go, manage },
+  { panel, action, option, back, postcards, difficulties, warm, chime, go, manage, rules: edit, rename },
 ) {
   const host = party.host
   panel(
@@ -89,7 +88,7 @@ export function lounge(
     '<div class="lounge"><div id="stageCard"><img alt=""><div><strong></strong><small></small></div>' +
       (host ? '<button id="rotate" aria-label="Next arena">Next map ›</button>' : '') +
       '</div><div class="row partyHeader"><h3 id="headcount"></h3>' +
-      (host ? '<button id="manage">Manage</button>' : '') +
+      (host ? '<button id="editRules">Match rules</button><button id="manage">Manage</button>' : '') +
       '<small id="sessionRules"></small></div>' +
       '<div id="seats"></div>' +
       (host
@@ -105,6 +104,7 @@ export function lounge(
   )
   if (host) {
     $('manage').onclick = manage
+    $('editRules').onclick = edit
     $('rotate').onclick = () => party.nextMap()
     inviteButtons(party.url, 'Join my private party in Crossfall')
     checkAlert(party.canStart && !party.offline)
@@ -128,7 +128,7 @@ export function lounge(
     readyCount = readyNow
     if (host) {
       $('rotate').disabled = locking
-      $('manage').disabled = locking
+      $('manage').disabled = $('editRules').disabled = locking
       $('manage').hidden = members.length < 2
     }
     if (!waiting && previousMap !== rules.map) {
@@ -147,6 +147,7 @@ export function lounge(
         : 'Gun Game · 10'
       : (rules.teams === 'together' ? 'Co-op' : 'Elimination') + ' ' + size + 'v' + (field.length - size)
     $('sessionRules').textContent = waiting ? '' : mode + '  ·  ' + rules.health + ' HP'
+    const typed = document.activeElement?.id === 'alias' ? $('alias').value : null
     $('seats').innerHTML = Array.from({ length: partySize }, (_, i) => {
       const m = members[i]
       if (!m) return '<div class="emptySeat"><b>+</b> Open seat</div>'
@@ -167,9 +168,11 @@ export function lounge(
         (i === you ? ' localSeat' : '') +
         '">' +
         crest(m) +
-        '<div><strong>' +
-        field[i].name +
-        '</strong><small class="' +
+        '<div>' +
+        (i === you
+          ? '<input id="alias" type="text" maxlength="14" aria-label="Your callsign" value="' + m.name + '">'
+          : '<strong>' + field[i].name + '</strong>') +
+        '<small class="' +
         (active ? 'present' : '') +
         '">' +
         status +
@@ -178,6 +181,16 @@ export function lounge(
         '</small></div></div>'
       )
     }).join('')
+    const alias = $('alias')
+    if (alias) {
+      alias.onchange = () => rename(alias.value)
+      alias.onkeydown = (e) => e.key === 'Enter' && alias.blur()
+      // Someone joined while this player was typing.
+      if (typed !== null) {
+        alias.focus()
+        alias.value = typed
+      }
+    }
     const extra = field.length - members.length
     const bots =
       noBots || !extra
@@ -194,7 +207,7 @@ export function lounge(
           ? locking
             ? 'Starting…'
             : members.length === 1
-              ? 'Share the link privately with up to five friends.'
+              ? 'Share the link with up to five friends you trust. Direct links can reveal your IP address.'
               : members.some((m) => m.update)
                 ? 'Ask friends marked above to reopen the invite in the latest Crossfall.'
                 : party.canStart
@@ -203,8 +216,8 @@ export function lounge(
           : ready
             ? 'Ready · Waiting for the host' + bots
             : confirmed
-              ? 'Map changed · Ready up again' + bots
-              : 'Ready when you are' + bots
+              ? 'Match changed · Ready up again' + bots
+              : 'Ready when you are' + bots + '. A direct link can reveal your IP address to the host.'
     $('ready').textContent = label
     $('go').disabled = host ? !party.canStart || locking : waiting || ready
     $('go').textContent = host

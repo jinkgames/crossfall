@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { profile, reconcile, playerFile, readPlayerFile } from '../progress.js'
 import { challenge, courseLink, readTime } from '../circuit.js'
+import { recorder } from '../ghost.js'
 import app from '../worker.js'
 import { adapter as DB } from './db.mjs'
 
@@ -26,6 +27,25 @@ assert.equal(
   courseLink('https://test.invalid/arena/?party=private#details', longRun.stop, 9641),
   'https://test.invalid/arena/?circuit=night-line-20&beat=9641',
 )
+
+// A friend runs 10 m north in two seconds, falls, and returns across the arena.
+const path = recorder()
+for (let t = 0; t <= 4; t += 0.05)
+  path.add(t, t < 2 ? { p: { x: 3, y: 1, z: 5 * t }, yaw: 0 } : { p: { x: -15, y: 0, z: -20 }, yaw: Math.PI / 2 })
+const ghostLink = new URL(courseLink('https://test.invalid/arena/', target.stop, 6530, path.text))
+const { ghost } = challenge(ghostLink.searchParams)
+const near = (at, x, y, z) => assert.ok(Math.hypot(at.x - x, at.y - y, at.z - z) < 0.3, JSON.stringify(at))
+near(ghost.at(1.1), 3, 1, 5.5)
+near(ghost.at(2.1), -15, 0, -20)
+assert.equal(ghost.at(60), null)
+// A ten-minute run still fits in a chat message.
+const longPath = recorder()
+for (let t = 0; t < 600; t += 0.1) longPath.add(t, { p: { x: t / 40, y: 0, z: 0 }, yaw: 0 })
+const longLink = courseLink('https://test.invalid/arena/', target.stop, 60000, longPath.text)
+assert.ok(longLink.length < 2000)
+near(challenge(new URL(longLink).searchParams).ghost.at(400), 10, 0, 0)
+for (const text of ['', 'x', '!'.repeat(20), 'A'.repeat(4000)])
+  assert.equal(challenge(new URLSearchParams({ circuit: 'night-line', beat: 6530, ghost: text })).ghost, null)
 
 // Both devices started with three wins. A later win in each match
 // brings that to five. A shared result must not appear twice.
