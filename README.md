@@ -61,7 +61,7 @@ Exchange codes privately — a direct peer-to-peer connection can reveal your IP
 
 ### 2–6 friends in a Party (instant online — or self-host via Cloudflare Tunnel)
 
-**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends → Party**, pick a map and mode, and send the invite link to friends on any network.
+**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends** and send the invite link. Friends on any network land in your lobby. Pick the map and mode in **Match rules** while they join.
 
 **Or self-host locally via Cloudflare Tunnel:**
 
@@ -76,7 +76,7 @@ cloudflared tunnel --url http://localhost:8731 --http-host-header localhost:8731
 ```
 
 1. Open the printed `https://*.trycloudflare.com` link in your browser.
-2. **Host:** choose **Play with friends → Party**, pick a map and mode (team up against bots, split into rival teams, or race through Gun Game), and send the private invite link to your friends anywhere.
+2. **Host:** choose **Play with friends** and send the private invite link to your friends anywhere. In **Match rules**, pick a map and mode: team up against bots, split into rival teams, or race through Gun Game.
 3. Optional: click **Notify me** before switching tabs to get one quiet alert when everyone is ready. If a friend reloads mid-match, their seat stays held for **20 seconds**. [Party guide](GUIDE.md#host-a-party)
 
 ![Six friends in a private party in Saffron](screens/party.jpg)
