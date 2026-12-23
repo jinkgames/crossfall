@@ -160,7 +160,7 @@ Alder Mill is the default for new players. Saved arena choices carry over. In du
 
 Connect a gamepad, bring the game to the front and press a button. The first press wakes the menu. If a browser asks for a keyboard or touch gesture for sound, press **Shift** or tap the prompt once. Use a keyboard or touch screen for typing, browser permissions and passkeys.
 
-The browser must report a [standard gamepad layout](https://www.w3.org/TR/gamepad/#remapping). A, B, X and Y mean the bottom, right, left and top face buttons. Open **Controls → Controller** for the current bindings.
+Xbox, PlayStation and Switch Pro controllers are supported. Many generic USB controllers should work too. Some label or order their buttons differently, so try yours before a match. A, B, X and Y mean the bottom, right, left and top face buttons. Open **Controls → Controller** for the current bindings.
 
 | Action | Gamepad |
 | --- | --- |
