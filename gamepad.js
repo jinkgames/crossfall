@@ -129,7 +129,7 @@ function navigate() {
 
 // Use the browser's standard gamepad layout. Preserve the full travel at
 // diagonals and reserve most of the right stick for small corrections.
-function stick(out, dead, x = 0, y = 0, look = false) {
+export function stick(out, dead, x = 0, y = 0, look = false) {
   const n = Math.hypot(x, y)
   const radius = Math.max(0, (Math.min(n, 1) - dead) / (1 - dead))
   const scale = n ? (radius * (look ? 0.2 + 0.8 * radius : 1)) / n : 0
@@ -138,6 +138,37 @@ function stick(out, dead, x = 0, y = 0, look = false) {
   out.x = x * scale
   out.y = y * scale
 }
+
+// Held buttons as bits. A trigger needs a firmer pull to press than to hold.
+export function buttons(pad, previous) {
+  let held = 0
+  for (let i = 0; i < 16; i++) {
+    const b = pad.buttons[i]
+    if (i === 6 || i === 7 ? b?.value > (previous & (1 << i) ? 0.26 : 0.48) : b?.pressed) held |= 1 << i
+  }
+  return held
+}
+
+// Many inexpensive controllers reach the browser unmapped, in DirectInput order.
+// This follows Chromium's table for that family. Chrome keeps each axis at its
+// USB position, with the D-pad on axis 9. Firefox closes the gaps.
+const face = [1, 2, 0, 3]
+export function standard(pad) {
+  if (!pad || pad.mapping === 'standard') return pad
+  const { axes, buttons, index, connected } = pad
+  // Wheels, pedals and throttles are not controllers.
+  if (buttons.length < 8 || axes.length < 4) return null
+  const wide = axes.length > 9
+  const mapped = buttons.slice(0, 12).map((b, i) => buttons[face[i] ?? i])
+  // Eight directions clockwise from up. Rest is out of range, or 0 before the first press.
+  const hat = wide && axes[9] && axes[9] < 1.05 ? Math.round((axes[9] + 1) * 3.5) : NaN
+  for (const [i, turn] of [[12, 0], [13, 4], [14, 6], [15, 2]])
+    mapped[i] = { pressed: [0, 1, 7].includes((hat - turn + 8) % 8) }
+  return { index, connected, buttons: mapped, axes: [axes[0], axes[1], axes[2], axes[wide ? 5 : 3]] }
+}
+// Every connected controller, in the standard layout.
+export const controllers = () =>
+  navigator.getGamepads ? [...navigator.getGamepads()].map(standard).filter((p) => p?.connected) : []
 
 export function gamepad(settings, onLeave, press) {
   let index = -1,
@@ -181,33 +212,26 @@ export function gamepad(settings, onLeave, press) {
         previous = 0
         return leave(true)
       }
-      let pad = pads[index]
+      let pad = standard(pads[index])
       if (!pad || !pad.connected) {
         if (index !== -1) {
           previous = 0
           leave(true)
         }
         index = -1
-        for (const candidate of pads) {
-          if (candidate?.connected && candidate.mapping === 'standard') {
-            pad = candidate
-            index = candidate.index
-            break
-          }
-        }
-        if (index === -1) {
-          check = false
+        const ready = [...pads].filter((p) => p?.connected && standard(p))
+        // A flight stick rests with its throttle at one end. It is not a controller.
+        const found = ready.find((p) => p.mapping === 'standard') ?? ready.find((p) => standard(p).axes.every((v) => Math.abs(v) < 0.35))
+        if (!found) {
+          check = ready.length > 0
           return
         }
+        pad = standard(found)
+        index = found.index
       }
       const dt = Math.min(0.055, Math.max(0, (t - last) * 0.001))
       last = t
-      let held = 0
-      for (let i = 0; i < 16; i++) {
-        const b = pad.buttons[i]
-        if (i === 6 || i === 7 ? b?.value > (previous & (1 << i) ? 0.26 : 0.48) : b?.pressed)
-          held |= 1 << i
-      }
+      const held = buttons(pad, previous)
       const edges = held ^ previous,
         down = held & edges
       previous = held

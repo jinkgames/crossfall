@@ -92,7 +92,7 @@ On a winning Circuit card, **Copy time link** uses that specific finish time. Af
 ## Host a party
 
 1. Set squad size and bot difficulty in **Match setup**. Select **Play with friends**. Your party opens at once. Select **Match rules** to pick an arena, health, game mode and how to fill the seats.
-2. Copy the private link for up to five friends. They can play as guests. The link first tells them that you may learn their IP address. Nothing connects until they select **Join party**. In your lobby they check the rules and choose **Ready up**. A localhost link works only on the host machine. For play over the internet you need a reachable site running this build.
+2. Copy the private link for up to five friends. They can play as guests. The link first tells them that you may learn their IP address. Nothing connects until they select **Join party**. In your lobby they check the rules and choose **Ready up**. A localhost link works only on the host machine. At home, use the network address that `npm start` prints. For play over the internet you need a reachable site running this build.
 3. Select **Start match**. The party locks until the match ends. Pausing stops play for everyone. If a guest leaves mid-match a bot takes their place for the rest of the match. Leaving as host closes the room.
 4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. If the map or rules change just as you confirm, check them and select **Ready up** again. Your own solo setup stays intact.
 
@@ -160,7 +160,7 @@ Alder Mill is the default for new players. Saved arena choices carry over. In du
 
 Connect a gamepad, bring the game to the front and press a button. The first press wakes the menu. If a browser asks for a keyboard or touch gesture for sound, press **Shift** or tap the prompt once. Use a keyboard or touch screen for typing, browser permissions and passkeys.
 
-The browser must report a [standard gamepad layout](https://www.w3.org/TR/gamepad/#remapping). A, B, X and Y mean the bottom, right, left and top face buttons. Open **Controls → Controller** for the current bindings.
+Xbox, PlayStation and Switch Pro controllers are supported. Many generic USB controllers should work too. Some label or order their buttons differently, so try yours before a match. A, B, X and Y mean the bottom, right, left and top face buttons. Open **Controls → Controller** for the current bindings.
 
 | Action | Gamepad |
 | --- | --- |
@@ -180,6 +180,31 @@ Open **Settings → Controller** to try the sticks. The white ring shows what th
 ![Both sticks on the calibration screen with the dead zone set to 16 percent](screens/controller.jpg)
 
 Disconnecting a controller during solo play pauses the game. During a live match you can reconnect or switch to keyboard and mouse without pausing the other players.
+
+## Share one screen
+
+Two to four people can play on one computer, laptop or TV.
+
+1. Connect the controllers and choose **Same screen** on the title screen.
+2. Press **A** on each controller to join, or **B** to leave. The keyboard and mouse hold the first seat. Select **×** on that seat if everyone has a controller.
+3. Choose **Map** and **Mode**, then **Start match**.
+
+Two players get one half of the screen each. Three or four get a quarter each. In Elimination you share a team against bots. In Gun Game everyone plays for themselves. The pause button on any controller pauses the match for everyone. The supply counter and utilities are off on a shared screen, so everyone keeps the starting loadout.
+
+A shared screen leaves out mirror reflections in water and wet floors, which keeps the picture smooth.
+
+### Use a phone as a controller
+
+Open **Same screen** and scan the QR code with the phone's camera. Tap **Join** and the phone takes the next free seat. There is nothing to install and no account.
+
+- Move with the left side of the phone. Drag on the right side to look.
+- With **Motion on**, turn the phone to aim. Tap **Center** to make the way you hold it now the middle. Tap **Motion** to switch it off.
+- Hold the phone sideways for the most room.
+- If the phone reloads or loses its connection during a match, open the same page again to get your seat back.
+
+The number in the corner is the delay in milliseconds. It is lowest when the phone and the big screen are on the same Wi-Fi. Android phones that support it vibrate when you fire or get hit. The phone's screen also flashes when you get hit, which is the only signal on an iPhone.
+
+The QR code needs a game server: the online game, or `npm start` on your own computer. With `npm start`, open the game at the network address it prints, so the phone can reach it. Browsers allow motion only on `https` addresses, so turning the phone to aim is for the online game and not a plain home address. Dragging works in both.
 
 ## Adjust the view
 
@@ -243,7 +268,7 @@ Playing a friend? Choose **Gun Game** when hosting a room or creating a connecti
 
 ## Build
 
-Install dependencies with `npm ci`. Run `npm test` to check the build, simulate all arenas and exercise the room service. Run `npm run build` to bundle the HTML and game service in `dist/`. With Node 22.13 or newer, run `npm run preview` and open [localhost](http://localhost:8731/) in two browser tabs. The preview listens on loopback. After a rebuild, the next page load picks up the new game and service together. Restart the preview after a database migration or an edit to the preview script. Use `localhost` for passkeys. The file-backed SQLite preview applies pending numbered migrations on start. Set `PORT` to override 8731 and `CROSSFALL_DB` for a private database path. The default is `.crossfall/crossfall-8731.sqlite` or the equivalent under `PANE_SCRATCH_DIR` in Pane. Keep that file out of Git. A Pane’s scratch database goes away when the Pane is archived.
+Install dependencies with `npm ci`. Run `npm test` to check the build, simulate all arenas and exercise the room service. Run `npm run build` to bundle the HTML and game service in `dist/`. With Node 22.13 or newer, run `npm run preview` and open [localhost](http://localhost:8731/) in two browser tabs. The preview listens on loopback. `npm start` builds first, then also answers on your home network. After a rebuild, the next page load picks up the new game and service together. Restart the preview after a database migration or an edit to the preview script. Use `localhost` for passkeys. The file-backed SQLite preview applies pending numbered migrations on start. Set `PORT` to override 8731 and `CROSSFALL_DB` for a private database path. The default is `.crossfall/crossfall-8731.sqlite` or the equivalent under `PANE_SCRATCH_DIR` in Pane. Keep that file out of Git. A Pane’s scratch database goes away when the Pane is archived.
 
 Host the Worker on the same origin as the game, bind D1 as `DB` and apply the numbered migrations from `dist/drizzle` in order. The server routes invites through `/duel` and profile requests through `/player`. Use a stable HTTPS hostname. [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) handles registration and authentication with [discoverable passkeys](https://simplewebauthn.dev/docs/advanced/passkeys). Verification requires the expected origin, site ID and a one-use challenge. [Session cookies](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) use HttpOnly, SameSite=Strict and, on HTTPS, Secure and a `__Host-` prefix. Sessions last up to 30 days.
 

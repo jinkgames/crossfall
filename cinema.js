@@ -555,8 +555,10 @@ vec3 analyticalAtmosphere(float z, vec3 baseCol){
     },
     draw(foreground, zone, quality, lens, mobile, low, time, water) {
       playerWorldPos.value.copy(camera.position)
-      const w = gl.drawingBufferWidth,
-        h = gl.drawingBufferHeight
+      // On a shared screen each view owns one tile of the canvas.
+      const tile = renderer.getScissorTest() && renderer.getCurrentViewport(new T.Vector4())
+      const w = tile ? tile.z : gl.drawingBufferWidth,
+        h = tile ? tile.w : gl.drawingBufferHeight
       mode =
         !this.supported || quality === 1 || !lens || low
           ? 0

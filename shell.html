@@ -1561,6 +1561,25 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #dialog .cardActions button:is(.primary,.opt){flex:none;height:39px;font-size:16px}
  #panel .matchCard :is(p,input){grid-column:1/-1;font-size:14px;margin:0}
 }
+.joinWays{display:flex;gap:18px;align-items:center;margin-top:14px}.joinWays canvas{position:static;flex:none;width:clamp(120px,24vh,200px);height:auto;image-rendering:pixelated}
+/* Two to four players on one screen. Sizes follow the tile, for a TV across the room. */
+.couchSeats{grid-template-columns:repeat(2,minmax(0,1fr))!important;margin-top:14px}
+.couchSeats .seat>b{font:normal 26px Anton}.couchSeats .seat>div{flex:1}
+.couchSeats button.emptySeat{width:100%;color:#dbe8ee}.couchSeats #noKeyboard{font-size:22px;padding:4px 10px}
+#hud.split>:is(#vitals,#gunBox,#center,#tip,#award,#buyHint,#fps,#hurt,#glass),#hud.split #camera{display:none}
+#hud.split.racing #tally>:not(#timer){display:none}
+#hud.split #tally{z-index:2}#hud.split #message{top:50%;z-index:2;font-size:clamp(26px,5vh,60px)}#hud.split #feed{z-index:2}
+.seatHUD{position:absolute;overflow:hidden;box-shadow:inset 0 0 0 1px #05090c;container-type:size;font-size:clamp(13px,3.6cqh,26px)}
+.seatHUD:before{content:'';position:absolute;inset:0 0 auto;height:3px;background:var(--seat)}
+.seatHUD .hurt{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 12cqh #f0401cd0}
+.seatHUD .tag{display:inline-block;padding:.1em .5em;background:#091018c4;color:var(--seat);letter-spacing:.05em;text-transform:uppercase}
+.seatHUD :is(.life,.gun){position:absolute;bottom:5%;filter:drop-shadow(0 1px 3px #0009)}
+.seatHUD .life{left:3%;min-width:6.5em}.seatHUD .gun{right:3%;text-align:right}
+.seatHUD small{display:block;text-transform:uppercase;letter-spacing:.05em}
+.seatHUD .big{display:block;font:normal max(26px,8cqh) Anton;line-height:1.15}.seatHUD .big small{display:inline;font:.5em Barlow;color:#ccdbde}
+.seatHUD :is(.note,.tip){position:absolute;left:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
+.seatHUD .note{top:24%;font:normal max(20px,6cqh) Anton;letter-spacing:.04em;text-shadow:0 2px 6px #000b}
+.seatHUD .note small{font:700 .55em Barlow}.seatHUD .tip{top:70%;text-shadow:0 1px 4px #000c}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -1568,7 +1587,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <dialog id="recovery" aria-label="Restoring graphics"><small>Crossfall</small><h2>Restoring graphics…</h2>If this takes too long, reload the page.</dialog>
 <div id="entry" class="screen" role="status" hidden><img id="entryArt" alt=""><span id="entryMark" aria-hidden="true"></span><small>Loading arena</small><strong id="entryName"></strong><i></i></div>
 <div id="hud" class="screen" hidden>
-<div class="mono" hidden id="fps"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas>
+<div class="mono" hidden id="fps"></div><div id="hurt" class="screen"></div><canvas id="overlay"></canvas><canvas id="glass" hidden></canvas><div id="split" class="screen"></div>
 <div id="net" class="mono" hidden></div><div id="tally"><span id="us" class="blue"></span><b id="blue">0</b><div id="timer"></div><b id="red">0</b><span id="them" class="red"></span><div id="track"></div><small id="pace" hidden></small></div>
 <div id="feed"></div><div id="letterHUD" hidden></div>
 <div id="vitals"><button id="utility" hidden></button><div id="hpBox"><div id="health"></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="energy"></i></div><div id="funds"></div></div></div>
@@ -1588,7 +1607,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div class="head"><button id="player" aria-label="Player profile"><svg viewBox="0 0 48 44"><path d="M1 3h46l-5 8H6zM8 15h15l-4 7h-7zm20 0h12L24 42l-6-10z"/></svg><div><small id="identity">Local profile</small><span id="name"></span></div><span id="edit" data-icon="edit"></span></button>
 <div><button id="daily" aria-label="Daily Circuit" title="Daily Circuit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 2h4M12 2v3m6 2 2-2M12 9v4l-3 2"/><circle cx="12" cy="13" r="8.5"/></svg><span>Daily <em>Circuit</em></span></button><button class="icon" id="sound" aria-label="Toggle audio" title="Sound"></button><button class="icon" id="full" data-icon="full" title="Fullscreen (F)" aria-label="Fullscreen"></button><button class="icon" id="quit" data-icon="power" title="Quit Crossfall" aria-label="Quit Crossfall" hidden></button></div></div>
 <div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b><span id="rulesName">TEAM ELIMINATION</span></div>
-<div id="menu"><button id="play" class="primary" data-icon="play"><span id="playWord">Play now</span></button><button class="plain" id="duel" data-icon="duel">Play with friends</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="story"><svg viewBox="0 0 32 26" aria-hidden="true"><path d="M1 4l12 6 5 7 7-14 6 6-5-2-7 15-8 2z" fill="#ffe2a1"/><path d="M1 4l17 13-7 7zm13 9l1-12 4 10-1 6z" fill="#c68e42"/></svg><span id="storyWord">Story</span><span id="storyLabel">The Lost Hours</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
+<div id="menu"><button id="play" class="primary" data-icon="play"><span id="playWord">Play now</span></button><button class="plain" id="duel" data-icon="duel">Play with friends</button><button class="plain" id="couch" data-icon="split">Same screen</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="story"><svg viewBox="0 0 32 26" aria-hidden="true"><path d="M1 4l12 6 5 7 7-14 6 6-5-2-7 15-8 2z" fill="#ffe2a1"/><path d="M1 4l17 13-7 7zm13 9l1-12 4 10-1 6z" fill="#c68e42"/></svg><span id="storyWord">Story</span><span id="storyLabel">The Lost Hours</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
 <footer><div id="stats" class="mono"></div><button id="mapCard"><img id="thumb" alt=""><div><small>Current map</small><strong id="mapName"></strong></div><span data-icon="swap"></span></button></footer></div>
 <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="screen" hidden><section class="panel" id="panel"></section></div>
 <script>/*SCRIPT*/</script>

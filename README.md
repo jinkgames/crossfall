@@ -39,6 +39,10 @@ Keep your progress when switching builds: [export your player file](GUIDE.md#mov
 
 Move with **WASD** and look with the mouse. **P** pauses, **V** switches to a shoulder view, and **H** toggles Photo mode in Free roam. You can also [play with a controller](GUIDE.md#play-with-a-controller) or use touch controls.
 
+## Play on the same screen
+
+Choose **Same screen**. Each friend joins with a controller or a phone, and one can use the keyboard and mouse. A phone joins by scanning a QR code, which needs the online game or `npm start`. Two to four people share one computer or TV, on the same side in Elimination or against each other in Gun Game. See [how to join](GUIDE.md#share-one-screen).
+
 ## Play with friends
 
 Pick the setup that fits your group:
@@ -62,6 +66,8 @@ Exchange codes privately — a direct peer-to-peer connection can reveal your IP
 ### 2–6 friends in a Party (instant online — or self-host via Cloudflare Tunnel)
 
 **Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends** and send the invite link. Friends on any network select **Join party** to enter your lobby. Pick the map and mode in **Match rules** while they join.
+
+**On the same Wi-Fi:** [run `npm start`](#run-locally) on one computer. It prints an address such as `http://192.168.1.20:8731`. Open that address on every device, including the host, so the invite link works for everyone. No outside server takes part in the match.
 
 **Or self-host locally via Cloudflare Tunnel:**
 
@@ -162,19 +168,22 @@ Crossfall uses Three.js, WebGL 2, WebAssembly and Web Audio. To run the current 
 git clone --depth 1 https://github.com/parsakhaz/crossfall.git
 cd crossfall
 npm ci
-npm test
-npm run preview
+npm start
 ```
+
+`npm start` builds the game and opens it to your home network. To keep it on this computer only, use `npm run build` and then `npm run preview`.
 
 [Open Crossfall](http://localhost:8731/) · [Rosewater](http://localhost:8731/?map=rosewater) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10)
 
-Use two tabs to try a room locally. The preview stores profiles in a private SQLite file. A party across computers needs a server everyone can reach. The live game is at [jinkgames.com/crossfall](https://jinkgames.com/crossfall/).
+Use two tabs to try a room locally. The server stores profiles in a private SQLite file. A party across the internet needs a server everyone can reach. The live game is at [jinkgames.com/crossfall](https://jinkgames.com/crossfall/).
 
 <details>
 <summary>Builds and checks</summary>
 
 | Command | What it does |
 | --- | --- |
+| `npm start` | Builds the game and serves it to your home network. |
+| `npm run preview` | Serves the last build to this computer only. |
 | `npm run build` | Builds the game, web app and room server. |
 | `npm test` | Checks gameplay, rendering, profiles, invitations and rooms. |
 | `npm run test:rooms` | Simulates 250 isolated rooms on one machine. |
