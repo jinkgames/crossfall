@@ -41,7 +41,7 @@ Move with **WASD** and look with the mouse. **P** pauses, **V** switches to a sh
 
 ## Play on the same screen
 
-Plug in a controller for each friend and choose **Same screen**. Two to four people share one computer or TV, on the same side in Elimination or against each other in Gun Game. See [how to join](GUIDE.md#share-one-screen).
+Choose **Same screen**. Each friend joins with a controller, or scans the code to use a phone. Two to four people share one computer or TV, on the same side in Elimination or against each other in Gun Game. See [how to join](GUIDE.md#share-one-screen).
 
 ## Play with friends
 
