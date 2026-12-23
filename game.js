@@ -11,6 +11,7 @@ import { matchCard } from './match-card.js'
 import { gamepad } from './gamepad.js'
 import { pacer } from './pacing.js'
 import { couchLobby, seatHud, tiles } from './couch.js'
+import { phoneHost } from './phones.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
@@ -1854,10 +1855,10 @@ function changeView() {
   if (!story) say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
 }
 $('camera').onclick = changeView
-function lookBy(dx, dy, stick = false) {
+function lookBy(dx, dy, stick = false, rate) {
   if (phase != 'active' || modal || !me.hp || story?.cut) return
   story?.releaseLook()
-  const speed = stick ? sticks().speed : (mobile ? 0.0047 : 0.00215) * S.sens * 0.01
+  const speed = rate ?? (stick ? sticks().speed : (mobile ? 0.0047 : 0.00215) * S.sens * 0.01)
   if (stick && S.padFlip) dy = -dy
   const k = speed * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
   me.lookLift = clamp(me.lookLift + dy * 0.00014, -0.029, 0.029)
@@ -2426,6 +2427,11 @@ function newAgent(i, entry) {
 let entering = false
 function start(event, explore = false) {
   if (entering) return
+  if (!couch && phones) {
+    // Another kind of match has started, so let the phones go.
+    closePhones()
+    couchSeats = couchSeats.filter((seat) => !seat.phone)
+  }
   welcome.close()
   welcome.preview(!!story)
   enableAudio()
@@ -2571,6 +2577,8 @@ function nextRound() {
 function resetLoadout() {
   shieldHit = hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
   me.kit ??= kit()
+  // Turning a phone while waiting to respawn must not swing the new view.
+  if (active?.phone) active.phone.fresh = true
   Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
   slot = gunGame ? stageFor(me) : primary
   ammo = weapons.map((w) => w.cap)
@@ -2951,7 +2959,8 @@ function say(t) {
 const exitTime = 0.55
 function hitFeedback(a, b, head) {
   b.alert = 0.16
-  own(b, () => {
+  own(b, (seat) => {
+    seat?.phone?.buzz(70)
     injury = 1
     fx.hurt()
     me.from = a.p.clone()
@@ -3027,6 +3036,7 @@ function shoot() {
   delay += k.burst && !--k.burst ? w.pause : w.rate
   me.pulse = 1
   fx.shot(slot)
+  active?.phone?.buzz(14)
   let spread =
     (0.004 + disp * 0.019 + me.speed * 0.0017) *
     (me.low > 0.5 ? 0.69 : 1) *
@@ -3130,6 +3140,11 @@ function player(dt) {
   }
   if (pad && (pads.look.x || pads.look.y))
     lookBy(pads.look.x * dt, pads.look.y * dt * 0.7, true)
+  const swing = pads.swing?.()
+  if (swing) {
+    lookBy(swing.x, swing.y, false, 1)
+    if (swing.level) me.pitch = 0
+  }
   if (keys.ArrowRight || keys.ArrowLeft) lookBy((keys.ArrowRight ? 1 : -1) * dt * 850, 0)
   if (keys.ArrowDown || keys.ArrowUp) lookBy(0, (keys.ArrowDown ? 1 : -1) * dt * 620)
   let run =
@@ -4635,6 +4650,7 @@ function splitHud() {
     focus.hp / maxHP(),
     self ? injury * 0.7 : 0,
   )
+  active.phone?.show({ playing: true, hp: focus.hp, item: weapons[slot].name, ammo: self && slot ? ammo[slot] : '' })
   if (active !== couch[0]) return
   showClock()
   if (!gunGame) showTeams()
@@ -4642,7 +4658,7 @@ function splitHud() {
   html('message', phase === 'round' ? info : '')
   if (!$('score').hidden) score()
 }
-let pollCouch
+let pollCouch, phones
 function sameScreen() {
   S.mode ||= 0
   pollCouch = couchLobby(couchSeats, {
@@ -4651,6 +4667,7 @@ function sameScreen() {
     option,
     back: () => {
       couchSeats = []
+      closePhones()
       resume()
     },
     setup(change) {
@@ -4664,10 +4681,10 @@ function sameScreen() {
       return { map: maps[S.map], mode: ['Elimination', 'Gun Game · 10', 'Gun Game · 20'][S.mode] }
     },
     settings: S,
-    press(index, i, down) {
-      const seat = couch?.find((seat) => seat.pad.index === index)
-      if (seat) own(seat.actor, () => padPress(i, down))
+    press(seat, i, down) {
+      if (couch) own(seat.actor, () => padPress(i, down))
     },
+    phones: (phones ??= roster.hosted ? phoneHost(() => S.map, () => modal === 'couch' && !couch) : null),
     start() {
       couch = couchSeats
       couchRules = { ...S, size: Math.max(S.size, couch.length) }
@@ -4675,6 +4692,11 @@ function sameScreen() {
     },
   })
 }
+function closePhones() {
+  phones?.close()
+  phones = null
+}
+addEventListener('pagehide', closePhones)
 $('couch').onclick = sameScreen
 let lastMenu = 0,
   last = 0,
