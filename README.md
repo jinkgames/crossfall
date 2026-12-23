@@ -94,7 +94,7 @@ cloudflared tunnel --url http://localhost:8731 --http-host-header localhost:8731
 
 Try **Daily Circuit → Classic → 01 Vesper**. Enter **31.58** in **Time to beat**. That’s the time a simulated controller set in our playtest. Can you beat it?
 
-Win a stop to earn a Circuit card. Win all ten to turn it gold. **Marathon** keeps a separate set of times. Choose **Copy time link** to challenge a friend on the same server, or send a friend the card so they can enter the target themselves.
+Win a stop to earn a Circuit card. Win all ten to turn it gold. **Marathon** keeps a separate set of times. After a win, choose **Send your ghost** to challenge a friend on the same server. They race a faint copy of your run, then send theirs back. You can also use **Copy time link** for the time alone, or send a friend the card so they can enter the target themselves.
 
 <details>
 <summary>See a winning run and a completed Marathon card</summary>

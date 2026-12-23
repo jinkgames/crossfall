@@ -79,6 +79,7 @@ Choose **Classic · 10** to finish with Edge or **Marathon · 20** to finish wit
 
 - To chase a friend's score, open their challenge link or choose the same course and stop, then enter a **Time to beat**. Both `1:05.30` and `65.3` mean 65.30 seconds. Leave the field empty to race your own best.
 - **Copy link** includes the course and stop. **Copy time link** adds the target, using your best time if you left the field empty. Anybody with access to the same site can try it. A localhost link works only on that machine. For the standalone file, send a card and enter the target by hand.
+- After a win, **Send your ghost** copies a link that carries your time and the path you ran. Your friend sees a faint runner take your route through the same course. It can’t be hit or heard, and it doesn’t block anyone. When they win, **Reply with your ghost** sends their run back to you. The link holds only the course, time and path.
 - Use **Retry course** for another run or **All stops** to change arenas. A slower win keeps your faster time. When signed-in devices save different wins, the faster one on each stop survives.
 
 After your first win, select **Card** beside the course selector. Each win lights up a stop. Clear all ten stops on one course to earn a gold card with the sum of your best times. Records stay on your profile after the match leaves Recent matches. You can improve a single stop without replaying the others.
