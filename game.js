@@ -4128,8 +4128,8 @@ function view3D(dt) {
     const heightFogActive = composer.supported && S.quality !== 1 && !!S.lens && !mobile && !skipCinema
     scene.fog.density = scene.userData.baseFog * (heightFogActive ? 0.36 : 1)
   }
-  // A reflection draws the whole arena again. Four views of that would halve the frame rate.
-  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1 || couch?.length > 2)
+  // A reflection draws the whole arena again, which would halve the frame rate of a shared screen.
+  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1 || !!couch)
   // The full silhouette still belongs in shadows and wet reflections.
   if (boots) me.head.visible = me.arms.visible = false
   composer.draw(

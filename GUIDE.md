@@ -192,7 +192,7 @@ Two to four people can play on one computer, laptop or TV.
 
 Two players get one half of the screen each. Three or four get a quarter each. In Elimination you share a team against bots. In Gun Game everyone plays for themselves. The pause button on any controller pauses the match for everyone. The supply counter and utilities are off on a shared screen, so everyone keeps the starting loadout.
 
-With three or four players the game leaves out mirror reflections in water and wet floors, which keeps the picture smooth.
+A shared screen leaves out mirror reflections in water and wet floors, which keeps the picture smooth.
 
 ### Use a phone as a controller
 
