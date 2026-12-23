@@ -4819,15 +4819,19 @@ function roomError(reason) {
     return
   }
   const pairing = room?.manual && modal === 'code'
+  // Codes need no server, so they still work when a room can't open.
+  const hosting = party?.host && phase === 'menu'
   exitRoom()
   panel(
     'offline',
     pairing ? 'Duel unavailable' : 'Room closed',
     '<p id="reason"></p>' +
       (pairing ? option('retryDuel', roster.hosted ? 'Use a hosted room' : 'New direct duel') : '') +
+      (hosting ? option('codes', 'Duel with connection codes') : '') +
       action('go', 'Main menu'),
   )
   if (pairing) $('retryDuel').onclick = () => duelMenu(null)
+  if (hosting) $('codes').onclick = directMenu
   $('reason').textContent = reason
   $('go').onclick = resume
 }
@@ -4989,51 +4993,34 @@ function duelMenu(invite, many = false) {
   }
   const alias =
     '<label class="line">Callsign <input id="alias" type="text" maxlength="14" style="width:62%"></label>'
-  const choose = many
-    ? '<h3>Party · 2–6 friends</h3><div id="formation" class="pair"></div><p class="note" id="partyBrief"></p>'
-    : '<p id="duelBrief" class="note"></p>'
   panel(
     'duel',
-    invite ? (many ? 'Party invite' : 'Duel invite') : many ? 'Create a party' : 'Play with friends',
+    invite ? (many ? 'Party invite' : 'Duel invite') : 'Duel · 1v1',
     (invite
-      ? (many
-          ? '<p>Join a private room for up to six players. Check the map, teams and rules before you ready up.</p>'
-          : '<p>A friend invited you to a private duel. Join to see their settings, then ready up when you’re set.</p>') +
+      ? '<p>A friend invited you to a private ' +
+        (many ? 'party' : 'duel') +
+        '. Join to see their settings, then ready up when you’re set.</p>' +
         alias
-      : duelOptions(alias, choose)) +
-      '<p class="note">Play with people you trust. A direct link can reveal your IP address.' +
-      (!invite && !many ? ' <button id="codes">Use connection codes</button>' : '') +
+      : duelOptions(alias)) +
+      '<p class="note">' +
+      (many
+        ? 'Joining connects you to the host, who may learn your IP address. Join only if you trust them.'
+        : 'Play with people you trust. A direct link can reveal your IP address.') +
       '</p>' +
-      (!invite && !many ? option('skyPair', 'Sky Mail · Duet') : '') +
-      (invite ? '' : option('groupType', many ? 'Duel · 1v1' : 'Party · 2–6 friends')) +
-      action(
-        'make',
-        invite ? (many ? 'Join party' : 'Join duel') : many ? 'Create party' : 'Create duel',
-      ),
+      action('make', invite ? (many ? 'Join party' : 'Join duel') : 'Create duel') +
+      (many ? option('decline', 'Not now') : ''),
     exitRoom,
   )
   refreshScenery()
   $('alias').value = S.name
-  if ($('skyPair')) $('skyPair').onclick = () => openStory('sky')
   buttons()
   showMode()
-  if (!invite) {
-    if (many) {
-      const revise = formation(S, difficulties)
-      for (const el of $('panel').querySelectorAll('[data-key=mode]'))
-        el.addEventListener('click', revise)
-    } else $('codes').onclick = directMenu
-    $('groupType').onclick = () => {
-      const name = $('alias').value
-      duelMenu(null, !many)
-      $('alias').value = name
-    }
-  }
+  if (many) $('decline').onclick = exitRoom
   $('make').onclick = () => {
     S.name = callsign($('alias').value)
     save()
     enableAudio()
-    if (many) return openParty(invite, $('formation')?.dataset.teams)
+    if (many) return openParty(invite)
     const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
@@ -5047,11 +5034,46 @@ function duelMenu(invite, many = false) {
       })
   }
 }
+// The party is already open here, so friends can join while the host decides.
+function matchRules() {
+  const p = party
+  const { map, mode, health } = p.rules
+  Object.assign(S, { map, mode, health })
+  const apply = () => {
+    p.setRules({ ...S, teams: $('formation').dataset.teams })
+    showParty()
+  }
+  panel(
+    'duel',
+    'Match rules',
+    duelOptions('', '<div id="formation" class="pair"></div><p class="note" id="partyBrief"></p>') +
+      '<div class="otherWays"><h3>Other ways to play</h3>' +
+      option('pairUp', 'Duel · 1v1') +
+      option('skyPair', 'Sky Mail · Duet') +
+      option('codes', 'Connection codes') +
+      '</div>' +
+      action('make', 'Back to lobby'),
+    apply,
+  )
+  refreshScenery()
+  buttons()
+  showMode()
+  const revise = formation(S, difficulties, p.rules.teams)
+  for (const el of $('panel').querySelectorAll('[data-key=mode]')) el.addEventListener('click', revise)
+  $('make').onclick = apply
+  const instead = (open) => () => {
+    exitRoom()
+    open()
+  }
+  $('pairUp').onclick = instead(() => duelMenu(null))
+  $('codes').onclick = instead(directMenu)
+  $('skyPair').onclick = instead(() => openStory('sky'))
+}
 
 let party = null,
   refreshParty
-async function openParty(invite, teams, seat) {
-  const p = (party = new Party(invite, S, teams, {
+async function openParty(invite, seat) {
+  const p = (party = new Party(invite, S, {
     start() {
       if (p !== party) return
       start()
@@ -5097,6 +5119,12 @@ function showParty() {
     action,
     option,
     back: exitRoom,
+    rules: matchRules,
+    rename(name) {
+      S.name = callsign(name)
+      save()
+      p.rename(S.name)
+    },
     manage: () => connections(p, { panel, action, option, back: showParty }),
     postcards,
     difficulties,
@@ -5780,7 +5808,11 @@ function rematch() {
     if (room.host && room.peer?.mode == 'end' && room.peer.ready) launchDuel(id + 1)
   }
 }
-$('duel').onclick = () => duelMenu(null)
+$('duel').onclick = () => {
+  if (!roster.hosted) return directMenu()
+  enableAudio()
+  openParty(null)
+}
 addEventListener('pagehide', () => {
   stopAlerts()
   duet.leave()
@@ -5842,7 +5874,7 @@ async function openLink(seat) {
     postcards,
     join(value) {
       enableAudio()
-      openParty(invitation, null, value)
+      openParty(invitation, value)
     },
   })
 }

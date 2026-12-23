@@ -423,6 +423,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #panel:has(.duelOptions) .note{font-size:14px;margin:10px 0}
 #panel:has(.duelOptions) .scenery{margin-top:10px;height:clamp(80px,14vh,144px)}
 #panel:has(.duelOptions) .primary{margin-top:8px}
+.otherWays{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;grid-column:1/-1}.otherWays .opt{flex:1;width:auto;white-space:nowrap}.otherWays~.primary{grid-column:1/-1}
 @media(min-width:568px){
  #panel .duelOptions .atlas .scenery{margin-top:0;height:auto}
  #panel:has(.duelOptions)>:is(.row,.duelOptions,.note){grid-column:span 2}
@@ -685,15 +686,15 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 
 /* Friend rooms */
 .partyHeader #sessionRules{margin-left:auto}
-#manage{color:#aee4f5;border-bottom:1px solid #afe2ee77;padding:2px 1px;background:transparent;font:14px Barlow;text-transform:uppercase}
-#manage:hover{color:var(--orange);border-color:currentColor}
+#manage,#editRules{color:#aee4f5;border-bottom:1px solid #afe2ee77;padding:2px 1px;background:transparent;font:14px Barlow;text-transform:uppercase}
+#manage:hover,#editRules:hover{color:var(--orange);border-color:currentColor}
 .members{margin-top:18px}
 .member{display:flex;align-items:center;gap:15px;padding:10px 0;border-bottom:1px solid #fff2}
 .member div{min-width:0}.member strong{display:block;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
 .member svg{width:32px;flex:none}
 .member small{display:block;font:13px Plex;color:var(--cyan);margin-top:3px}
 .member .opt{margin:0 0 0 auto;width:auto;height:36px;font-size:15px}
-@media(max-width:465px){.partyHeader{gap:7px}#manage{font-size:12px}.member{gap:7px}.member svg{width:23px}}
+@media(max-width:465px){.partyHeader{gap:7px}#manage,#editRules{font-size:12px}.member{gap:7px}.member svg{width:23px}}
 .computer{font:10px Plex;color:#aeccd9;border:1px solid #9bc1d947;padding:0 2px;vertical-align:2px}
 #codes{display:inline;color:#ffac77;text-decoration:underline;text-underline-offset:3px;background:none;border:none;font:inherit;text-transform:none;padding:0 2px}
 #formation{gap:5px}
@@ -720,6 +721,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 .seat>div{min-width:0}
 .seat strong{display:block;font:700 21px/1.2 Barlow;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seat small{font-size:11px;letter-spacing:0;margin-top:3px}
+#panel .seat #alias{width:100%;height:auto;margin:0;padding:0 0 1px;border:0;border-bottom:1px dashed #cee6f27a;background:none;color:inherit;font:700 21px/1.2 Barlow;text-transform:uppercase}
 .seat .present{color:var(--cyan)}
 .invites{gap:7px;margin-top:16px}
 #panel #readyBell{justify-content:center;white-space:nowrap}
@@ -759,7 +761,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #stageCard strong{font-size:24px}
  #seats{gap:5px}
  .seat{gap:7px;padding-inline:7px}
- .seat strong{font-size:17px}.seat small{font-size:10px}
+ .seat strong,#panel .seat #alias{font-size:17px}.seat small{font-size:10px}
  .seat svg{width:23px;height:23px}
  #rotate{padding:9px;font-size:16px}
 }
@@ -798,7 +800,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
  #stageCard small{margin-top:0;font-size:10px}
  #rotate{padding:6px 11px;font-size:15px}
  .seat,.emptySeat{height:clamp(39px,11vh,58px)}
- .seat strong{font-size:16px}.seat small{font-size:9px;margin:0}
+ .seat strong,#panel .seat #alias{font-size:16px}.seat small{font-size:9px;margin:0}
  #panel .invites button,#panel .invites input{height:34px;font-size:14px}
  .partyFoot{padding-top:7px}
  .partyFoot #ready{font-size:13px}

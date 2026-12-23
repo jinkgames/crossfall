@@ -91,10 +91,10 @@ On a winning Circuit card, **Copy time link** uses that specific finish time. Af
 
 ## Host a party
 
-1. Set squad size and bot difficulty in **Match setup**. Select **Play with friends → Party · 2–6 friends**. Pick an arena, health, game mode and how to fill the seats. Select **Create party**.
-2. Copy the private link for up to five friends. They can play as guests. Have them open it, select **Join party**, check the rules and choose **Ready up**. A localhost link works only on the host machine. At home, use the network address that `npm start` prints. For play over the internet you need a reachable site running this build.
+1. Set squad size and bot difficulty in **Match setup**. Select **Play with friends**. Your party opens at once. Select **Match rules** to pick an arena, health, game mode and how to fill the seats.
+2. Copy the private link for up to five friends. They can play as guests. The link first tells them that you may learn their IP address. Nothing connects until they select **Join party**. In your lobby they check the rules and choose **Ready up**. A localhost link works only on the host machine. At home, use the network address that `npm start` prints. For play over the internet you need a reachable site running this build.
 3. Select **Start match**. The party locks until the match ends. Pausing stops play for everyone. If a guest leaves mid-match a bot takes their place for the rest of the match. Leaving as host closes the room.
-4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. If the map changes just as you confirm, check the new arena and select **Ready up** again. Your own solo setup stays intact.
+4. Select **Back to party** at the end. The host can rotate arenas with **Next map**. Guests ready up again, then the host selects **Rematch**. If the map or rules change just as you confirm, check them and select **Ready up** again. Your own solo setup stays intact.
 
 In **Elimination**, **Co-op** puts all friends on the same team against bots and expands the team size if necessary. **Rivals** alternates friends between teams and fills the empty seats with bots. **Friends only** splits friends between two teams, so invite an even number of players including the host for equal sides. Everyone starts with the same equipment.
 
@@ -108,7 +108,7 @@ Each guest connects to the host separately. **Mixed** on the host’s HUD means 
 
 ## Play a friend
 
-1. Open the web game and select **Play with friends**. Choose an arena, **Elimination** or **Gun Game**, and starting health. Set your callsign and select **Create duel**.
+1. Open the web game and select **Play with friends → Match rules → Duel · 1v1**. Choose an arena, **Elimination** or **Gun Game**, and starting health. Set your callsign and select **Create duel**.
 2. Use **Copy link** to send the room link privately to one friend. Keep your tab open. The main game URL alone opens the menu.
 3. Your friend opens the invite, selects **Join duel**, checks the host’s rules and selects **Ready up**. Choose **Start duel** to begin the countdown.
 4. In **Elimination**, both players start each round with the same equipment and one life. Higher health wins at timeout. Equal health draws. First to four rounds wins. In **Gun Game**, the host picks **Classic** (10 stages) or **Marathon** (20). Race to finish the course.
