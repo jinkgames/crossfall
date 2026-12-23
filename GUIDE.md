@@ -195,16 +195,16 @@ A shared screen leaves out mirror reflections in water and wet floors, which kee
 
 ### Use a phone as a controller
 
-Open **Same screen** and scan the code with the phone's camera. Tap **Join** and the phone takes the next free seat. There is nothing to install and no account.
+Open **Same screen** and scan the QR code with the phone's camera. Tap **Join** and the phone takes the next free seat. There is nothing to install and no account.
 
 - Move with the left side of the phone. Drag on the right side to look.
 - With **Motion on**, turn the phone to aim. Tap **Center** to make the way you hold it now the middle. Tap **Motion** to switch it off.
 - Hold the phone sideways for the most room.
 - If the phone reloads or loses its connection during a match, open the same page again to get your seat back.
 
-The number in the corner is the delay in milliseconds. It is lowest when the phone and the big screen are on the same Wi-Fi. Some Android phones also vibrate. iPhones flash instead, because Safari can't vibrate.
+The number in the corner is the delay in milliseconds. It is lowest when the phone and the big screen are on the same Wi-Fi. Android phones that support it vibrate when you fire or get hit. The phone's screen also flashes when you get hit, which is the only signal on an iPhone.
 
-The code needs a game server: the online game, or `npm start` on your own computer. With `npm start`, open the game at the network address it prints, so the phone can reach it. Browsers allow motion only on `https` addresses, so aiming by turning the phone works in the online game and not over a plain home address. Dragging works in both.
+The QR code needs a game server: the online game, or `npm start` on your own computer. With `npm start`, open the game at the network address it prints, so the phone can reach it. Browsers allow motion only on `https` addresses, so turning the phone to aim is for the online game and not a plain home address. Dragging works in both.
 
 ## Adjust the view
 
