@@ -181,6 +181,18 @@ Open **Settings → Controller** to try the sticks. The white ring shows what th
 
 Disconnecting a controller during solo play pauses the game. During a live match you can reconnect or switch to keyboard and mouse without pausing the other players.
 
+## Share one screen
+
+Two to four people can play on one computer, laptop or TV.
+
+1. Connect the controllers and choose **Same screen** on the title screen.
+2. Press **A** on each controller to join, or **B** to leave. The keyboard and mouse hold the first seat. Select **×** on that seat if everyone has a controller.
+3. Choose **Map** and **Mode**, then **Start match**.
+
+Two players get one half of the screen each. Three or four get a quarter each. In Elimination you share a team against bots. In Gun Game everyone plays for themselves. The pause button on any controller pauses the match for everyone. The supply counter and utilities are off on a shared screen, so everyone keeps the starting loadout.
+
+With three or four players the game leaves out mirror reflections in water and wet floors, which keeps the picture smooth.
+
 ## Adjust the view
 
 Press **V** or tap the camera button to switch between first person and a shoulder view. The camera pulls forward as you approach a wall. Zooming or getting too close to the floor or a wall returns you to first person so you can see the crosshair. Moving clear restores the shoulder view. Turn down **View motion** to reduce head movement. The browser’s reduced-motion preference also quiets the camera and environmental animation.

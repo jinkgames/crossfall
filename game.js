@@ -10,6 +10,7 @@ import { tour, finishSlip } from './challenge.js'
 import { matchCard } from './match-card.js'
 import { gamepad } from './gamepad.js'
 import { pacer } from './pacing.js'
+import { couchLobby, seatHud, tiles } from './couch.js'
 import { shadows } from './sun.js'
 import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
@@ -83,6 +84,7 @@ const icons = {
   gear: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
   layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5',
   pad: 'M7 5h10q4 0 5 12 0 5-6-1H8q-6 6-6 1Q3 5 7 5ZM6 11h4m-2-2v4m7-1h.2m2-2h.2',
+  split: 'M2 4h20v14H2ZM2 11h20M12 4v14M8 21h8',
   sound: 'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q6 7 0 14',
   mute: 'M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m0-5-5 5',
   power: 'M12 2v9m-5-6a9 9 0 1 0 10 0',
@@ -211,6 +213,47 @@ const lamp = new T.DirectionalLight(0xffe0b3, 2.3)
 const fill = new T.HemisphereLight(0xe8f2ff, 0x9d8977, 1.55)
 weaponScene.add(lamp, fill)
 let stages = race.classic
+// Players on this screen. The names below hold one of them at a time, so
+// movement, aiming, the camera and the HUD work for each player in turn.
+let couch = null,
+  couchSeats = [],
+  active = null
+const local = (a) => (couch ? couch.some((seat) => seat.actor === a) : a === me)
+const human = (a) => (party ? !a.bot : local(a))
+function enter(seat) {
+  if (seat === active) return
+  active.state = {
+    me, focus, slot, primary, owned, ammo, stock, perk, money, recoil, reload, disp, sprint, aim, hit,
+    shieldHit, injury, delay, jumpT, watch, bonus, hintT, notice, noticeT, headshot, keys, fire, ads,
+    joyX, joyY, spy, mouseKick, queued, lensWater, light: lamp.intensity,
+  }
+  ;({
+    me, focus, slot, primary, owned, ammo, stock, perk, money, recoil, reload, disp, sprint, aim, hit,
+    shieldHit, injury, delay, jumpT, watch, bonus, hintT, notice, noticeT, headshot, keys, fire, ads,
+    joyX, joyY, spy, mouseKick, queued, lensWater, light: lamp.intensity,
+  } = seat.state)
+  active = seat
+}
+function eachPlayer(fn) {
+  if (!couch) return fn()
+  const back = active
+  for (const seat of couch) {
+    enter(seat)
+    fn(seat)
+  }
+  enter(back)
+}
+// Run code written for the local player as whichever player on this screen it concerns.
+function own(a, fn) {
+  if (!couch) return a === me && fn()
+  const seat = couch.find((seat) => seat.actor === a),
+    back = active
+  if (!seat) return
+  enter(seat)
+  fn(seat)
+  enter(back)
+}
+const sticks = () => (couch ? active.pad : controller)
 const stageFor = (a) => stages[Math.min(a.k, stages.length - 1)]
 const utilities = [
   { name: 'Pulse', desc: 'Mark visible rivals for 6s', cost: 450, glyph: 'scope' },
@@ -300,7 +343,8 @@ function requestAim(down, toggle = S.toggleAim) {
 
 // A circuit run temporarily replaces the solo rules, never the profile.
 let circuitRun = null
-const soloRules = () => circuitRun?.stop ?? S
+let couchRules = null
+const soloRules = () => circuitRun?.stop ?? couchRules ?? S
 function maxHP() {
   return room?.hp || party?.rules.health || soloRules().health || 100
 }
@@ -371,9 +415,7 @@ let keys = {},
 let width,
   height,
   repaint = false,
-  glassKey = '',
   ctx = $('overlay').getContext('2d'),
-  glass = $('glass').getContext('2d'),
   dust = $('dust').getContext('2d'),
   view = $('view')
 const recovery = $('recovery')
@@ -381,31 +423,33 @@ const pointer = () => document.pointerLockElement === view
 const controller = gamepad(
   S,
   (disconnected) => {
-    if (paused()) return
+    // On a shared screen each seat reads its own controller.
+    if (paused() || couch) return
     resetInput()
     if (disconnected && !room && !party) pause()
   },
-  (i, down) => {
-    // Map to the same actions as keyboard and touch. In the story, the
-    // triggers become the lantern and Pip. Menu always pauses.
-    if (i === 6) return requestAim(down, false)
-    if (i === 4 || i === 5) {
-      if (down && !scenic) cycle(i === 4 ? -1 : 1)
-      return
-    }
-    const code =
-      i === 0 && story?.cut
-        ? 'KeyE'
-        : i === 2 && story
-          ? 'KeyE'
-          : i === 3 && roaming
-            ? 'KeyH'
-            : padKeys[i]
-    if (!code) return
-    if (down) pressKey(code)
-    else releaseKey(code)
-  },
+  padPress,
 )
+function padPress(i, down) {
+  // Map to the same actions as keyboard and touch. In the story, the
+  // triggers become the lantern and Pip. Menu always pauses.
+  if (i === 6) return requestAim(down, false)
+  if (i === 4 || i === 5) {
+    if (down && !scenic) cycle(i === 4 ? -1 : 1)
+    return
+  }
+  const code =
+    i === 0 && story?.cut
+      ? 'KeyE'
+      : i === 2 && story
+        ? 'KeyE'
+        : i === 3 && roaming
+          ? 'KeyH'
+          : padKeys[i]
+  if (!code) return
+  if (down) pressKey(code)
+  else releaseKey(code)
+}
 const padKeys = [
   'Space',
   null,
@@ -432,12 +476,13 @@ function size() {
     $(id).width = width
     $(id).height = height
   }
-  glassKey = ''
+  $('glass').key = ''
   for (let c of [cam, handCam]) {
     c.aspect = width / height
     c.updateProjectionMatrix()
   }
   if (renderer) quality()
+  if (couch) splitScreen()
   if (modal === 'pause') $('viewAngle').querySelector('b').textContent = fieldAngle() + '°'
   if (modal === 'settings' || modal === 'lens') showFov()
 }
@@ -547,7 +592,7 @@ function init() {
   } else
     people = Array.from(
       { length: room || story?.duet?.link?.peer ? 2 : roaming ? 1 : soloRules().size * 2 },
-      (_, i) => newAgent(room && i ? S.size : i),
+      (_, i) => newAgent(room && i ? soloRules().size : i),
     )
   // A room or circuit stop owns this arena. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
@@ -751,18 +796,22 @@ function resetInput() {
     if (el.hasPointerCapture(id)) el.releasePointerCapture(id)
   }
   touches.clear()
-  if (me?.kit) me.kit.burst = me.kit.charge = 0
-  fire = ads = queued = mouseDrag = spy = false
-  joyX = joyY = 0
-  keys = {}
-  jumpT = 0
+  eachPlayer(releaseInput)
   $('nub').style.transform = 'none'
   $('stick').classList.remove('running')
   $('score').hidden = true
   document.querySelectorAll('#touch button').forEach((el) => el.classList.remove('active'))
 }
+function releaseInput(seat) {
+  seat?.pad.reset()
+  if (me?.kit) me.kit.burst = me.kit.charge = 0
+  fire = ads = queued = mouseDrag = spy = false
+  joyX = joyY = 0
+  keys = {}
+  jumpT = 0
+}
 function lock() {
-  if (mobile || pointer() || controller.active) return
+  if (mobile || pointer() || (couch ? !couch[0].keyboard : controller.active)) return
   try {
     view.requestPointerLock()?.catch(() => {})
   } catch {}
@@ -949,6 +998,7 @@ function pause() {
 }
 function home() {
   circuitRun = null
+  if (couch) closeSplit()
   if (story) {
     story.close()
     story = null
@@ -1807,7 +1857,7 @@ $('camera').onclick = changeView
 function lookBy(dx, dy, stick = false) {
   if (phase != 'active' || modal || !me.hp || story?.cut) return
   story?.releaseLook()
-  const speed = stick ? controller.speed : (mobile ? 0.0047 : 0.00215) * S.sens * 0.01
+  const speed = stick ? sticks().speed : (mobile ? 0.0047 : 0.00215) * S.sens * 0.01
   if (stick && S.padFlip) dy = -dy
   const k = speed * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
   me.lookLift = clamp(me.lookLift + dy * 0.00014, -0.029, 0.029)
@@ -1902,7 +1952,7 @@ function pressKey(k) {
     watch += k === 'ArrowLeft' ? -1 : 1
     return
   }
-  if (k == 'KeyV') changeView()
+  if (k == 'KeyV' && !couch) changeView()
   if (story) {
     if (k === 'KeyE' || k === 'Enter') fire = queued = true
     if (k === 'KeyQ' || k === 'Tab') story.guide()
@@ -1910,11 +1960,11 @@ function pressKey(k) {
     return
   }
   if (k == 'Tab') score()
-  if (k == 'KeyB') shop()
+  if (k == 'KeyB' && !couch) shop()
   if (k == 'KeyR') doReload()
   if (k == 'Enter') fire = queued = true
   if (k == 'KeyQ') requestAim(true)
-  if (k === 'Digit4' || k === 'Numpad4') activate()
+  if ((k === 'Digit4' || k === 'Numpad4') && !couch) activate()
   if (k === 'KeyX')
     equip(
       [0, me.kit.side, primary].includes(me.kit.previous)
@@ -2338,7 +2388,7 @@ function newAgent(i, entry) {
       : +(entry.team !== party.players[party.you].team)
     : gunGame && !room
       ? i
-      : +(i >= S.size)
+      : +(i >= soloRules().size)
   const model = story
     ? { ...courier(scene, i ? story.duet.link.peer.look : S), blob: footShadow(scene) }
     : soldier(scene, team, entry || (i ? room?.peer : S))
@@ -2350,7 +2400,9 @@ function newAgent(i, entry) {
     laneIndex: entry?.lane,
     name: entry
       ? entry.name
-      : i
+      : couch?.[i]
+        ? couch[i].name
+        : i
         ? [
             '',
             'Mako',
@@ -2438,12 +2490,14 @@ function enterMatch(explore) {
   raceStarts = gunGame ? race.starts(grid) : null
   me = people[0]
   side = [0, 0]
-  me.results = []
-  money = roaming ? 9999 : 800
-  owned = weapons.map((w) => +!w.cost)
-  me.kit = kit()
-  primary = 2
-  perk = mods.map(() => 0)
+  if (couch) {
+    couch.forEach((seat, i) => {
+      seat.actor = people[i]
+      seat.state = { me: people[i], light: lamp.intensity, lensWater: 0, keys: {} }
+    })
+    active = couch[0]
+  }
+  eachPlayer(outfit)
   round = 0
   if (party?.returning) {
     const { k, d, prior } = party.returning.progress
@@ -2466,6 +2520,7 @@ function enterMatch(explore) {
       ? (circuitRun.target ? 'Beat ' : 'Best ') + stopwatch(goal)
       : 'Daily Circuit'
   $('hud').classList.toggle('delivering', !!story)
+  if (couch) openSplit()
   hand.visible = !story
   resetInput()
   nextRound()
@@ -2478,22 +2533,31 @@ function enterMatch(explore) {
   }
   resume()
 }
+function outfit() {
+  me.results = []
+  money = roaming ? 9999 : 800
+  owned = weapons.map((w) => +!w.cost)
+  me.kit = kit()
+  primary = 2
+  perk = mods.map(() => 0)
+}
 function nextRound() {
   phase = 'active'
   round++
   if (!gunGame || round === 1) time = gunGame ? 0 : 90
   shopTime = gunGame ? 0 : 10
   over = false
-  focus = me
-  watch = 0
   nextMark = decals.count = 0
   streaks = []
   feed = []
   info = ''
-  bonus = ''
-  hintT = 0
-  noticeT = 0
-  resetLoadout()
+  eachPlayer(() => {
+    focus = me
+    watch = 0
+    bonus = ''
+    hintT = noticeT = 0
+    resetLoadout()
+  })
   people.forEach(spawn)
   if (room) prepareDuel()
   if (party) prepareParty()
@@ -2513,7 +2577,7 @@ function resetLoadout() {
   stock = ammo.map((c, i) => supply(i))
   ads = fire = spy = queued = false
   $('scope').classList.remove('active')
-  $('glass').hidden = true
+  ;(couch ? active.hud.glass : $('glass')).hidden = true
 }
 function spawn(a, i) {
   const flip = round % 2 ? 1 : -1
@@ -2560,7 +2624,7 @@ function spawn(a, i) {
     race.place(a, people, raceStarts, canSee, rnd)
     // A sightline over a crate need not be a clear path. Prefer an open
     // first few steps, with a view back towards the centre of the map.
-    if (a === me || (party && !a.bot)) {
+    if (human(a)) {
       const start = eye(a),
         knee = vec(a.p.x, 0.65, a.p.z),
         center = a.yaw
@@ -2601,18 +2665,18 @@ function racePoint(a, b) {
     winTimer = 1.15
   } else if (!party || party.host) b.returnIn = 1.85
   if (a.k === stages.length) {
-    hintT = noticeT = 0
+    eachPlayer(() => (hintT = noticeT = 0))
     phase = 'round'
     over = true
     winTimer = 2.5
     info =
-      (a === me ? 'VICTORY' : a.name + ' WINS') +
+      (a === me && !couch ? 'VICTORY' : a.name + ' WINS') +
       '<small>GUN GAME · ' +
       stages.length +
       ' STAGES</small>'
-    if (a === me) S.wins++
-    fx.round(a === me ? 0 : 1, true)
-    save(true)
+    if (a === people[0]) S.wins++
+    fx.round(local(a) ? 0 : 1, true)
+    own(people[0], () => save(true))
     return
   }
   if (room) {
@@ -2632,7 +2696,7 @@ function racePoint(a, b) {
     return
   }
   if (stageFor(a) === 0) a.pulse = 0
-  if (a === me) {
+  own(a, () => {
     slot = stageFor(me)
     me.kit.charge = me.kit.burst = 0
     ads = spy = false
@@ -2652,14 +2716,15 @@ function racePoint(a, b) {
           : (headshot ? 'HEADSHOT · ' : '+1 · ') + (b?.name || 'STAGE CLEAR')) +
       '</small>'
     fx.promote(me.k, stages.length)
-  } else {
+  })
+  if (!local(a)) {
     a.target = null
     a.think = 0
     a.wait = 0.35
     a.nav = 0
     a.burst = 0
     if (a.k === stages.length - 1) {
-      say(a.name.toUpperCase() + ' · FINAL STAGE')
+      eachPlayer(() => say(a.name.toUpperCase() + ' · FINAL STAGE'))
       fx.tone(247, 0.2, 0.086)
       fx.tone(196, 0.25, 0.086, 0.13)
     }
@@ -2669,11 +2734,11 @@ function raceUpdate(dt) {
   for (const [i, a] of people.entries()) {
     if (a.hp || (a.returnIn -= dt) > 0) continue
     spawn(a, i)
-    if (a === me) {
+    own(a, () => {
       resetLoadout()
       hintT = noticeT = 0
       fx.tone(494, 0.17, 0.1)
-    }
+    })
   }
 }
 function elapsed() {
@@ -2783,7 +2848,7 @@ function finish(j) {
     reward +
     (me.hp ? ' · SURVIVAL BONUS INCLUDED' : '') +
     '</small>'
-  if (room || party)
+  if (room || party || couch)
     info =
       (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
       '<small>' +
@@ -2872,6 +2937,7 @@ function end() {
   } else
     $('nextArena').onclick = () => {
       S.map = (S.map + 1) % maps.length
+      if (couchRules) couchRules.map = S.map
       save()
       refresh()
       preview()
@@ -2885,41 +2951,41 @@ function say(t) {
 const exitTime = 0.55
 function hitFeedback(a, b, head) {
   b.alert = 0.16
-  if (b == me) {
+  own(b, () => {
     injury = 1
     fx.hurt()
     me.from = a.p.clone()
-  }
-  if (a == me) {
+  })
+  own(a, () => {
     shieldHit = 0
     hit = 0.16
     headshot = head
     fx.hit(!b.hp)
-  }
+  })
 }
 function knockout(a, b, head) {
   b.dying = exitTime
   feed.unshift({ a, b, head, t: 4.5 })
   feed.length = Math.min(4, feed.length)
-  if (a == me) {
+  own(a, () => {
     let prize = head ? 650 : 500
     if (!gunGame) money += prize
     if (perk[10] && me.hp) me.hp = Math.min(maxHP(), me.hp + 12)
     bonus =
       (head ? 'HEADSHOT' : 'ELIMINATION') +
-      (room || party || gunGame ? '' : '   +$' + prize) +
+      (room || party || gunGame || couch ? '' : '   +$' + prize) +
       '<small>' +
       b.name +
       '</small>'
     hintT = 1.65
-  }
-  if (b == me) {
+  })
+  own(b, () => {
     if (gunGame) hintT = noticeT = 0
     me.killer = a.name
     fire = ads = spy = false
     reload = 0
     watch = 0
-  }
+  })
 }
 function damage(a, b, d, head = false) {
   if (!b.hp || phase != 'active' || b.shield > 0) return
@@ -2934,7 +3000,7 @@ function damage(a, b, d, head = false) {
     a.k++
     b.d++
     knockout(a, b, head)
-    if (a === me) {
+    if (a === people[0]) {
       S.kills++
       save()
     }
@@ -2973,14 +3039,14 @@ function shoot() {
     target = null,
     where
   for (let b of people)
-    if (b.hp && b.team) {
+    if (b.hp && b.team !== me.team) {
       let q = b.p.clone().sub(p),
         t = q.dot(v)
       if (t < 0 || t > best + 0.06) continue
       let pos = p.clone().addScaledVector(v, t),
         y = pos.y - b.p.y,
         xz = Math.hypot(pos.x - b.p.x, pos.z - b.p.z)
-      let r = (slot ? 0.37 : 0.7) + (mobile && !controller.active && S.assist ? 0.115 : 0)
+      let r = (slot ? 0.37 : 0.7) + (mobile && !sticks().active && S.assist ? 0.115 : 0)
       if (y < 0 || y > 1.88 - b.low * 0.54 || xz > r) continue
       best = t
       target = b
@@ -3052,22 +3118,23 @@ function player(dt) {
     queued = false
     return
   }
-  const pad = controller.active
-  const duck = keys.KeyC || controller.crouch
-  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX + (pad ? controller.move.x : 0),
-    z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY - (pad ? controller.move.y : 0),
+  const pads = sticks(),
+    pad = pads.active
+  const duck = keys.KeyC || pads.crouch
+  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX + (pad ? pads.move.x : 0),
+    z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY - (pad ? pads.move.y : 0),
     n = Math.hypot(x, z)
   if (n > 1) {
     x /= n
     z /= n
   }
-  if (pad && (controller.look.x || controller.look.y))
-    lookBy(controller.look.x * dt, controller.look.y * dt * 0.7, true)
+  if (pad && (pads.look.x || pads.look.y))
+    lookBy(pads.look.x * dt, pads.look.y * dt * 0.7, true)
   if (keys.ArrowRight || keys.ArrowLeft) lookBy((keys.ArrowRight ? 1 : -1) * dt * 850, 0)
   if (keys.ArrowDown || keys.ArrowUp) lookBy(0, (keys.ArrowDown ? 1 : -1) * dt * 620)
   let run =
     n > 0.1 &&
-    (keys.ShiftLeft || keys.ShiftRight || joyY > 0.87 || controller.sprint) &&
+    (keys.ShiftLeft || keys.ShiftRight || joyY > 0.87 || pads.sprint) &&
     !a.tired &&
     !ads &&
     !fire &&
@@ -3133,7 +3200,7 @@ function player(dt) {
     queued = false
     return
   }
-  if (mobile && !controller.active && S.assist && (fire || ads)) {
+  if (mobile && !pad && S.assist && (fire || ads)) {
     let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
       max = 0.989,
       t
@@ -3229,7 +3296,7 @@ function bot(a, dt) {
         if (b === old && skill > 1) d *= 1 - (skill - 1) * 0.14
         if (
           d < best &&
-          !((party ? !b.bot && Math.abs(b.p.z) > 18 : b === me && atBase()) && time > 86) &&
+          !(human(b) && Math.abs(b.p.z) > 18 && time > 86) &&
           canSee(a, b)
         ) {
           best = d
@@ -3282,7 +3349,7 @@ function bot(a, dt) {
       let chance =
         (0.31 + skill * 0.099) *
         clamp(1.24 - d * 0.027, 0.35, 1) *
-        ((party ? !b.bot : b == me) ? 0.78 : 1)
+        (human(b) ? 0.78 : 1)
       let good = close || rnd() < chance
       if (!good) target.add(vec((rnd() - 0.5) * 3, (rnd() - 0.45) * 2.4, (rnd() - 0.5) * 3))
       let delta = target.sub(source),
@@ -3294,7 +3361,7 @@ function bot(a, dt) {
         damage(
           a,
           b,
-          gunGame ? (close ? maxHP() : w.power) : (party ? !b.bot : b == me) ? 14 + skill * 2 : 19,
+          gunGame ? (close ? maxHP() : w.power) : human(b) ? 14 + skill * 2 : 19,
         )
       let offset = source.clone().sub(focus.p),
         r = offset.length(),
@@ -3354,6 +3421,7 @@ function spring(m, name, rate, target, w, dt) {
   m[rate] = (m[rate] - w * c * dt) * f
 }
 function hasEdge(a) {
+  if (couch && a !== me && local(a)) return couch.find((seat) => seat.actor === a).state.slot === 0
   return a === me
     ? slot === 0
     : room
@@ -3361,6 +3429,19 @@ function hasEdge(a) {
       : party && !a.bot
         ? a.remoteItem === 0
         : gunGame && stageFor(a) === 0
+}
+// What fades after a shot, a hit or a notice.
+function recover(dt) {
+  hit -= dt
+  shieldHit -= dt
+  injury = Math.max(0, injury - dt * 1.9)
+  // Keep the remainder of the current tick across consecutive actions.
+  delay = Math.max(0, delay) - dt
+  noticeT -= dt
+  hintT -= dt
+  recoil *= Math.exp(-dt * 12)
+  disp = Math.max(0, disp - dt * 1.82)
+  mouseKick *= Math.exp(-dt * 9)
 }
 function update(dt) {
   if (party && waitingForParty()) return
@@ -3372,16 +3453,7 @@ function update(dt) {
     a.pulse = Math.max(0, a.pulse - dt * (hasEdge(a) ? 2.5 : 9))
     a.dying = Math.max(0, a.dying - dt)
   }
-  hit -= dt
-  shieldHit -= dt
-  injury = Math.max(0, injury - dt * 1.9)
-  // Keep the remainder of the current tick across consecutive actions.
-  delay = Math.max(0, delay) - dt
-  noticeT -= dt
-  hintT -= dt
-  recoil *= Math.exp(-dt * 12)
-  disp = Math.max(0, disp - dt * 1.82)
-  mouseKick *= Math.exp(-dt * 9)
+  eachPlayer(() => recover(dt))
   streaks = streaks.filter((s) => (s.t -= dt) > 0)
   feed = feed.filter((f) => (f.t -= dt) > 0)
   if (room) {
@@ -3400,7 +3472,7 @@ function update(dt) {
   time -= dt
   if (gunGame) raceUpdate(dt)
   else if (!roaming) shopTime -= dt
-  player(dt)
+  eachPlayer(() => player(dt))
   if (story) {
     const friend = people[1],
       link = story.duet?.link
@@ -3410,7 +3482,7 @@ function update(dt) {
     }
     return
   }
-  for (let a of people) if (a != me && (!party || a.bot) && a.hp && phase === 'active') bot(a, dt)
+  for (let a of people) if (!human(a) && a.hp && phase === 'active') bot(a, dt)
   if (gunGame) return
   let blue = people.filter((a) => a.hp && !a.team),
     red = people.filter((a) => a.hp && a.team)
@@ -3419,7 +3491,7 @@ function update(dt) {
     const margin = blue.length - red.length || vitality(blue) - vitality(red)
     finish(margin === 0 ? -1 : margin > 0 ? 0 : 1)
   }
-  spectate(blue)
+  eachPlayer(() => spectate(blue))
 }
 function spectate(blue) {
   if (!me.hp && blue.length) {
@@ -3534,7 +3606,7 @@ function coverPose(a, m, dt) {
   const smooth = T.MathUtils.smoothstep
   const c = cos(m.yaw),
     s = sin(m.yaw)
-  const sighted = a === me || room || (party && !a.bot) || a.target
+  const sighted = human(a) || room || a.target
   const origin = eye(a)
   origin.y -= a.rise
   let rail = 0,
@@ -3613,13 +3685,13 @@ function animateActor(a, dt) {
   // A new waypoint can reverse a bot's heading in one simulation tick.
   // Turn the visible actor and its spectator camera together.
   let turn = Infinity
-  if (a !== me && !room && (!party || a.bot)) {
+  if (!human(a) && !room) {
     // Keep the last pose for the brief flash even when the next target
     // is selected in the same display frame.
     const hold = a.pulse > 0.55 && (!a.target || a.wait > 0.3)
     turn = hold ? 0 : dt * (a.target ? 8.1 : 4.4) * (0.31 + 1.5 * Math.abs(m.turn))
   }
-  m.yaw += clamp(gap * (1 - Math.exp(-dt * (a === me ? 28 : 15))), -turn, turn)
+  m.yaw += clamp(gap * (1 - Math.exp(-dt * (local(a) ? 28 : 15))), -turn, turn)
   m.pitch += clamp((a.pitch - m.pitch) * alpha, -turn, turn)
   m.low = lerp(m.low, a.low, 1 - Math.exp(-dt * 34))
   const dx = (a.p.x - m.x) / dt,
@@ -3685,10 +3757,31 @@ function render() {
 // A paused resize, lens preview or photo can redraw the current instant
 // without advancing the weather, interpolating poses or playing sounds.
 function paint(dt) {
+  if (!couch) return view3D(dt)
+  const full = [width, height]
+  renderer.setScissorTest(true)
+  eachPlayer(({ rect }) => {
+    ;({ w: width, h: height } = rect)
+    const bottom = full[1] - rect.y - height
+    renderer.setViewport(rect.x, bottom, width, height)
+    renderer.setScissor(rect.x, bottom, width, height)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(rect.x, rect.y, width, height)
+    ctx.clip()
+    ctx.translate(rect.x, rect.y)
+    view3D(dt)
+    ctx.restore()
+  })
+  renderer.setScissorTest(false)
+  ;[width, height] = full
+}
+function view3D(dt) {
   if (story?.present(renderer, width / height)) return
   if (focus.proxy) cuffs.copy(focus.proxy.material.userData.thread)
   const { yaw, pitch } = focus === me ? me : focus.anim
-  if (dt) fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
+  if (dt && (!couch || active === couch[0]))
+    fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
   let self = focus == me,
@@ -3980,7 +4073,8 @@ function paint(dt) {
     const heightFogActive = composer.supported && S.quality !== 1 && !!S.lens && !mobile && !skipCinema
     scene.fog.density = scene.userData.baseFog * (heightFogActive ? 0.36 : 1)
   }
-  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1)
+  // A reflection draws the whole arena again. Four views of that would halve the frame rate.
+  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1 || couch?.length > 2)
   // The full silhouette still belongs in shadows and wet reflections.
   if (boots) me.head.visible = me.arms.visible = false
   composer.draw(
@@ -4035,13 +4129,14 @@ function podium(w, h) {
 // A full scope covers the whole screen but changes only with its zoom and the
 // window. Paint it once and let the compositor blend it over each frame.
 function showGlass(kind, opacity) {
-  const layer = $('glass')
+  const layer = couch ? active.hud.glass : $('glass')
   layer.hidden = !kind
   if (!kind) return
   layer.style.opacity = opacity
   const key = [kind, width, height].join()
-  if (key === glassKey) return
-  glassKey = key
+  if (key === layer.key) return
+  layer.key = key
+  const glass = layer.getContext('2d')
   const m = width / 2,
     n = height / 2,
     radius = Math.min(m, n) * 0.92
@@ -4110,7 +4205,7 @@ function hud(self, a) {
   ctx.shadowColor = '#000c'
   ctx.shadowBlur = 1
   for (let b of people)
-    if (b.hp && b != focus && (!b.team || b.shield || (gunGame && !stageFor(b)))) {
+    if (b.hp && b != focus && (b.team === me.team || b.shield || (gunGame && !stageFor(b)))) {
       let f = eye(b)
       f.y += 0.55
       f.project(cam)
@@ -4295,16 +4390,13 @@ function hud(self, a) {
     ctx.lineWidth = 6
     ctx.stroke()
   }
+  if (couch) return splitHud()
   const finished = gunGame && over
   $('hud').classList.toggle('finished', finished)
   if (finished) podium(w, h)
   ctx.shadowBlur = 0
   $('hurt').style.opacity = self ? injury * 0.7 + (me.hp && me.hp <= maxHP() * 0.25 ? 0.21 : 0) : 0
-  let s = Math.ceil(Math.max(0, time))
-  html(
-    'timer',
-    gunGame ? elapsed() : roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'),
-  )
+  showClock()
   if (gunGame) {
     let rival = people[1]
     for (let b of people) if (b !== me && race.compare(b, rival) < 0) rival = b
@@ -4327,18 +4419,8 @@ function hud(self, a) {
         : 'NEXT &nbsp; ' + weapons[next].name.toUpperCase(),
     )
   } else
-    for (let j of [0, 1]) {
-      html(j ? 'red' : 'blue', String(side[j]))
-      html(
-        j ? 'them' : 'us',
-        people
-          .filter((b) => b.team == j)
-          .map((b) => (b.hp ? '<i></i>' : '<i style="opacity:0.18"></i>'))
-          .join(''),
-      )
-    }
+    showTeams()
   $('hpBox').classList.toggle('urgent', focus.hp <= maxHP() * 0.25)
-  $('timer').classList.toggle('urgent', !gunGame && !roaming && s <= 10)
   $('ammo').classList.toggle('urgent', !!(self && slot && ammo[slot] <= weapons[slot].cap * 0.2))
   html('health', '+ ' + focus.hp)
   $('hp').style.width = (100 * focus.hp) / maxHP() + '%'
@@ -4434,17 +4516,7 @@ function hud(self, a) {
   if (reload) $('tip').style.setProperty('--progress', String(1 - reload / me.duration))
   html(
     'tip',
-    reload
-      ? 'RELOADING  ' + Math.ceil(reload * 10) / 10
-      : noticeT > 0
-        ? notice
-        : gunGame && phase === 'active' && me.shield > 0
-          ? 'SHIELD · ' + Math.max(0.1, me.shield).toFixed(1) + 's'
-          : self && me.hp && slot && !ammo[slot]
-            ? stock[slot]
-              ? 'RELOAD'
-              : 'OUT OF AMMO · SWITCH'
-            : '',
+    tipText(self),
   )
   html('award', hintT > 0 ? bonus : '')
   $('buyHint').hidden =
@@ -4465,13 +4537,145 @@ function hud(self, a) {
           : 'UPGRADES',
     )
   }
+  showFeed()
+  if (!$('score').hidden) score()
+}
+function showClock() {
+  const s = Math.ceil(Math.max(0, time))
+  html(
+    'timer',
+    gunGame ? elapsed() : roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'),
+  )
+  $('timer').classList.toggle('urgent', !gunGame && !roaming && s <= 10)
+}
+function showTeams() {
+  for (let j of [0, 1]) {
+    html(j ? 'red' : 'blue', String(side[j]))
+    html(
+      j ? 'them' : 'us',
+      people
+        .filter((b) => b.team == j)
+        .map((b) => (b.hp ? '<i></i>' : '<i style="opacity:0.18"></i>'))
+        .join(''),
+    )
+  }
+}
+function showFeed() {
   const tag = (a) => '<span class="' + (a.team ? 'red' : 'blue') + '">' + a.name + '</span>'
   html(
     'feed',
     feed.map((f) => '<div>' + tag(f.a) + (f.head ? '  ✦  ' : '  ×  ') + tag(f.b) + '</div>').join(''),
   )
+}
+function tipText(self) {
+  return reload
+    ? 'RELOADING  ' + Math.ceil(reload * 10) / 10
+    : noticeT > 0
+      ? notice
+      : gunGame && phase === 'active' && me.shield > 0
+        ? 'SHIELD · ' + Math.max(0.1, me.shield).toFixed(1) + 's'
+        : self && me.hp && slot && !ammo[slot]
+          ? stock[slot]
+            ? 'RELOAD'
+            : 'OUT OF AMMO · SWITCH'
+          : ''
+}
+
+// Two to four players on one screen. Each gets a tile with a small HUD of their
+// own. The clock, team score and result stay in the middle, shared.
+function openSplit() {
+  $('hud').classList.add('split')
+  $('hud').classList.remove('finished')
+  $('split').replaceChildren()
+  couch.forEach((seat, i) => (seat.hud = seatHud($('split'), seat, i)))
+  splitScreen()
+}
+function splitScreen() {
+  const rects = tiles(couch.length, width, height)
+  couch.forEach((seat, i) => {
+    seat.rect = rects[i]
+    seat.hud?.place(rects[i])
+  })
+  for (const c of [cam, handCam]) {
+    c.aspect = rects[0].w / rects[0].h
+    c.updateProjectionMatrix()
+  }
+}
+function closeSplit() {
+  enter(couch[0])
+  couch = active = couchRules = null
+  $('hud').classList.remove('split')
+  $('split').replaceChildren()
+  renderer?.setViewport(0, 0, width, height)
+  size()
+}
+function splitHud() {
+  const self = focus === me
+  const note =
+    phase === 'round'
+      ? ''
+      : !me.hp && !gunGame
+        ? 'OUT · ' + me.killer
+        : hintT > 0
+          ? bonus
+          : gunGame
+            ? raceMessage()
+            : time > 88
+              ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
+              : ''
+  active.hud.show(
+    {
+      note,
+      tip: tipText(self),
+      health: '+ ' + focus.hp,
+      stage: gunGame ? 'Stage ' + Math.min(me.k + 1, stages.length) + ' / ' + stages.length + ' · #' + placement() : me.k + ' K · ' + me.d + ' D',
+      held: self ? weapons[slot].name : focus.name,
+      ammo: self && slot ? ammo[slot] + '<small> / ' + (gunGame ? '∞' : stock[slot]) + '</small>' : '—',
+    },
+    focus.hp / maxHP(),
+    self ? injury * 0.7 : 0,
+  )
+  if (active !== couch[0]) return
+  showClock()
+  if (!gunGame) showTeams()
+  showFeed()
+  html('message', phase === 'round' ? info : '')
   if (!$('score').hidden) score()
 }
+let pollCouch
+function sameScreen() {
+  S.mode ||= 0
+  pollCouch = couchLobby(couchSeats, {
+    panel,
+    action,
+    option,
+    back: () => {
+      couchSeats = []
+      resume()
+    },
+    setup(change) {
+      if (change === 'map') S.map = (S.map + 1) % maps.length
+      if (change === 'mode') S.mode = (S.mode + 1) % 3
+      if (change) {
+        save()
+        refresh()
+        preview()
+      }
+      return { map: maps[S.map], mode: ['Elimination', 'Gun Game · 10', 'Gun Game · 20'][S.mode] }
+    },
+    settings: S,
+    press(index, i, down) {
+      const seat = couch?.find((seat) => seat.pad.index === index)
+      if (seat) own(seat.actor, () => padPress(i, down))
+    },
+    start() {
+      couch = couchSeats
+      couchRules = { ...S, size: Math.max(S.size, couch.length) }
+      start()
+    },
+  })
+}
+$('couch').onclick = sameScreen
 let lastMenu = 0,
   last = 0,
   period = 0,
@@ -5629,7 +5833,19 @@ function frame(t) {
     soundPrompt = pending
     $('soundTip').hidden = !soundPrompt
   }
-  controller.read(t, entering || recovery.open ? null : modal || (phase === 'menu' ? 'home' : ''))
+  if (modal === 'couch' && !entering) pollCouch()
+  if (couch && !paused() && !entering) {
+    for (const seat of couch) {
+      const lost = !seat.pad.read()
+      // Pause once. The others can play on without that controller.
+      if (lost && !seat.lost && !paused()) pause()
+      seat.lost = lost
+    }
+  } else
+    controller.read(
+      t,
+      entering || recovery.open || modal === 'couch' ? null : modal || (phase === 'menu' ? 'home' : ''),
+    )
   if (modal === 'calibrate') drawSticks()
   let delta = Math.max(0, (t - last) / 1000),
     dt = Math.min(0.09, delta)
