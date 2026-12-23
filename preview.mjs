@@ -2,6 +2,8 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import { compileFunction } from 'node:vm'
+import { isIPv4 } from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import { transform } from 'esbuild'
 import { database } from './scripts/db.mjs'
@@ -47,13 +49,20 @@ async function release() {
   }
 }
 
+// npm start adds --lan, so other devices at home can play. Only plain addresses
+// are accepted then: a public website can't point its own name at this server.
+const lan = process.argv.includes('--lan')
+const allowed = (host = '') => {
+  const [name, at] = host.split(':')
+  return Number(at || 80) === port && (name === 'localhost' || name === '127.0.0.1' || (lan && isIPv4(name)))
+}
 const port = Number(process.env.PORT || 8731)
 const store = process.env.PANE_SCRATCH_DIR || '.crossfall'
 const DB = database(process.env.CROSSFALL_DB || path.join(store, 'crossfall-' + port + '.sqlite'))
 http
   .createServer(async (req, res) => {
     try {
-      if (!['127.0.0.1', 'localhost'].some((host) => req.headers.host === host + ':' + port)) {
+      if (!allowed(req.headers.host)) {
         res.writeHead(403).end()
         return
       }
@@ -91,4 +100,10 @@ http
       res.writeHead(500).end()
     }
   })
-  .listen(port, '127.0.0.1', () => console.log('http://localhost:' + port))
+  .listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
+    console.log('http://localhost:' + port)
+    if (!lan) return
+    const networks = Object.values(os.networkInterfaces()).flat()
+    for (const { family, internal, address } of networks)
+      if (family === 'IPv4' && !internal) console.log('On your network: http://' + address + ':' + port)
+  })
