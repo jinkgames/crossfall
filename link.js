@@ -118,9 +118,13 @@ export class Room {
     this.poll()
     this.startUpdates()
   }
+  // Send the current state now, over the direct link.
+  push() {
+    if (this.dc?.readyState == 'open' && this.dc.bufferedAmount < 9000) this.dc.send(this.packet())
+  }
   startUpdates() {
     this.tick = setInterval(() => {
-      if (this.dc?.readyState == 'open' && this.dc.bufferedAmount < 9000) this.dc.send(this.packet())
+      this.push()
       // A direct link sends 30 updates per second without a database write.
       // Resume relay immediately when that stream goes quiet.
       if (!this.manual && this.sleeping && !this.direct) {
