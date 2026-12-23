@@ -39,6 +39,10 @@ Keep your progress when switching builds: [export your player file](GUIDE.md#mov
 
 Move with **WASD** and look with the mouse. **P** pauses, **V** switches to a shoulder view, and **H** toggles Photo mode in Free roam. You can also [play with a controller](GUIDE.md#play-with-a-controller) or use touch controls.
 
+## Play on the same screen
+
+Plug in a controller for each friend and choose **Same screen**. Two to four people share one computer or TV, on the same side in Elimination or against each other in Gun Game. See [how to join](GUIDE.md#share-one-screen).
+
 ## Play with friends
 
 Pick the setup that fits your group:
