@@ -2312,6 +2312,13 @@ function wall(start, dir, d = 95, margin = 0) {
   if (dir.y < 0) d = Math.min(d, (margin - start.y) / dir.y)
   return d
 }
+// The overlay has no depth buffer. Ask the arena whether a wall covers a point.
+// The margin keeps a mark on the near face of a wall in view.
+function inView(p) {
+  const v = p.clone().sub(cam.position),
+    d = v.length()
+  return wall(cam.position, v.divideScalar(d), d) > d - 0.05
+}
 function canSee(a, b) {
   let p = eye(a),
     v = eye(b).sub(p)
@@ -4082,9 +4089,22 @@ function hud(self, a) {
     ctx.globalAlpha = Math.min(1, s.t * 14)
     let from = s.p.clone().project(cam)
     if (from.z < 1 && from.z > 0 && Math.abs(from.x) < 3) {
-      let X = m * (1 + from.x),
-        Y = n * (1 - from.y)
-      line(lerp(X, x, 0.2), lerp(Y, y, 0.2), x, y, s.c, 1.4)
+      // Draw each unbroken stretch that no wall hides.
+      const steps = 24
+      let start = null
+      for (let i = 0; i <= steps; i++) {
+        const seen = i < steps && inView(from.clone().lerp(t, lerp(0.2, 1, (i + 0.5) / steps)).unproject(cam))
+        if (seen) start ??= i
+        else if (start !== null) {
+          const [a, b] = [start, i].map((k) => from.clone().lerp(t, lerp(0.2, 1, k / steps)))
+          line(m * (1 + a.x), n * (1 - a.y), m * (1 + b.x), n * (1 - b.y), s.c, 1.4)
+          start = null
+        }
+      }
+    }
+    if (!inView(s.end)) {
+      ctx.globalAlpha = 1
+      continue
     }
     ctx.fillStyle = s.c
     ctx.fillRect(x - 2, y - 2, 4, 4)
