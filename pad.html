@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#071017"><title>Crossfall controller</title>
+<link rel="icon" href="data:,"><meta name="theme-color" content="#071017"><title>Crossfall controller</title>
 <style>
 @font-face{font-family:Anton;src:url(data:font/woff2;base64,@anton)}
 @font-face{font-family:Barlow;src:url(data:font/woff2;base64,@barlow-condensed)}
@@ -29,9 +29,9 @@ h1{font:400 clamp(44px,13vmin,84px) Anton}
 #pad>#padFire.on{background:#ffb27f}
 #padAim{right:calc(7% + 32vmin);bottom:34%}#padJump{right:5%;bottom:3%}
 #padDuck{right:calc(7% + 21vmin);bottom:3%}#padLoad{right:calc(9% + 42vmin);bottom:3%}#padSwap{right:calc(9% + 54vmin);bottom:34%}
-@media(orientation:portrait){#info{flex-wrap:wrap}#info #status{order:1;flex:0 0 100%}#padPing{margin-left:auto}#padStick{top:96px;bottom:46%;width:100%}#padLook{top:54%;width:100%}}
+@media(orientation:portrait){#info{flex-wrap:wrap}#info #status{order:1;flex:0 0 100%}#padPing{margin-left:auto}#padStick{top:96px;bottom:46%;width:100%}#padLook{top:54%;width:100%;display:grid;place-items:center}}
 </style></head><body>
-<main id="welcome"><h1>CROSSFALL</h1><p id="word">This phone becomes a controller for the big screen. Turn it to aim.</p><button id="padJoin">Join</button></main>
+<main id="welcome"><h1>CROSSFALL</h1><p id="word">This phone becomes a controller for the big screen.</p><button id="padJoin">Join</button></main>
 <div id="pad" hidden>
 <div id="info"><b id="who"></b><span id="status"></span><span id="padPing"></span><button id="padMotion" aria-pressed="false">Motion off</button><button id="padCenter">Center</button></div>
 <div id="padStick"><div id="ring"><div id="nub"></div></div></div><div id="padLook">Drag to look</div>

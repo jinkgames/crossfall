@@ -69,7 +69,7 @@ function show(s) {
   }
   $('who').textContent = 'P' + s.seat
   $('pad').style.setProperty('--seat', s.color)
-  $('status').textContent = s.playing ? '+' + s.hp + ' · ' + s.item + ' ' + s.ammo : 'You’re in. Start on the big screen'
+  $('status').textContent = s.playing ? '+' + s.hp + ' · ' + s.item + ' · ' + s.ammo : 'You’re in. Start on the big screen'
   // Half the round trip, measured from this phone's own clock.
   if (link.rtt !== undefined) {
     $('padPing').dataset.ms = link.rtt / 2
@@ -157,8 +157,11 @@ function release() {
 
 // Motion aiming. Turn about the real vertical, so it works at any comfortable tilt.
 let motion = false
+// Browsers give motion only to https pages, so a plain home address has touch alone.
+const canTurn = window.isSecureContext && !!window.DeviceMotionEvent
+$('padMotion').hidden = !canTurn
 async function askMotion() {
-  if (!window.isSecureContext || !window.DeviceMotionEvent) return setMotion(false)
+  if (!canTurn) return
   try {
     const answers = await Promise.all(
       [DeviceMotionEvent, window.DeviceOrientationEvent].map((type) => type?.requestPermission?.() ?? 'granted'),
