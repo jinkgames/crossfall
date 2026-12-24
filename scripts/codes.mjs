@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import app from '../worker.js'
+import app, { guessLimit } from '../worker.js'
 import { roomID } from '../link.js'
 import { database } from './db.mjs'
 
@@ -124,24 +124,24 @@ const eve = host()
 const eveCode = (await create(eve)).code
 taken.add(eveCode)
 const wrong = []
-for (let n = 0; wrong.length < 21; n++) {
+for (let n = 0; wrong.length < guessLimit + 1; n++) {
   const c = String(n).padStart(4, '0')
   if (!taken.has(c) && c !== eveCode) wrong.push(c)
 }
-for (let i = 0; i < 19; i++) {
+for (let i = 0; i < guessLimit - 1; i++) {
   await lookup(wrong[i], 404)
   assert.deepEqual(await lookup(eveCode), { party: eve.id })
 }
-await lookup(wrong[19], 404)
+await lookup(wrong[guessLimit - 1], 404)
 const capped = 'Too many wrong codes. Wait a minute and try again, or ask your friend for the link.'
-assert.equal((await lookup(wrong[20], 429)).error, capped)
+assert.equal((await lookup(wrong[guessLimit], 429)).error, capped)
 assert.equal((await lookup(eveCode, 429)).error, capped)
 // The link still joins while codes are capped.
 await join(eve)
 clock += 60000
 await send({ ...eve, action: 'party-list', seq: 1, open: true })
 assert.deepEqual(await lookup(eveCode), { party: eve.id })
-await lookup(wrong[20], 404)
+await lookup(wrong[guessLimit], 404)
 
 // Other actions still need valid ids, and a lookup needs nothing else.
 await send({ action: 'party-code' }, 400)

@@ -5858,17 +5858,31 @@ $('duel').onclick = () => {
 // already opens Connection codes instead.
 $('joinCode').hidden = !roster.hosted
 $('joinCode').onclick = () => codeMenu()
-const codeMessages = {
-  offline: 'Could not join the party. Check your connection and retry.',
+// Each Join with room code screen or ?code= link gets a ticket. A reply acts
+// only while its ticket is the latest, so a slow lookup can't take over a
+// screen the player opened since.
+let codeTicket = 0
+async function findCode(code) {
+  const ticket = ++codeTicket
+  try {
+    const { party } = await roomRequest({ action: 'party-code', code })
+    if (ticket !== codeTicket) return { stale: true }
+    if (!/^[a-f0-9]{32}$/.test(party)) throw new Error()
+    return { party }
+  } catch (e) {
+    if (ticket !== codeTicket) return { stale: true }
+    return { error: e.status ? e.message : 'Could not join the party. Check your connection and retry.' }
+  }
 }
 // One digits-only box. The fourth digit looks the code up; a live code
 // opens the usual Party invite screen.
 function codeMenu(start = '', message = '') {
+  codeTicket++
   panel(
     'joinCode',
-    'Join with code',
+    'Join with room code',
     '<p>Type the 4-digit room code shown in your friend’s lobby.</p>' +
-      '<input id="codeEntry" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Room code" aria-describedby="codeNote" placeholder="0000">' +
+      '<input id="codeEntry" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Room code" aria-describedby="codeNote" placeholder="0000">' +
       '<p id="codeNote" role="status" class="note"></p>' +
       option('codeBack', 'Main menu'),
     resume,
@@ -5882,28 +5896,20 @@ function codeMenu(start = '', message = '') {
     input.setAttribute('aria-invalid', 'false')
     if (code.length < 4) {
       asked = ''
-      note.textContent = message && code === start ? message : ''
+      note.textContent = ''
       return
     }
     if (code === asked) return
     asked = code
     note.textContent = 'Finding the party…'
-    let party
-    try {
-      party = (await roomRequest({ action: 'party-code', code })).party
-    } catch (e) {
-      if (modal !== 'joinCode' || asked !== code) return
-      input.setAttribute('aria-invalid', 'true')
-      note.textContent = e.status ? e.message : codeMessages.offline
-      input.select()
-      return
-    }
-    if (modal !== 'joinCode' || asked !== code) return
-    if (!/^[a-f0-9]{32}$/.test(party)) {
-      note.textContent = codeMessages.offline
-      return
-    }
-    codeInvite(party)
+    const found = await findCode(code)
+    if (found.stale || !input.isConnected) return
+    if (found.party) return codeInvite(found.party)
+    // Retyping the same code asks again.
+    asked = ''
+    input.setAttribute('aria-invalid', 'true')
+    note.textContent = found.error
+    input.select()
   }
   input.oninput = check
   input.value = start
@@ -5912,6 +5918,7 @@ function codeMenu(start = '', message = '') {
     input.setAttribute('aria-invalid', 'true')
   }
   input.focus()
+  if (message) input.select()
 }
 addEventListener('pagehide', () => {
   stopAlerts()
@@ -5988,21 +5995,16 @@ function codeInvite(party) {
   duelMenu(party, true)
 }
 // A ?code= link resolves the code, then shows the Party invite screen
-// exactly like a ?party= link. The URL is cleaned the same way.
+// exactly like a ?party= link.
 async function codeLink(code) {
   history.replaceState(null, '', location.pathname)
   if (!roster.hosted || typeof code !== 'string' || !/^[0-9]{4}$/.test(code)) return
-  panel('loading', 'Connecting', '<p>Finding the party…</p>', resume)
-  let party
-  try {
-    party = (await roomRequest({ action: 'party-code', code })).party
-  } catch (e) {
-    if (modal === 'loading') codeMenu(code, e.status ? e.message : codeMessages.offline)
-    return
-  }
-  if (modal !== 'loading') return
-  if (!/^[a-f0-9]{32}$/.test(party)) return codeMenu(code, codeMessages.offline)
-  codeInvite(party)
+  panel('loading', 'Connecting', '<p id="codeFinding">Finding the party…</p>', resume)
+  const found = await findCode(code)
+  // Another screen replaced this one, perhaps another 'loading' panel.
+  if (found.stale || !$('codeFinding')) return
+  if (found.party) codeInvite(found.party)
+  else codeMenu(code, found.error)
 }
 
 // The world always moves in the same steps, so a match plays the same on any

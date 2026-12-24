@@ -98,7 +98,7 @@ export function lounge(
       (host ? '<div class="shareRow">' : '') +
       (host && party.code
         ? '<div class="roomCode"><div><small>Room code</small><strong id="roomCode"></strong></div>' +
-          '<p id="codeWhere">Enter it at <b></b> with <span>Join with code</span></p></div>'
+          '<p id="codeWhere">Enter it at <b></b> with <span>Join with room code</span></p></div>'
         : '') +
       (host
         ? '<div class="invites"><input id="url" aria-label="Private party invite" type="text" readonly>' +
@@ -117,7 +117,6 @@ export function lounge(
     $('rotate').onclick = () => party.nextMap()
     if (party.code) {
       $('roomCode').textContent = party.code
-      $('roomCode').setAttribute('aria-label', 'Room code ' + party.code.split('').join(' '))
       $('codeWhere').querySelector('b').textContent = codeAddress()
     }
     inviteButtons(
