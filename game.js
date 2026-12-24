@@ -5903,7 +5903,7 @@ function codeMenu(start = '', message = '') {
       note.textContent = codeMessages.offline
       return
     }
-    duelMenu(party, true)
+    codeInvite(party)
   }
   input.oninput = check
   input.value = start
@@ -5980,6 +5980,13 @@ async function openLink(seat) {
   })
 }
 
+// A code found its party: continue exactly as a ?party= link would. The
+// address carries ?party= so a reload mid-match can return to the seat;
+// leaving the party cleans it up again.
+function codeInvite(party) {
+  history.replaceState(null, '', location.pathname + '?party=' + party)
+  duelMenu(party, true)
+}
 // A ?code= link resolves the code, then shows the Party invite screen
 // exactly like a ?party= link. The URL is cleaned the same way.
 async function codeLink(code) {
@@ -5995,7 +6002,7 @@ async function codeLink(code) {
   }
   if (modal !== 'loading') return
   if (!/^[a-f0-9]{32}$/.test(party)) return codeMenu(code, codeMessages.offline)
-  duelMenu(party, true)
+  codeInvite(party)
 }
 
 // The world always moves in the same steps, so a match plays the same on any
