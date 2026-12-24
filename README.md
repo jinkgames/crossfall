@@ -65,9 +65,9 @@ Exchange codes privately — a direct peer-to-peer connection can reveal your IP
 
 ### 2–6 friends in a Party (instant online — or self-host via Cloudflare Tunnel)
 
-**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/), choose **Play with friends** and send the invite link. Friends on any network select **Join party** to enter your lobby. Pick the map and mode in **Match rules** while they join.
+**Easiest:** Open [**Play Crossfall online**](https://jinkgames.com/crossfall/) and choose **Play with friends**. Your lobby shows a 4-digit **room code** and a short link (`?code=4821`). Friends type the code in **Join with code** on the main menu, or open the link, then select **Join party** to enter your lobby. Pick the map and mode in **Match rules** while they join.
 
-**On the same Wi-Fi:** [run `npm start`](#run-locally) on one computer. It prints an address such as `http://192.168.1.20:8731`. Open that address on every device, including the host, so the invite link works for everyone. No outside server takes part in the match.
+**On the same Wi-Fi:** [run `npm start`](#run-locally) on one computer. It prints an address such as `http://192.168.1.20:8731`. Open that address on every device, including the host, so the invite link works for everyone. Friends can also open that address and type the room code: a code belongs to the server that issued it. No outside server takes part in the match.
 
 **Or self-host locally via Cloudflare Tunnel:**
 

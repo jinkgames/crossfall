@@ -21,8 +21,10 @@ export class Party {
     this.seq = 0
     this.ready = false
   }
+  // A party with a room code shares the short link that matches the
+  // code on screen. Without one (busy code space) it keeps the long link.
   get url() {
-    return location.origin + location.pathname + '?party=' + this.id
+    return location.origin + location.pathname + (this.code ? '?code=' + this.code : '?party=' + this.id)
   }
   get canStart() {
     return (
@@ -40,7 +42,13 @@ export class Party {
   }
   async open(seat) {
     if (this.host) {
-      await roomRequest({ id: this.id, key: this.key, action: 'party-create', map: this.rules.map })
+      const info = await roomRequest({
+        id: this.id,
+        key: this.key,
+        action: 'party-create',
+        map: this.rules.map,
+      })
+      if (typeof info.code === 'string' && /^[0-9]{4}$/.test(info.code)) this.code = info.code
       if (this.closed) return this.removeLobby()
       this.discover()
     } else {
