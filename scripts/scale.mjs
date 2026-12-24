@@ -56,9 +56,39 @@ for (let seq = 1; seq <= 20; seq++) {
 }
 const duration = performance.now() - start
 await batch((row) => action(row, false, 'leave'))
+// The same 250 hosts also open parties, each with its own room code.
+const codes = new Map()
+await batch(async (row) => {
+  const body = { id: row.id, key: row.host, action: 'party-create', map: row.map }
+  const res = await duel(
+    new Request('http://localhost/duel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    adapter,
+  )
+  const { code } = await res.json()
+  assert.match(code, /^\d{4}$/)
+  assert(!codes.has(code), 'duplicate room code')
+  codes.set(code, row.id)
+})
+for (const [code, party] of codes) {
+  const res = await duel(
+    new Request('http://localhost/duel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'party-code', code }),
+    }),
+    adapter,
+  )
+  assert.deepEqual(await res.json(), { party })
+}
 timings.sort((a, b) => a - b)
 console.log(
   'PASS • 250 isolated rooms, 500 simulated seats, ' +
+    codes.size +
+    ' unique room codes, ' +
     timings.length +
     ' updates, local in-memory SQLite, no network',
 )
