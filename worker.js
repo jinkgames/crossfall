@@ -6,6 +6,14 @@ const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 const valid = (s) => typeof s == 'string' && /^[a-f0-9]{32}$/.test(s)
 const lifetime = 3600000
+const full = 'Party full, already playing or offline. Ask the host to reopen the lobby.'
+// Room codes are 4 digits, always handled as text so 0482 keeps its zero.
+// Each live code is a row 'c:NNNN' in the rendezvous table: the primary
+// key keeps codes unique, and the age sweep frees them with their party.
+export const guessLimit = 20
+const tries = 5
+const randomCode = () =>
+  String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0')
 export const requestLimit = 24576
 
 async function read(request, db, handle) {
@@ -61,9 +69,30 @@ async function party(run, msg, now, expired) {
       msg.map ?? 0,
       now,
     ).run()
+    // If every try lands on a taken code, the party opens with its link only.
+    for (let i = 0; i < tries; i++) {
+      const code = randomCode()
+      const row = await run(
+        'INSERT OR IGNORE INTO duels(id,hkey,born,arena,htime,guest) VALUES(?,?,?,0,?,?) RETURNING id',
+        'c:' + code,
+        key,
+        now,
+        now,
+        lobby.slice(2),
+      ).first()
+      if (!row) continue
+      await run('UPDATE duels SET guest=? WHERE id=? AND hkey=?', code, lobby, key).run()
+      return reply({ ok: true, code })
+    }
     return reply({ ok: true })
   }
   if (action === 'party-close') {
+    await run(
+      "DELETE FROM duels WHERE id=(SELECT 'c:'||guest FROM duels WHERE id=? AND hkey=?) AND hkey=?",
+      lobby,
+      key,
+      key,
+    ).run()
     await run('DELETE FROM duels WHERE id>=? AND id<? AND hkey=?', lobby, end, key).run()
     return reply({ ok: true })
   }
@@ -108,10 +137,58 @@ async function party(run, msg, now, expired) {
   ).first()
   return slot
     ? reply({ map: slot.arena })
-    : reply({ error: 'Party full, already playing or offline. Ask the host to reopen the lobby.' }, 409)
+    : reply({ error: full }, 409)
+}
+
+// Turn a typed code into its party id, by the same rules as joining.
+// Wrong codes are capped server-wide: the live server can't see client
+// addresses, and friends in one house share one anyway. Right codes never count.
+async function lookup(db, msg) {
+  const { code } = msg
+  if (typeof code !== 'string' || !/^[0-9]{4}$/.test(code)) return reply({ error: 'Invalid code' }, 400)
+  const now = Date.now()
+  const run = (sql, ...params) => db.prepare(sql).bind(...params)
+  const window = 'g:' + Math.floor(now / 60000)
+  const guesses = await run('SELECT hseq FROM duels WHERE id=?', window).first()
+  // Past the cap every code waits until the minute ends, including right
+  // ones and ?code= links. Say so plainly and when to try again.
+  if (guesses && guesses.hseq >= guessLimit)
+    return reply(
+      { error: 'Too many tries right now. Try again in a minute.', retry: Math.ceil((60000 - (now % 60000)) / 1000) },
+      429,
+    )
+  const row = await run(
+    `SELECT l.id AS lobby, l.host='open' AND l.htime>? AND
+       (SELECT count(*) FROM duels WHERE id>l.id AND id<l.id||';' AND gtime>?) < ? AS open
+     FROM duels c JOIN duels l ON l.id='p:'||c.guest AND l.hkey=c.hkey AND l.born>?
+     WHERE c.id=? AND c.born>?`,
+    now - 42000,
+    now - 42000,
+    partySize - 1,
+    now - lifetime,
+    'c:' + code,
+    now - lifetime,
+  ).first()
+  if (!row) {
+    await run(
+      "INSERT INTO duels(id,hkey,born,arena,htime,hseq) VALUES(?,'',?,0,?,1) ON CONFLICT(id) DO UPDATE SET hseq=hseq+1",
+      window,
+      now,
+      now,
+    ).run()
+    return reply(
+      {
+        error:
+          'No open party has code ' + code + '. Check the number with your friend, or ask for a new code.',
+      },
+      404,
+    )
+  }
+  return row.open ? reply({ party: row.lobby.slice(2) }) : reply({ error: full }, 409)
 }
 
 async function match(request, db, msg) {
+  if (msg.action === 'party-code') return lookup(db, msg)
   if (!msg || !valid(msg.id) || !valid(msg.key)) return reply({ error: 'Invalid invite' }, 400)
   const { key, action, state, signal, seq } = msg,
     now = Date.now()

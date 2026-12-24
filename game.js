@@ -18,7 +18,7 @@ import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, dial, canopy, damp } from './finish.js'
 import { cinema, warmVolumes } from './cinema.js'
-import { Room, seatWindow } from './link.js'
+import { Room, roomRequest, seatWindow } from './link.js'
 import { Party } from './party.js'
 import { reserve, takeSeat, rejoin } from './return.js'
 import * as wire from './party-state.js'
@@ -83,6 +83,7 @@ const icons = {
   camera: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   duel: 'M7 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8M1 21v-2q0-5 6-5t6 5v2M15 4a4 4 0 0 1 0 7M17 14q5 0 5 5v2',
   play: 'M5 3L21 12 5 21Z',
+  keypad: 'M4 3h4v4H4ZM10 3h4v4h-4ZM16 3h4v4h-4ZM4 10h4v4H4ZM10 10h4v4h-4ZM16 10h4v4h-4ZM10 17h4v4h-4Z',
   gear: 'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
   layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5',
   pad: 'M7 5h10q4 0 5 12 0 5-6-1H8q-6 6-6 1Q3 5 7 5ZM6 11h4m-2-2v4m7-1h.2m2-2h.2',
@@ -158,7 +159,7 @@ const save = (result = false) => {
 const query = new URLSearchParams(location.search)
 // A bookmark can put Story first. Direct invites and Circuit links
 // keep their normal entry points, even when handed a mixed URL.
-const storyLink = query.has('story') && !['party', 'duel', 'circuit'].some((k) => query.has(k))
+const storyLink = query.has('story') && !['party', 'duel', 'circuit', 'code'].some((k) => query.has(k))
 const welcome = titleScene(S, releaseMesh, reduced, storyLink)
 let wardrobe
 function refresh() {
@@ -4841,7 +4842,7 @@ function disconnect() {
   partnerPause = false
   countdown = 0
   $('net').hidden = true
-  if (/[?&](duel|party)=/.test(location.search)) history.replaceState(null, '', location.pathname)
+  if (/[?&](duel|party|code)=/.test(location.search)) history.replaceState(null, '', location.pathname)
 }
 function exitRoom() {
   disconnect()
@@ -5853,6 +5854,103 @@ $('duel').onclick = () => {
   enableAudio()
   openParty(null)
 }
+// Room codes need a room server. Without one, Play with friends
+// already opens Connection codes instead.
+$('joinCode').hidden = !roster.hosted
+$('joinCode').onclick = () => codeMenu()
+// Each Join with room code screen or ?code= link gets a ticket. A reply acts
+// only while its ticket is the latest, so a slow lookup can't take over a
+// screen the player opened since.
+let codeTicket = 0
+async function findCode(code) {
+  const ticket = ++codeTicket
+  try {
+    const { party } = await roomRequest({ action: 'party-code', code })
+    if (ticket !== codeTicket) return { stale: true }
+    if (!/^[a-f0-9]{32}$/.test(party)) throw new Error()
+    return { party }
+  } catch (e) {
+    if (ticket !== codeTicket) return { stale: true }
+    return {
+      error: e.status ? e.message : 'Could not join the party. Check your connection and retry.',
+      retry: e.status === 429 && Number.isFinite(e.retry) ? e.retry : 0,
+    }
+  }
+}
+// One digits-only box. The fourth digit looks the code up; a live code
+// opens the usual Party invite screen.
+function codeMenu(start = '', message = '', retry = 0) {
+  codeTicket++
+  panel(
+    'joinCode',
+    'Join with room code',
+    '<p>Type the 4-digit room code shown in your friend’s lobby.</p>' +
+      '<input id="codeEntry" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Room code" aria-describedby="codeNote" placeholder="0000">' +
+      '<p id="codeNote" role="status" class="note"></p>' +
+      option('codeRetry', 'Try again') +
+      option('codeBack', 'Main menu'),
+    resume,
+  )
+  const input = $('codeEntry'),
+    note = $('codeNote'),
+    again = $('codeRetry')
+  $('codeBack').onclick = resume
+  again.hidden = true
+  let asked = '',
+    timer
+  // Too many tries server-wide: keep the code, offer Try again, and try
+  // it again by itself when the minute is up.
+  const wait = (seconds) => {
+    let left = Math.max(1, Math.min(60, Math.ceil(seconds)))
+    again.hidden = false
+    const tick = () => {
+      if (!input.isConnected) return clearInterval(timer)
+      if (left <= 0) return retryNow()
+      again.textContent = 'Try again · ' + left + ' s'
+      left--
+    }
+    clearInterval(timer)
+    tick()
+    timer = setInterval(tick, 1000)
+  }
+  const retryNow = () => {
+    asked = ''
+    check()
+  }
+  again.onclick = retryNow
+  const check = async () => {
+    clearInterval(timer)
+    again.hidden = true
+    const code = (input.value = input.value.replace(/[^0-9]/g, '').slice(0, 4))
+    input.setAttribute('aria-invalid', 'false')
+    if (code.length < 4) {
+      asked = ''
+      note.textContent = ''
+      return
+    }
+    if (code === asked) return
+    asked = code
+    note.textContent = 'Finding the party…'
+    const found = await findCode(code)
+    if (found.stale || !input.isConnected) return
+    if (found.party) return codeInvite(found.party)
+    // Retyping the same code asks again.
+    asked = ''
+    input.setAttribute('aria-invalid', 'true')
+    note.textContent = found.error
+    if (found.retry) wait(found.retry)
+    input.select()
+  }
+  input.oninput = check
+  input.value = start
+  if (message) {
+    note.textContent = message
+    input.setAttribute('aria-invalid', 'true')
+  }
+  input.focus()
+  if (message) input.select()
+  if (retry) wait(retry)
+}
 addEventListener('pagehide', () => {
   stopAlerts()
   duet.leave()
@@ -5883,6 +5981,7 @@ openLink(takeSeat(query.get('party')))
 async function openLink(seat) {
   await roster.restore()
   if (phase !== 'menu' || modal || entering) return
+  if (!invitation && query.has('code')) return codeLink(query.get('code'))
   if (!invitation) {
     const pair = query.get('duet')
     if (roster.hosted && /^[a-f0-9]{32}$/.test(pair)) return duet.invite(pair)
@@ -5917,6 +6016,26 @@ async function openLink(seat) {
       openParty(invitation, value)
     },
   })
+}
+
+// A code found its party: continue exactly as a ?party= link would. The
+// address carries ?party= so a reload mid-match can return to the seat;
+// leaving the party cleans it up again.
+function codeInvite(party) {
+  history.replaceState(null, '', location.pathname + '?party=' + party)
+  duelMenu(party, true)
+}
+// A ?code= link resolves the code, then shows the Party invite screen
+// exactly like a ?party= link.
+async function codeLink(code) {
+  history.replaceState(null, '', location.pathname)
+  if (!roster.hosted || typeof code !== 'string' || !/^[0-9]{4}$/.test(code)) return
+  panel('loading', 'Connecting', '<p id="codeFinding">Finding the party…</p>', resume)
+  const found = await findCode(code)
+  // Another screen replaced this one, perhaps another 'loading' panel.
+  if (found.stale || !$('codeFinding')) return
+  if (found.party) codeInvite(found.party)
+  else codeMenu(code, found.error, found.retry)
 }
 
 // The world always moves in the same steps, so a match plays the same on any

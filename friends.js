@@ -23,6 +23,10 @@ export function inviteButtons(url, text) {
     $('share').onclick = () => navigator.share({ title: 'Crossfall', text, url }).catch(() => {})
 }
 
+// Where a friend types the code: this server's own address, so a LAN
+// server shows its LAN address and the hosted game shows jinkgames.com.
+export const codeAddress = () => location.host + location.pathname.replace(/\/(index\.html)?$/, '')
+
 export function formation(player, difficulties, teams) {
   const box = $('formation')
   function change() {
@@ -91,11 +95,16 @@ export function lounge(
       (host ? '<button id="editRules">Match rules</button><button id="manage">Manage</button>' : '') +
       '<small id="sessionRules"></small></div>' +
       '<div id="seats"></div>' +
+      (host ? '<div class="shareRow">' : '') +
+      (host && party.code
+        ? '<div class="roomCode"><div><small>Room code</small><strong id="roomCode"></strong></div>' +
+          '<p id="codeWhere">Enter it at <b></b> with <span>Join with room code</span></p></div>'
+        : '') +
       (host
         ? '<div class="invites"><input id="url" aria-label="Private party invite" type="text" readonly>' +
           option('copy', 'Copy link') +
           (navigator.share ? option('share', 'Share') : '') +
-          '</div>'
+          '</div></div>'
         : '') +
       '<div class="partyFoot"><p id="ready" role="status"></p>' +
       action('go', host ? 'Start match' : 'Ready up') +
@@ -106,7 +115,16 @@ export function lounge(
     $('manage').onclick = manage
     $('editRules').onclick = edit
     $('rotate').onclick = () => party.nextMap()
-    inviteButtons(party.url, 'Join my private party in Crossfall')
+    if (party.code) {
+      $('roomCode').textContent = party.code
+      $('codeWhere').querySelector('b').textContent = codeAddress()
+    }
+    inviteButtons(
+      party.url,
+      party.code
+        ? 'Join my Crossfall party with code ' + party.code + ' at ' + codeAddress()
+        : 'Join my private party in Crossfall',
+    )
     checkAlert(party.canStart && !party.offline)
   }
   $('go').onclick = go
@@ -207,7 +225,9 @@ export function lounge(
           ? locking
             ? 'Starting…'
             : members.length === 1
-              ? 'Share the link with up to five friends you trust. Direct links can reveal your IP address.'
+              ? 'Share the ' +
+                (party.code ? 'code or link' : 'link') +
+                ' with up to five friends you trust. Direct links can reveal your IP address.'
               : members.some((m) => m.update)
                 ? 'Ask friends marked above to reopen the invite in the latest Crossfall.'
                 : party.canStart
@@ -286,7 +306,9 @@ export function connections(party, { panel, action, option, back }) {
             (party.players
               ? 'A bot will take this seat until the match ends.'
               : 'Their seat will be open for another friend.') +
-            ' Anyone with your link can rejoin an open lobby.</p>' +
+            ' Anyone with your ' +
+            (party.code ? 'code or link' : 'link') +
+            ' can rejoin an open lobby.</p>' +
             option('keep', 'Keep player') +
             action('remove', 'Remove from party'),
           open,
