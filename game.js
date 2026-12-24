@@ -5871,12 +5871,15 @@ async function findCode(code) {
     return { party }
   } catch (e) {
     if (ticket !== codeTicket) return { stale: true }
-    return { error: e.status ? e.message : 'Could not join the party. Check your connection and retry.' }
+    return {
+      error: e.status ? e.message : 'Could not join the party. Check your connection and retry.',
+      retry: e.status === 429 && Number.isFinite(e.retry) ? e.retry : 0,
+    }
   }
 }
 // One digits-only box. The fourth digit looks the code up; a live code
 // opens the usual Party invite screen.
-function codeMenu(start = '', message = '') {
+function codeMenu(start = '', message = '', retry = 0) {
   codeTicket++
   panel(
     'joinCode',
@@ -5884,14 +5887,40 @@ function codeMenu(start = '', message = '') {
     '<p>Type the 4-digit room code shown in your friend’s lobby.</p>' +
       '<input id="codeEntry" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Room code" aria-describedby="codeNote" placeholder="0000">' +
       '<p id="codeNote" role="status" class="note"></p>' +
+      option('codeRetry', 'Try again') +
       option('codeBack', 'Main menu'),
     resume,
   )
   const input = $('codeEntry'),
-    note = $('codeNote')
+    note = $('codeNote'),
+    again = $('codeRetry')
   $('codeBack').onclick = resume
-  let asked = ''
+  again.hidden = true
+  let asked = '',
+    timer
+  // Too many tries server-wide: keep the code, offer Try again, and try
+  // it again by itself when the minute is up.
+  const wait = (seconds) => {
+    let left = Math.max(1, Math.min(60, Math.ceil(seconds)))
+    again.hidden = false
+    const tick = () => {
+      if (!input.isConnected) return clearInterval(timer)
+      if (left <= 0) return retryNow()
+      again.textContent = 'Try again · ' + left + ' s'
+      left--
+    }
+    clearInterval(timer)
+    tick()
+    timer = setInterval(tick, 1000)
+  }
+  const retryNow = () => {
+    asked = ''
+    check()
+  }
+  again.onclick = retryNow
   const check = async () => {
+    clearInterval(timer)
+    again.hidden = true
     const code = (input.value = input.value.replace(/[^0-9]/g, '').slice(0, 4))
     input.setAttribute('aria-invalid', 'false')
     if (code.length < 4) {
@@ -5909,6 +5938,7 @@ function codeMenu(start = '', message = '') {
     asked = ''
     input.setAttribute('aria-invalid', 'true')
     note.textContent = found.error
+    if (found.retry) wait(found.retry)
     input.select()
   }
   input.oninput = check
@@ -5919,6 +5949,7 @@ function codeMenu(start = '', message = '') {
   }
   input.focus()
   if (message) input.select()
+  if (retry) wait(retry)
 }
 addEventListener('pagehide', () => {
   stopAlerts()
@@ -6004,7 +6035,7 @@ async function codeLink(code) {
   // Another screen replaced this one, perhaps another 'loading' panel.
   if (found.stale || !$('codeFinding')) return
   if (found.party) codeInvite(found.party)
-  else codeMenu(code, found.error)
+  else codeMenu(code, found.error, found.retry)
 }
 
 // The world always moves in the same steps, so a match plays the same on any

@@ -133,12 +133,15 @@ for (let i = 0; i < guessLimit - 1; i++) {
   assert.deepEqual(await lookup(eveCode), { party: eve.id })
 }
 await lookup(wrong[guessLimit - 1], 404)
-const capped = 'Too many wrong codes. Wait a minute and try again, or ask your friend for the link.'
-assert.equal((await lookup(wrong[guessLimit], 429)).error, capped)
-assert.equal((await lookup(eveCode, 429)).error, capped)
+// Capped: a right code (typed or from a ?code= link) gets a plain message
+// and how many seconds until the minute ends, so the page can retry.
+const capped = 'Too many tries right now. Try again in a minute.'
+assert.deepEqual(await lookup(wrong[guessLimit], 429), { error: capped, retry: 59 })
+clock += 30000
+assert.deepEqual(await lookup(eveCode, 429), { error: capped, retry: 29 })
 // The link still joins while codes are capped.
 await join(eve)
-clock += 60000
+clock += 30000
 await send({ ...eve, action: 'party-list', seq: 1, open: true })
 assert.deepEqual(await lookup(eveCode), { party: eve.id })
 await lookup(wrong[guessLimit], 404)

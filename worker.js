@@ -150,9 +150,11 @@ async function lookup(db, msg) {
   const run = (sql, ...params) => db.prepare(sql).bind(...params)
   const window = 'g:' + Math.floor(now / 60000)
   const guesses = await run('SELECT hseq FROM duels WHERE id=?', window).first()
+  // Past the cap every code waits until the minute ends, including right
+  // ones and ?code= links. Say so plainly and when to try again.
   if (guesses && guesses.hseq >= guessLimit)
     return reply(
-      { error: 'Too many wrong codes. Wait a minute and try again, or ask your friend for the link.' },
+      { error: 'Too many tries right now. Try again in a minute.', retry: Math.ceil((60000 - (now % 60000)) / 1000) },
       429,
     )
   const row = await run(

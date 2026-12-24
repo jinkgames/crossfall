@@ -34,6 +34,7 @@ export async function roomRequest(body, keepalive = false) {
     throw Object.assign(new Error(out.error || 'Room service unavailable'), {
       final: res.status == 410 || res.status == 409,
       status: res.status,
+      retry: out.retry,
     })
   return out
 }
