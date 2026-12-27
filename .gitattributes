@@ -1,4 +1,5 @@
-play/Crossfall.html -diff linguist-generated=true
+shell.html text eol=lf
+play/Crossfall.html text eol=lf -diff linguist-generated=true
 scripts/renderer.wasm binary
 *.wav binary
 *.jpg binary
