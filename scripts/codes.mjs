@@ -9,7 +9,7 @@ const DB = database()
 let clock = Date.now()
 const realNow = Date.now
 Date.now = () => clock
-async function send(body, status = 200, from) {
+function request(body, from) {
   const req = new Request('https://game.test/duel', {
     method: 'POST',
     headers: {
@@ -19,7 +19,10 @@ async function send(body, status = 200, from) {
     },
     body: JSON.stringify(body),
   })
-  const res = await app.fetch(req, { DB })
+  return app.fetch(req, { DB })
+}
+async function send(body, status = 200, from) {
+  const res = await request(body, from)
   const out = await res.json()
   assert.equal(res.status, status, JSON.stringify(body) + ' → ' + JSON.stringify(out))
   return out
@@ -132,11 +135,23 @@ for (let n = 0; wrong.length < guessLimit + 1; n++) {
   const c = String(n).padStart(4, '0')
   if (!taken.has(c)) wrong.push(c)
 }
+// Parallel misses from the same address share the 20 attempts.
+const visitor = '192.0.2.7'
+const burst = await Promise.all(
+  Array.from({ length: 30 }, () => request({ action: 'party-code', code: wrong[0] }, visitor)),
+)
+assert.equal(burst.filter((r) => r.status === 404).length, 20)
+assert.equal(burst.filter((r) => r.status === 429).length, 10)
+await lookup(eveCode, 429, visitor)
+
 const guesser = '198.51.100.9'
 for (let i = 0; i < guessLimit - 1; i++) {
   await lookup(wrong[i], 404, guesser)
   assert.deepEqual(await lookup(eveCode, 200, guesser), { party: eve.id })
 }
+// With one try left, friends sharing an address can still join together.
+const together = await Promise.all([lookup(eveCode, 200, guesser), lookup(eveCode, 200, guesser)])
+assert.deepEqual(together, [{ party: eve.id }, { party: eve.id }])
 await lookup(wrong[guessLimit - 1], 404, guesser)
 // Capped: a right code (typed or from a ?code= link) gets a plain message
 // and how many seconds until the minute ends, so the page can retry.

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { Party } from '../party.js'
 import app from '../worker.js'
 import { lineup, member, rules } from '../party-rules.js'
-import { roomID } from '../link.js'
+import { Room, roomID } from '../link.js'
 import { adapter as DB } from './db.mjs'
 
 // Four friends exceed the preferred 3v3. In co-op they stay together
@@ -29,6 +30,40 @@ assert.deepEqual(
   lineup(marathon, group).map((p) => p.team),
   [0, 1, 2, 3],
 )
+
+// A returning guest sees the last host update even if the host then goes quiet.
+const party = new Party(roomID(), {}, { start() {}, write() {} })
+const linkToHost = new Room(roomID(), 0, 'Reef', (s) => party.fromHost(s), assert.fail)
+linkToHost.party = party.id
+party.links.push(linkToHost)
+party.ready = true
+const realNow = Date.now
+let now = Date.now()
+try {
+  Date.now = () => now
+  linkToHost.post = async () => ({
+    age: 2000,
+    state: JSON.stringify({
+      seq: 1,
+      mode: 'game',
+      match: 1,
+      revision: 0,
+      rules: { map: 0 },
+      members: group,
+      you: 1,
+      body: { hold: -3, held: [1, 11] },
+    }),
+  })
+  await linkToHost.poll()
+  assert.deepEqual(party.heldSeat, [1, 9])
+  now += 6000
+  assert.deepEqual(party.heldSeat, [1, 3])
+  now += 22000
+  assert.equal(party.heldSeat, undefined)
+} finally {
+  linkToHost.detach()
+  Date.now = realNow
+}
 
 const host = { id: roomID(), key: roomID() }
 const seat = () => ({ party: host.id, id: roomID(), key: roomID() })

@@ -18,7 +18,7 @@ import { pathDistance } from './grove.js'
 import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, dial, canopy, damp } from './finish.js'
 import { cinema, warmVolumes } from './cinema.js'
-import { Room, roomRequest, seatWindow } from './link.js'
+import { Room, roomRequest } from './link.js'
 import { Party } from './party.js'
 import { reserve, takeSeat, rejoin } from './return.js'
 import * as wire from './party-state.js'
@@ -5457,15 +5457,10 @@ function holdReason() {
   }
   return -1
 }
-function heldSeat() {
-  if (!party.host) return party.held
-  const link = party.links.find((c) => c.peer?.returning === party.match)
-  if (link) return [link.seat, Math.max(1, Math.ceil((link.seen + seatWindow - Date.now()) / 1000))]
-}
 function partyNote() {
   const hold = holdReason()
   if (hold === -3) {
-    const held = heldSeat()
+    const held = party.heldSeat
     if (!held) return 'RECONNECTING'
     const [index, seconds] = held
     return (
@@ -5500,7 +5495,7 @@ function partyFrame() {
     clock,
     count: round2(countdown),
     hold,
-    held: hold === -3 ? heldSeat() : undefined,
+    held: hold === -3 ? party.heldSeat : undefined,
     result: duelRoundEnd,
     previous: me.results.at(-1)?.team ?? -2,
     actors: partyActors.map((a) =>
@@ -5584,15 +5579,6 @@ function readParty(index, s, final) {
   }
   time = clamp(s.clock, gunGame ? -86400 : 0, gunGame ? 0 : 90)
   party.hold = s.hold
-  const [seat, seconds] = Array.isArray(s.held) ? s.held : []
-  party.held =
-    Number.isInteger(seat) &&
-    partyActors[seat] &&
-    Number.isInteger(seconds) &&
-    seconds > 0 &&
-    seconds <= seatWindow / 1000
-      ? s.held
-      : null
   countIn(s.count)
   const advanced = []
   const before = me.k
