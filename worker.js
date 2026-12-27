@@ -12,6 +12,15 @@ const full = 'Party full, already playing or offline. Ask the host to reopen the
 // key keeps codes unique, and the age sweep frees them with their party.
 export const guessLimit = 20
 const tries = 5
+// Who is guessing: the last address in X-Forwarded-For, the one the server's
+// own front end adds. Anything before it is the caller's claim. A home can hold
+// a whole IPv6 /56, so the first 14 hex digits of an address count as one caller.
+const caller = (request) => {
+  const address = (request.headers.get('x-forwarded-for') ?? '').split(',').pop().trim()
+  if (address.includes('.')) return address
+  const groups = address.split('::')[0].split(':')
+  return [0, 1, 2, 3].map((i) => (groups[i] ?? '').padStart(4, '0')).join('').slice(0, 14)
+}
 const randomCode = () =>
   String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0')
 export const requestLimit = 24576
@@ -141,17 +150,17 @@ async function party(run, msg, now, expired) {
 }
 
 // Turn a typed code into its party id, by the same rules as joining.
-// Wrong codes are capped server-wide: the live server can't see client
-// addresses, and friends in one house share one anyway. Right codes never count.
-async function lookup(db, msg) {
+// Wrong codes are capped per caller, so one guesser can't lock out everyone
+// else. Friends in one house share an address and its cap. Right codes never count.
+async function lookup(request, db, msg) {
   const { code } = msg
   if (typeof code !== 'string' || !/^[0-9]{4}$/.test(code)) return reply({ error: 'Invalid code' }, 400)
   const now = Date.now()
   const run = (sql, ...params) => db.prepare(sql).bind(...params)
-  const window = 'g:' + Math.floor(now / 60000)
+  const window = 'g:' + Math.floor(now / 60000) + ':' + caller(request)
   const guesses = await run('SELECT hseq FROM duels WHERE id=?', window).first()
-  // Past the cap every code waits until the minute ends, including right
-  // ones and ?code= links. Say so plainly and when to try again.
+  // Past the cap this caller's codes all wait until the minute ends, including
+  // right ones and ?code= links. Say so plainly and when to try again.
   if (guesses && guesses.hseq >= guessLimit)
     return reply(
       { error: 'Too many tries right now. Try again in a minute.', retry: Math.ceil((60000 - (now % 60000)) / 1000) },
@@ -188,7 +197,7 @@ async function lookup(db, msg) {
 }
 
 async function match(request, db, msg) {
-  if (msg.action === 'party-code') return lookup(db, msg)
+  if (msg.action === 'party-code') return lookup(request, db, msg)
   if (!msg || !valid(msg.id) || !valid(msg.key)) return reply({ error: 'Invalid invite' }, 400)
   const { key, action, state, signal, seq } = msg,
     now = Date.now()

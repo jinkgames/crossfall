@@ -39,6 +39,33 @@ try {
 }
 console.log('PASS • stale packets ignored, direct session sleeps, relay wakes on disconnect')
 
+// A direct link can lose one direction. The side that still hears its friend
+// keeps relaying until the friend hears it too.
+const near = new Room(null, 3, 'near', () => {}, assert.fail)
+const far = new Room(near.id, 3, 'far', () => {}, assert.fail)
+for (const side of [near, far]) {
+  side.dc = { readyState: 'open', bufferedAmount: 0, send() {}, close() {} }
+  side.post = async () => ({ state: null, age: 0 })
+}
+near.consume(far.packet(), true)
+await near.poll()
+assert.equal(near.direct, true)
+assert.equal(near.sleeping, false)
+clearTimeout(near.timer)
+far.consume(near.packet(), true)
+near.consume(far.packet(), true)
+await near.poll()
+assert.equal(near.sleeping, true)
+near.startUpdates()
+far.dc.readyState = 'closed'
+near.consume(far.packet(), true)
+for (let i = 0; i < 30 && near.sleeping; i++) await wait(20)
+assert.equal(near.direct, true)
+assert.equal(near.sleeping, false)
+near.detach()
+far.detach()
+console.log('PASS • relay wakes and keeps going while a friend cannot hear the direct link')
+
 for (const [hp, gunGame] of [
   [100, false],
   [200, true],

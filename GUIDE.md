@@ -123,7 +123,7 @@ If you decline or your browser can’t send notifications, **Tab alert** lets yo
 
 ## Connections and privacy
 
-Keep the match in the foreground. Hosted rooms expire after an hour. If the host disconnects or a duel closes, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. The host resolves scores. This mode is for casual games among friends.
+Keep the match in the foreground. Hosted rooms expire after an hour. If the host disconnects or a duel closes, create a fresh room. Play only with people you trust. A direct WebRTC connection can expose your IP address to the other player. The game uses Cloudflare STUN to establish the connection. The room service stores connection details and the latest game state for each seat, removing closed rooms on leave and clearing expired records on the next room creation. It also counts wrong room codes by network address, up to 20 a minute, and clears those counts the same way. The host resolves scores. This mode is for casual games among friends.
 
 **Direct** in the HUD means the browsers are exchanging updates directly. **Relay** means updates travel through the game service and may have more delay. On the standalone file, choose **Play with friends** and use **Host duel** on one device and **Join with code** on the other. Send the initial code privately, paste the reply back into the host window and select **Connect**. Code mode only works if the browsers can reach each other directly.
 

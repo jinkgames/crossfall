@@ -85,10 +85,14 @@ http
         }
         chunks.push(chunk)
       }
+      // The room service limits code guesses by address. A proxy on this
+      // computer names each visitor. Anyone else is the address they connect from.
+      const from = req.socket.remoteAddress
+      const headers = from === '127.0.0.1' ? req.headers : { ...req.headers, 'x-forwarded-for': from }
       const data = await app.fetch(
         new Request(url, {
           method: req.method,
-          headers: req.headers,
+          headers,
           body: post ? Buffer.concat(chunks) : undefined,
         }),
         { DB },

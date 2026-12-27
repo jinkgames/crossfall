@@ -5898,7 +5898,7 @@ function codeMenu(start = '', message = '', retry = 0) {
   again.hidden = true
   let asked = '',
     timer
-  // Too many tries server-wide: keep the code, offer Try again, and try
+  // Too many tries: keep the code, offer Try again, and try
   // it again by itself when the minute is up.
   const wait = (seconds) => {
     let left = Math.max(1, Math.min(60, Math.ceil(seconds)))
