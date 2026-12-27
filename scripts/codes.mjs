@@ -9,10 +9,14 @@ const DB = database()
 let clock = Date.now()
 const realNow = Date.now
 Date.now = () => clock
-async function send(body, status = 200) {
+async function send(body, status = 200, from) {
   const req = new Request('https://game.test/duel', {
     method: 'POST',
-    headers: { Origin: 'https://game.test', 'Content-Type': 'application/json' },
+    headers: {
+      Origin: 'https://game.test',
+      'Content-Type': 'application/json',
+      ...(from && { 'X-Forwarded-For': from }),
+    },
     body: JSON.stringify(body),
   })
   const res = await app.fetch(req, { DB })
@@ -22,7 +26,7 @@ async function send(body, status = 200) {
 }
 const host = () => ({ id: roomID(), key: roomID() })
 const create = (h) => send({ ...h, action: 'party-create', map: 0 })
-const lookup = (code, status) => send({ action: 'party-code', code }, status)
+const lookup = (code, status, from) => send({ action: 'party-code', code }, status, from)
 const join = (h) => send({ party: h.id, id: roomID(), key: roomID(), action: 'join' })
 
 // Issue on create: exactly four digits, kept as text.
@@ -118,7 +122,7 @@ await lookup(danCode, 404)
 await create(host())
 assert.equal(DB.prepare('SELECT count(*) AS n FROM duels WHERE id=?').bind('c:' + danCode).first().n, 0)
 
-// Guess cap: 20 wrong codes a minute, server-wide. Right codes never count.
+// Guess cap: 20 wrong codes a minute from one address. Right codes never count.
 clock = Math.ceil(clock / 60000) * 60000 + 1000
 const eve = host()
 const eveCode = (await create(eve)).code
@@ -126,25 +130,39 @@ taken.add(eveCode)
 const wrong = []
 for (let n = 0; wrong.length < guessLimit + 1; n++) {
   const c = String(n).padStart(4, '0')
-  if (!taken.has(c) && c !== eveCode) wrong.push(c)
+  if (!taken.has(c)) wrong.push(c)
 }
+const guesser = '198.51.100.9'
 for (let i = 0; i < guessLimit - 1; i++) {
-  await lookup(wrong[i], 404)
-  assert.deepEqual(await lookup(eveCode), { party: eve.id })
+  await lookup(wrong[i], 404, guesser)
+  assert.deepEqual(await lookup(eveCode, 200, guesser), { party: eve.id })
 }
-await lookup(wrong[guessLimit - 1], 404)
+await lookup(wrong[guessLimit - 1], 404, guesser)
 // Capped: a right code (typed or from a ?code= link) gets a plain message
 // and how many seconds until the minute ends, so the page can retry.
 const capped = 'Too many tries right now. Try again in a minute.'
-assert.deepEqual(await lookup(wrong[guessLimit], 429), { error: capped, retry: 59 })
+assert.deepEqual(await lookup(wrong[guessLimit], 429, guesser), { error: capped, retry: 59 })
+// Only the guesser waits. Another player's right code still works, and so
+// does one from a server that passes on no address.
+assert.deepEqual(await lookup(eveCode, 200, '203.0.113.5'), { party: eve.id })
+assert.deepEqual(await lookup(eveCode), { party: eve.id })
+// Making up an earlier address buys no more guesses.
+await lookup(eveCode, 429, '203.0.113.5, ' + guesser)
+// Nor does moving around one home's IPv6 /56. The next /56 is someone else.
+for (let i = 10; i < 10 + guessLimit; i++) await lookup(wrong[0], 404, '2001:db8:0:2' + i + '::1')
+await lookup(eveCode, 429, '2001:db8:0:2ff:a:b:c:d')
+assert.deepEqual(await lookup(eveCode, 200, '2001:db8:0:300::1'), { party: eve.id })
+// A zero written out or folded into :: is the same address block.
+for (let i = 1; i <= guessLimit; i++) await lookup(wrong[0], 404, '2001:db8::' + i)
+await lookup(eveCode, 429, '2001:db8:0:0:a:b:c:d')
 clock += 30000
-assert.deepEqual(await lookup(eveCode, 429), { error: capped, retry: 29 })
+assert.deepEqual(await lookup(eveCode, 429, guesser), { error: capped, retry: 29 })
 // The link still joins while codes are capped.
 await join(eve)
 clock += 30000
 await send({ ...eve, action: 'party-list', seq: 1, open: true })
-assert.deepEqual(await lookup(eveCode), { party: eve.id })
-await lookup(wrong[guessLimit], 404)
+assert.deepEqual(await lookup(eveCode, 200, guesser), { party: eve.id })
+await lookup(wrong[guessLimit], 404, guesser)
 
 // Other actions still need valid ids, and a lookup needs nothing else.
 await send({ action: 'party-code' }, 400)
