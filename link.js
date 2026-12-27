@@ -77,6 +77,11 @@ export class Room {
   get direct() {
     return this.dc?.readyState === 'open' && Date.now() - (this.directTime || 0) < 1300
   }
+  // A direct link can fail in one direction only. The relay rests while both
+  // sides hear each other. Older downloads don't say whether they hear us.
+  get mutual() {
+    return this.direct && this.peer?.hears !== false
+  }
   suspend(match) {
     // Advance both sequence numbers once. A keepalive that arrives after
     // the next document's first sync cannot overwrite its newer position.
@@ -129,7 +134,7 @@ export class Room {
       this.push()
       // A direct link sends 30 updates per second without a database write.
       // Resume relay immediately when that stream goes quiet.
-      if (!this.manual && this.sleeping && !this.direct) {
+      if (!this.manual && this.sleeping && !this.mutual) {
         clearTimeout(this.timer)
         this.sleeping = false
         this.poll()
@@ -164,6 +169,7 @@ export class Room {
       name: this.name,
       emblem: this.emblem,
       tint: this.tint,
+      hears: this.direct,
       seq: ++this.seq,
     })
   }
@@ -256,7 +262,7 @@ export class Room {
     }
     let delay = this.peer ? 360 : 970
     if (this.failedAt) delay = 1200
-    else if (this.direct) delay = 12000
+    else if (this.mutual) delay = 12000
     else if (this.state.mode === 'game') {
       // Keep at most one relay request in flight. Time on the wire
       // counts toward the 48 ms interval, including a slow round trip.
