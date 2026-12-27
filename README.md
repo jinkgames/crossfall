@@ -165,7 +165,7 @@ Pick an insignia and look down at your glove. Keep three [local players](GUIDE.m
 Crossfall uses Three.js, WebGL 2, WebAssembly and Web Audio. To run the current game with rooms, use Node.js 22.13 or later.
 
 ```sh
-git clone --depth 1 https://github.com/parsakhaz/crossfall.git
+git clone --depth 1 https://github.com/jinkgames/crossfall.git
 cd crossfall
 npm ci
 npm start
@@ -176,6 +176,10 @@ npm start
 [Open Crossfall](http://localhost:8731/) · [Rosewater](http://localhost:8731/?map=rosewater) · [Marathon](http://localhost:8731/?gun=20) · [Classic](http://localhost:8731/?gun=10)
 
 Use two tabs to try a room locally. The server stores profiles in a private SQLite file. A party across the internet needs a server everyone can reach. The live game is at [jinkgames.com/crossfall](https://jinkgames.com/crossfall/).
+
+The shallow clone skips older builds. To work on the source without downloading current release files, add `--filter=blob:none --sparse` to the clone command and run `git sparse-checkout set scripts screens pwa drizzle` after entering the directory. Run `git sparse-checkout disable` to restore the full tree.
+
+See the [verification matrix](VERIFICATION.md) for automated checks and hardware playtests.
 
 <details>
 <summary>Builds and checks</summary>

@@ -1,3 +1,4 @@
+import { createMatch } from './match.js'
 import { titleScene } from './lantern.js'
 import { Roster } from './roster.js'
 import { callsign, historySize } from './progress.js'
@@ -14,7 +15,7 @@ import { pacer } from './pacing.js'
 import { couchLobby, seatHud, tiles } from './couch.js'
 import { phoneHost } from './phones.js'
 import { shadows } from './sun.js'
-import { pathDistance } from './grove.js'
+import { clamp, lerp, sin, cos, PI, round2 } from './math.js'
 import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, dial, canopy, damp } from './finish.js'
 import { cinema, warmVolumes } from './cinema.js'
@@ -67,12 +68,8 @@ function html(id, t) {
       { duration: 320, easing: 'ease-out' },
     )
 }
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
-  lerp = (x, y, k) => x + (y - x) * k,
-  sin = Math.sin,
-  cos = Math.cos,
-  PI = Math.PI,
-  rnd = Math.random
+
+const rnd = Math.random
 const icons = {
   plus: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
   dot: 'M12 10a2 2 0 1 1-.001 0Z',
@@ -135,22 +132,22 @@ const difficulties = [
 const maps = arenas.map((arena) => arena.name)
 const save = (result = false) => {
   if (result === true) {
-    const run = circuitRun ? Math.max(1, Math.round(-time * 100)) : 0
-    if (run && me.k === stages.length) {
-      const { record } = circuitRun.stop
+    const run = sim.circuitRun ? Math.max(1, Math.round(-sim.time * 100)) : 0
+    if (run && sim.me.k === sim.stages.length) {
+      const { record } = sim.circuitRun.stop
       if (!S.records[record] || run < S.records[record]) S.records[record] = run
     }
     S.history.unshift({
       ...(run ? { run } : {}),
       when: Date.now(),
-      map: mapID,
-      race: gunGame,
-      ...(gunGame && stages === race.marathon ? { stages: 20 } : {}),
-      friends: !!(room || party),
-      score: gunGame ? placement() : side[0],
-      other: gunGame ? people.length : side[1],
-      kills: me.k,
-      deaths: me.d,
+      map: sim.mapID,
+      race: sim.gunGame,
+      ...(sim.gunGame && sim.stages === race.marathon ? { stages: 20 } : {}),
+      friends: !!(sim.room || sim.party),
+      score: sim.gunGame ? placement() : sim.side[0],
+      other: sim.gunGame ? sim.people.length : sim.side[1],
+      kills: sim.me.k,
+      deaths: sim.me.d,
     })
     if (S.history.length > historySize) S.history.length = historySize
   }
@@ -181,20 +178,16 @@ function refresh() {
     )
   }
   html('mapName', maps[S.map])
-  $('camera').setAttribute('aria-pressed', String(!!S[story ? 'courierView' : 'shoulder']))
+  $('camera').setAttribute('aria-pressed', String(!!S[sim.story ? 'courierView' : 'shoulder']))
   html(
     'stats',
-    '<span>Wins <strong>' +
-      S.wins +
-      '</strong></span><span>Kills <strong>' +
-      S.kills +
-      '</strong></span>',
+    '<span>Wins <strong>' + S.wins + '</strong></span><span>Kills <strong>' + S.kills + '</strong></span>',
   )
   html('sound', icon(S.mute || S.vol == 0 ? 'mute' : 'sound'))
   fx.volume(S.mute ? 0 : S.vol / 100, S.amb / 100, S.cues / 100, S.music / 100)
   $('sound').setAttribute('aria-pressed', String(!S.mute && S.vol > 0))
 }
-refresh()
+let couchSeats = []
 let scene = new T.Scene(),
   cam = new T.PerspectiveCamera(76, 1, 0.045, 160),
   renderer,
@@ -202,8 +195,6 @@ let scene = new T.Scene(),
   composer,
   movingShade,
   skipCinema = false,
-  mapID = -1,
-  blocks = [],
   sun
 // Give the embedded panorama a head start. A ready sky lets the first
 // reflection probe include the clouds without rendering six more faces.
@@ -215,143 +206,6 @@ const toEye = new T.Quaternion()
 const lamp = new T.DirectionalLight(0xffe0b3, 2.3)
 const fill = new T.HemisphereLight(0xe8f2ff, 0x9d8977, 1.55)
 weaponScene.add(lamp, fill)
-let stages = race.classic
-// Players on this screen. The names below hold one of them at a time, so
-// movement, aiming, the camera and the HUD work for each player in turn.
-let couch = null,
-  couchSeats = [],
-  active = null
-const local = (a) => (couch ? couch.some((seat) => seat.actor === a) : a === me)
-const human = (a) => (party ? !a.bot : local(a))
-function enter(seat) {
-  if (seat === active) return
-  active.state = {
-    me, focus, slot, primary, owned, ammo, stock, perk, money, recoil, reload, disp, sprint, aim, hit,
-    shieldHit, injury, delay, jumpT, watch, bonus, hintT, notice, noticeT, headshot, keys, fire, ads,
-    joyX, joyY, spy, mouseKick, queued, lensWater, light: lamp.intensity,
-  }
-  ;({
-    me, focus, slot, primary, owned, ammo, stock, perk, money, recoil, reload, disp, sprint, aim, hit,
-    shieldHit, injury, delay, jumpT, watch, bonus, hintT, notice, noticeT, headshot, keys, fire, ads,
-    joyX, joyY, spy, mouseKick, queued, lensWater, light: lamp.intensity,
-  } = seat.state)
-  active = seat
-}
-function eachPlayer(fn) {
-  if (!couch) return fn()
-  const back = active
-  for (const seat of couch) {
-    enter(seat)
-    fn(seat)
-  }
-  enter(back)
-}
-// Run code written for the local player as whichever player on this screen it concerns.
-function own(a, fn) {
-  if (!couch) return a === me && fn()
-  const seat = couch.find((seat) => seat.actor === a),
-    back = active
-  if (!seat) return
-  enter(seat)
-  fn(seat)
-  enter(back)
-}
-const sticks = () => (couch ? active.pad : controller)
-const stageFor = (a) => stages[Math.min(a.k, stages.length - 1)]
-const utilities = [
-  { name: 'Pulse', desc: 'Mark visible rivals for 6s', cost: 450, glyph: 'scope' },
-  { name: 'Surge', desc: 'Full stamina for 7s', cost: 350, glyph: 'jump' },
-  { name: 'Patch', desc: 'Restore up to 35 HP', cost: 600, glyph: 'plus' },
-  { name: 'Refill', desc: 'Instantly fill the held item', cost: 400, glyph: 'reload' },
-  { name: 'Slipstream', desc: 'Sprint 15% faster for 5s', cost: 500, glyph: 'jump' },
-]
-const lenses = [
-  { name: 'Standard', cost: 0, desc: 'Dot · native zoom', glyph: 'dot' },
-  { name: 'Halo', cost: 200, desc: 'Open ring · 1.4×', zoom: 1.4, glyph: 'halo' },
-  { name: 'Prism', cost: 350, desc: 'Chevron · 2×', zoom: 2, glyph: 'chevron' },
-  { name: 'Meridian', cost: 500, desc: 'Full scope · 3×', zoom: 3, glyph: 'cross' },
-  { name: 'Horizon', cost: 700, desc: 'Full scope · 4.5×', zoom: 4.5, glyph: 'scope' },
-  { name: 'Arc', cost: 300, desc: 'Split ring · 1.8×', zoom: 1.8, glyph: 'target' },
-  { name: 'Beacon', cost: 400, desc: 'Ammo dial · 2.2×', zoom: 2.2, glyph: 'halo' },
-]
-const mods = [
-  { name: 'Focus', cost: 400, desc: '31% less spread', glyph: 'scope' },
-  { name: 'Quick swap', cost: 550, desc: '33% less reload time', glyph: 'reload' },
-  { name: 'Reservist', cost: 300, desc: 'Two extra refills', glyph: 'layers' },
-  { name: 'Stride', cost: 450, desc: '25% less sprint drain', glyph: 'jump' },
-  { name: 'Spring', cost: 350, desc: 'Half jump cost', glyph: 'jump' },
-  { name: 'Recovery', cost: 500, desc: 'Stamina returns 40% faster', glyph: 'plus' },
-  { name: 'Glide', cost: 450, desc: 'Crouch moves 25% faster', glyph: 'duck' },
-  { name: 'Snap', cost: 400, desc: '50% quicker zoom transition', glyph: 'camera' },
-  { name: 'Switch', cost: 300, desc: 'Half switch time', glyph: 'swap' },
-  { name: 'Shell', cost: 850, desc: '15% less damage taken', glyph: 'shield' },
-  { name: 'Rally', cost: 900, desc: '+12 HP on elimination', glyph: 'plus' },
-  { name: 'Balance', cost: 650, desc: '25% less view kick', glyph: 'target' },
-]
-const aisleNames = ['Primary', 'Sidearm', 'Utility', 'Optics', 'Upgrades']
-function kit() {
-  return {
-    side: 1,
-    utility: -1,
-    lens: 0,
-    lensOwned: [true],
-    utilities: [],
-    active: 0,
-    used: false,
-    burst: 0,
-    charge: 0,
-  }
-}
-function magnification() {
-  return lenses[me.kit.lens].zoom || weapons[slot].zoom || (slot === 3 ? 3 : 1.7)
-}
-function supply(i) {
-  return weapons[i].cap * (perk[2] ? 5 : 3)
-}
-function activate() {
-  if (story) return
-  const k = me.kit
-  if (!me.hp || room || party || gunGame || phase !== 'active') return
-  if (k.utility < 0) return say('CHOOSE A UTILITY IN SUPPLY')
-  if (k.used && !roaming) return say('READY NEXT ROUND')
-  if (k.utility === 2 && me.hp >= maxHP()) return say('FULL HEALTH')
-  if (k.utility === 3) {
-    if (!slot) return say('SWITCH ITEMS TO REFILL')
-    if (ammo[slot] === weapons[slot].cap) return say('ALREADY FULL')
-    reload = k.charge = k.burst = 0
-    ammo[slot] = weapons[slot].cap
-  }
-  k.used = true
-  k.active = [6, 7, 0, 0, 5][k.utility]
-  if (k.utility === 1) {
-    me.energy = 100
-    me.tired = false
-  }
-  if (k.utility === 2) me.hp = Math.min(maxHP(), me.hp + 35)
-  say(utilities[k.utility].name.toUpperCase() + ' ACTIVE')
-  fx.utility(k.utility)
-}
-function requestAim(down, toggle = S.toggleAim) {
-  if (story) {
-    if (down && !paused()) story.guide()
-    return
-  }
-  if (!me?.hp || !slot || phase !== 'active' || modal) return
-  if (!down && toggle) return
-  const next = toggle ? !ads : down
-  if (ads !== next) fx.zoom(next)
-  ads = next
-  $('scope').classList.toggle('active', ads)
-}
-
-// A circuit run temporarily replaces the solo rules, never the profile.
-let circuitRun = null,
-  ghost = null
-let couchRules = null
-const soloRules = () => circuitRun?.stop ?? couchRules ?? S
-function maxHP() {
-  return room?.hp || party?.rules.health || soloRules().health || 100
-}
 function healthOptions() {
   return (
     '<h3>Starting health</h3>' +
@@ -364,58 +218,9 @@ function healthOptions() {
 }
 let models = [],
   flash,
-  people = [],
-  me,
-  focus,
-  streaks = [],
-  feed = [],
-  side = [0, 0],
-  round,
-  time,
-  phase = 'menu',
-  modal = '',
-  money,
-  owned,
-  slot,
-  primary,
-  ammo,
-  stock,
-  perk,
-  shopTime,
-  bonus,
-  winTimer,
-  info,
-  hintT,
-  recoil,
-  reload,
-  disp,
-  sprint,
-  aim,
-  hit,
-  shieldHit,
-  injury,
-  delay,
-  jumpT,
-  watch,
-  roaming = false,
-  story = null,
-  gunGame = false,
-  raceStarts,
-  scenic = false,
-  headshot,
-  over,
-  notice,
-  noticeT,
-  lockTime = 0
-let keys = {},
-  fire = false,
-  ads = false,
-  joyX = 0,
-  joyY = 0,
-  mouseDrag = false,
-  spy = false,
-  mouseKick = 0,
-  queued = false
+  lockTime = 0,
+  mouseDrag = false
+
 let width,
   height,
   repaint = false,
@@ -428,26 +233,102 @@ const controller = gamepad(
   S,
   (disconnected) => {
     // On a shared screen each seat reads its own controller.
-    if (paused() || couch) return
+    if (paused() || sim.couch) return
     resetInput()
-    if (disconnected && !room && !party) pause()
+    if (disconnected && !sim.room && !sim.party) pause()
   },
   padPress,
 )
+const {
+  sim,
+  enter,
+  eachPlayer,
+  own,
+  stageFor,
+  utilities,
+  lenses,
+  mods,
+  aisleNames,
+  kit,
+  magnification,
+  supply,
+  activate,
+  requestAim,
+  soloRules,
+  maxHP,
+  atBase,
+  doReload,
+  reloadDuration,
+  lookBy,
+  decals,
+  nextRound,
+  resetLoadout,
+  spawn,
+  racePoint,
+  elapsed,
+  placement,
+  finish,
+  say,
+  exitTime,
+  hitFeedback,
+  knockout,
+  damage,
+  trace,
+  pointsFor,
+  footfall,
+  player,
+  footSound,
+  hasEdge,
+  update,
+  spectate,
+  walkable,
+  postPath,
+  navigation,
+  land,
+  gravity,
+  eye,
+  wall,
+  canSee,
+  shoulderSpace,
+  animateActor,
+  stepClear,
+} = createMatch({
+  S,
+  fx,
+  $,
+  scene,
+  weaponScene,
+  lamp,
+  controller,
+  paused,
+  prepareDuel,
+  prepareParty,
+  releaseMesh,
+  prepareDuet,
+  save,
+  movePeer,
+  waitingForParty,
+  updateDuel,
+  partyTick,
+  end,
+  getLevel: () => level,
+  isMobile: () => mobile,
+})
+refresh()
 function padPress(i, down) {
   // Map to the same actions as keyboard and touch. In the story, the
   // triggers become the lantern and Pip. Menu always pauses.
   if (i === 6) return requestAim(down, false)
   if (i === 4 || i === 5) {
-    if (down && !scenic) cycle(i === 4 ? -1 : 1)
+    if (down && !sim.scenic) cycle(i === 4 ? -1 : 1)
     return
   }
   const code =
-    i === 0 && story?.cut
+    i === 0 && sim.story?.cut
       ? 'KeyE'
-      : i === 2 && story
+      : i === 2 && sim.story
         ? 'KeyE'
-        : i === 3 && roaming
+        : i === 3 && sim.roaming
           ? 'KeyH'
           : padKeys[i]
   if (!code) return
@@ -486,9 +367,9 @@ function size() {
     c.updateProjectionMatrix()
   }
   if (renderer) quality()
-  if (couch) splitScreen()
-  if (modal === 'pause') $('viewAngle').querySelector('b').textContent = fieldAngle() + '°'
-  if (modal === 'settings' || modal === 'lens') showFov()
+  if (sim.couch) splitScreen()
+  if (sim.modal === 'pause') $('viewAngle').querySelector('b').textContent = fieldAngle() + '°'
+  if (sim.modal === 'settings' || sim.modal === 'lens') showFov()
 }
 addEventListener('resize', size)
 size()
@@ -528,8 +409,8 @@ function init() {
     renderer.shadowMap.type = mobile ? T.BasicShadowMap : T.PCFShadowMap
     scene.userData.onSkyReady = () => {
       if (level) {
-        movingShade(people, sun, 0)
-        composer.capture(mapID, people)
+        movingShade(sim.people, sun, 0)
+        composer.capture(sim.mapID, sim.people)
       }
     }
     sun = lighting(scene, mobile)
@@ -551,7 +432,7 @@ function init() {
     view.addEventListener('webglcontextrestored', () => {
       renderer.shadowMap.needsUpdate = true
       if (scene.userData.skyReady) scene.userData.onSkyReady()
-      if (phase !== 'menu' && me) {
+      if (sim.phase !== 'menu' && sim.me) {
         renderTime = performance.now()
         render()
         last = performance.now()
@@ -577,32 +458,32 @@ function init() {
     )
     hand.add(flash)
   }
-  if (!story) for (let i = 0; i < 3; i++) loadModel(i)
+  if (!sim.story) for (let i = 0; i < 3; i++) loadModel(i)
   decals.count = 0
   // Include both teams in the loading pass, even if they spawn behind cover.
-  for (let a of ghost ? [...people, ghost] : people) {
+  for (let a of sim.ghost ? [...sim.people, sim.ghost] : sim.people) {
     if (a.proxy) {
       a.proxy.material.dispose()
       scene.remove(a.root)
     } else dispose(a.root)
     dispose(a.blob)
   }
-  if (party?.players) {
-    partyActors = party.players.map((entry, i) => newAgent(i, entry))
+  if (sim.party?.players) {
+    partyActors = sim.party.players.map((entry, i) => newAgent(i, entry))
     // Network seats stay fixed. HUD, controls and camera expect the
     // local player first and allies on team zero.
-    const self = partyActors[party.you]
-    people = [self, ...partyActors.filter((a) => a !== self)]
+    const self = partyActors[sim.party.you]
+    sim.people = [self, ...partyActors.filter((a) => a !== self)]
   } else
-    people = Array.from(
-      { length: room || story?.duet?.link?.peer ? 2 : roaming ? 1 : soloRules().size * 2 },
-      (_, i) => newAgent(room && i ? soloRules().size : i),
+    sim.people = Array.from(
+      { length: sim.room || sim.story?.duet?.link?.peer ? 2 : sim.roaming ? 1 : soloRules().size * 2 },
+      (_, i) => newAgent(sim.room && i ? soloRules().size : i),
     )
-  ghost = circuitRun?.ghost ? { ...newAgent(1), run: circuitRun.ghost, goal: vec() } : null
+  sim.ghost = sim.circuitRun?.ghost ? { ...newAgent(1), run: sim.circuitRun.ghost, goal: vec() } : null
   // A room or circuit stop owns this arena. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
-  const arena = room?.map ?? party?.rules.map ?? story?.map ?? soloRules().map
-  const rebuild = mapID !== arena || level.cheap !== (mobile || S.quality === 1)
+  const arena = sim.room?.map ?? sim.party?.rules.map ?? sim.story?.map ?? soloRules().map
+  const rebuild = sim.mapID !== arena || level.cheap !== (mobile || S.quality === 1)
   if (rebuild) {
     if (level) {
       dispose(level.root)
@@ -630,7 +511,7 @@ function init() {
     fill.color.set(woodlands ? 0xe1eddd : 0xe1eeff)
     fill.groundColor.set(woodlands ? 0xb79554 : port ? 0xe2b184 : 0xac9381)
     fill.intensity = night ? 1.4 : 1.55
-    lensWater = 0
+    sim.lensWater = 0
     sun.position.set(woodlands ? -36 : -28, woodlands ? 26 : 37, woodlands ? 21 : -17)
     const horizon = scene.children.find((n) => n.isHemisphereLight)
     horizon.intensity = night ? 0.82 : woodlands ? 0.94 : arena === 1 ? 0.93 : 1.49
@@ -693,23 +574,23 @@ function init() {
       fill.groundColor.set(0x866541)
     }
     scene.userData.baseFog = scene.fog.density
-    blocks = level.blocks
+    sim.blocks = level.blocks
   }
   // A replay can reuse the scenery. Its shaders must keep reading the
   // same uniforms. Set the lighting before queuing any shader links.
-  const relight = !!level.light !== !!story
-  if (relight) level.light = lamplight(level.root, !!story)
+  const relight = !!level.light !== !!sim.story
+  if (relight) level.light = lamplight(level.root, !!sim.story)
   if (rebuild || relight) composer.prepare(S.quality !== 1 && S.lens)
   if (rebuild) {
-    composer.bake(blocks, arena, level.root)
+    composer.bake(sim.blocks, arena, level.root)
     level.animate?.(weatherTime)
-    mapID = arena
+    sim.mapID = arena
     navigation()
   }
   if (rebuild || relight) {
-    movingShade(people, sun, 0)
+    movingShade(sim.people, sun, 0)
     renderer.shadowMap.needsUpdate = true
-    if (scene.userData.skyReady) composer.capture(arena, people)
+    if (scene.userData.skyReady) composer.capture(arena, sim.people)
   }
 }
 // The menu can compare levels without building geometry or starting WebGL.
@@ -722,17 +603,17 @@ function warmTrip() {
 }
 function warmMenu() {
   warming = 0
-  if (entering || phase !== 'menu') return
+  if (entering || sim.phase !== 'menu') return
   // Combine small jobs, then return control before starting a heavier one.
   const start = performance.now()
   // Reading the first letter gives the courier's next destination a
   // few short slices to prepare its textures before departure.
-  const daily = modal === 'circuit'
-  const match = daily || modal === 'setup' || (!modal && !welcome.storyFirst)
+  const daily = sim.modal === 'circuit'
+  const match = daily || sim.modal === 'setup' || (!sim.modal && !welcome.storyFirst)
   if (match && (daily || S.mode)) warmingVolumes ??= warmVolumes()
   let area = S.map
-  if (modal === 'duet') area = skyMap
-  else if (modal === 'journal' || (!modal && welcome.storyFirst)) area = book.map
+  if (sim.modal === 'duet') area = skyMap
+  else if (sim.modal === 'journal' || (!sim.modal && welcome.storyFirst)) area = book.map
   else if (daily) area = previewCourse?.map ?? S.map
   do {
     if (warmWorld(area)) continue
@@ -809,14 +690,14 @@ function resetInput() {
 }
 function releaseInput(seat) {
   seat?.pad.reset()
-  if (me?.kit) me.kit.burst = me.kit.charge = 0
-  fire = ads = queued = mouseDrag = spy = false
-  joyX = joyY = 0
-  keys = {}
-  jumpT = 0
+  if (sim.me?.kit) sim.me.kit.burst = sim.me.kit.charge = 0
+  sim.fire = sim.ads = sim.queued = mouseDrag = sim.spy = false
+  sim.joyX = sim.joyY = 0
+  sim.keys = {}
+  sim.jumpT = 0
 }
 function lock() {
-  if (mobile || pointer() || (couch ? !couch[0].keyboard : controller.active)) return
+  if (mobile || pointer() || (sim.couch ? !sim.couch[0].keyboard : controller.active)) return
   try {
     view.requestPointerLock()?.catch(() => {})
   } catch {}
@@ -825,31 +706,31 @@ function leave() {
   if (pointer()) document.exitPointerLock()
 }
 function paused() {
-  return modal || phase == 'menu'
+  return sim.modal || sim.phase == 'menu'
 }
 function resume() {
   stopAlerts()
-  if (modal === 'journal') book.close()
-  modal = ''
+  if (sim.modal === 'journal') book.close()
+  sim.modal = ''
   $('home').inert = $('hud').inert = false
   $('dialog').hidden = true
   $('dialog').classList.remove('lens')
-  if (party) party.snapshot = null
-  if (room && duelMatch && me && phase != 'menu') room.state.waiting = false
+  if (sim.party) sim.party.snapshot = null
+  if (sim.room && duelMatch && sim.me && sim.phase != 'menu') sim.room.state.waiting = false
   document.activeElement?.blur()
-  if (phase === 'menu') {
+  if (sim.phase === 'menu') {
     roster.settle()
     warmTrip()
   } else {
     last = renderTime = performance.now()
     lock()
-    fx.air(true, mapID)
+    fx.air(true, sim.mapID)
   }
 }
 function panel(id, title, body, back = resume) {
   welcome.close()
-  if (modal === 'journal') book.close()
-  if (modal !== id && !reduced.matches)
+  if (sim.modal === 'journal') book.close()
+  if (sim.modal !== id && !reduced.matches)
     $('panel').animate?.(
       [
         { opacity: 0.3, transform: 'translateY(7px)' },
@@ -859,10 +740,10 @@ function panel(id, title, body, back = resume) {
     )
   $('dialog').classList.toggle('lens', id === 'lens')
   $('home').inert = $('hud').inert = true
-  modal = id
-  if (modal === 'duet') warmTrip()
-  if (party) party.snapshot = null
-  if (room && duelMatch) room.state.waiting = true
+  sim.modal = id
+  if (sim.modal === 'duet') warmTrip()
+  if (sim.party) sim.party.snapshot = null
+  if (sim.room && duelMatch) sim.room.state.waiting = true
   resetInput()
   leave()
   fx.air(false)
@@ -882,16 +763,16 @@ const option = (id, txt) => '<button class="opt" id="' + id + '">' + txt + '</bu
 // This is a local presentation mode in Free roam. It never changes a match
 // or the camera preference stored for subsequent games.
 function setScenic(active) {
-  scenic = active
+  sim.scenic = active
   $('hud').classList.toggle('scenic', active)
   if (active) {
     resetInput()
-    aim = 0
-    recoil = 0
+    sim.aim = 0
+    sim.recoil = 0
   }
 }
 function photo() {
-  if (!roaming || !scenic) return
+  if (!sim.roaming || !sim.scenic) return
   // Redraw the frozen frame immediately before reading the WebGL canvas.
   // Leaving preserveDrawingBuffer off avoids a copy on every gameplay frame.
   paint(0)
@@ -899,7 +780,7 @@ function photo() {
   button.disabled = true
   view.toBlob(
     (blob) => {
-      if (!button.isConnected || modal !== 'pause') return
+      if (!button.isConnected || sim.modal !== 'pause') return
       button.disabled = false
       if (!blob) {
         button.textContent = 'Capture failed · Retry'
@@ -912,7 +793,7 @@ function photo() {
       }
       panel(
         'photo',
-        maps[mapID],
+        maps[sim.mapID],
         '<img id="print" alt="Captured scene"><a class="primary" id="downloadPhoto">Download JPEG</a>' +
           option('returnPhoto', 'Back to pause'),
         closePhoto,
@@ -920,7 +801,7 @@ function photo() {
       $('print').src = url
       $('downloadPhoto').href = url
       $('downloadPhoto').download =
-        'Crossfall-' + maps[mapID].replaceAll(' ', '-') + '-' + Date.now() + '.jpg'
+        'Crossfall-' + maps[sim.mapID].replaceAll(' ', '-') + '-' + Date.now() + '.jpg'
       $('returnPhoto').onclick = closePhoto
     },
     'image/jpeg',
@@ -929,91 +810,92 @@ function photo() {
   fx.menu('tap')
 }
 function pause() {
-  if (phase == 'menu') return
+  if (sim.phase == 'menu') return
   panel(
     'pause',
     'Paused',
     '<p>' +
-      maps[mapID] +
-      (roaming
-        ? story
-          ? ' · ' + story.title
+      maps[sim.mapID] +
+      (sim.roaming
+        ? sim.story
+          ? ' · ' + sim.story.title
           : ' · Free roam'
         : ' · ' +
-          (gunGame
-            ? (circuitRun ? 'Circuit' : 'Gun Game') +
+          (sim.gunGame
+            ? (sim.circuitRun ? 'Circuit' : 'Gun Game') +
               ' · ' +
-              stages.length +
+              sim.stages.length +
               ' · ' +
-              (room ? '1v1' : people.length + ' players')
-            : (room
+              (sim.room ? '1v1' : sim.people.length + ' players')
+            : (sim.room
                 ? 'Friend duel'
-                : party
+                : sim.party
                   ? 'Party elimination'
                   : S.size + 'v' + S.size + ' elimination') + ' · First to 4') +
           ' · ' +
           maxHP() +
           '% HP' +
-          (room
+          (sim.room
             ? ''
-            : party
+            : sim.party
               ? ' · Paused for everyone'
               : ' · ' + difficulties[soloRules().diff + 1][0] + ' bots')) +
       '</p>' +
-      (roaming
-        ? (scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
+      (sim.roaming
+        ? (sim.scenic ? option('snapshot', 'Save photo <b>JPG</b>') : '') +
           option(
             'scenic',
-            (scenic ? 'Exit photo mode' : 'Photo mode') +
+            (sim.scenic ? 'Exit photo mode' : 'Photo mode') +
               (controller.active ? ' <b>Y</b>' : mobile ? '' : ' <b>H</b>'),
           )
         : '') +
       option('viewAngle', 'Field of view <b>' + fieldAngle() + '°</b>') +
       option('keys', 'Controls') +
       option('set', 'Settings') +
-      (party ? option('connections', party.host ? 'Party members' : 'Connection to host') : '') +
-      (story?.duet?.link?.peer ? option('takePart', 'Leave duet & finish with Pip') : '') +
-      option('leave', story ? 'Return to story' : party?.host ? 'Close party' : 'Leave match') +
+      (sim.party ? option('connections', sim.party.host ? 'Party members' : 'Connection to host') : '') +
+      (sim.story?.duet?.link?.peer ? option('takePart', 'Leave duet & finish with Pip') : '') +
+      option('leave', sim.story ? 'Return to story' : sim.party?.host ? 'Close party' : 'Leave match') +
       action('go', 'Resume'),
   )
-  if (roaming) {
+  if (sim.roaming) {
     $('scenic').onclick = () => {
-      setScenic(!scenic)
+      setScenic(!sim.scenic)
       resume()
     }
-    if (scenic) $('snapshot').onclick = photo
+    if (sim.scenic) $('snapshot').onclick = photo
   }
   $('viewAngle').onclick = () => lens(pause)
   $('go').onclick = resume
   $('set').onclick = options
   $('keys').onclick = () => controls()
-  if (party) $('connections').onclick = () => connections(party, { panel, action, option, back: pause })
+  if (sim.party)
+    $('connections').onclick = () => connections(sim.party, { panel, action, option, back: pause })
   if ($('takePart'))
     $('takePart').onclick = () => {
-      story.duet.link.close()
+      sim.story.duet.link.close()
       resume()
     }
-  $('leave').onclick = story
+  $('leave').onclick = sim.story
     ? () => {
-        const sky = story.duet
+        const sky = sim.story.duet
         home()
         openStory(sky ? 'sky' : undefined)
       }
     : home
 }
 function home() {
-  circuitRun = null
-  if (couch) closeSplit()
-  if (story) {
-    story.close()
-    story = null
+  sim.circuitRun = null
+  if (sim.couch) closeSplit()
+  if (sim.story) {
+    sim.story.close()
+    sim.story = null
     hand.visible = true
     $('hud').classList.remove('delivering')
     $('fire').setAttribute('aria-label', 'Fire')
     $('scope').setAttribute('aria-label', 'Aim')
   }
-  if (room || party) disconnect()
-  phase = 'menu'
+  if (sim.room || sim.party) disconnect()
+  sim.phase = 'menu'
   resume()
   leave()
   fx.air(false)
@@ -1110,7 +992,8 @@ function arenaPicker() {
     opts(
       'map',
       maps.map((m, i) => [i, '<img alt="" draggable="false"><span>' + m + '</span>']),
-    ) + '</div>'
+    ) +
+    '</div>'
   )
 }
 function modeOptions() {
@@ -1124,7 +1007,7 @@ function modeOptions() {
   )
 }
 function showMode() {
-  if (modal === 'setup') warmTrip()
+  if (sim.modal === 'setup') warmTrip()
   const duel = $('duelBrief')
   if (duel)
     duel.textContent =
@@ -1179,7 +1062,7 @@ function setup() {
   $('solo').onclick = (e) => start(e, true)
 }
 function back() {
-  if (phase == 'menu') resume()
+  if (sim.phase == 'menu') resume()
   else pause()
 }
 function controls(pad = controller.active) {
@@ -1212,7 +1095,7 @@ function controls(pad = controller.active) {
         ['Photo mode in Free roam', 'H'],
         ['Pause', 'Esc / P'],
       ]
-  if (story)
+  if (sim.story)
     list = [
       ['Move', mobile ? 'Left stick' : 'W A S D'],
       ['Look', mobile ? 'Drag right side' : 'Mouse / arrows'],
@@ -1228,7 +1111,7 @@ function controls(pad = controller.active) {
       ['Move / look', 'Left / right stick'],
       ['Sprint until you stop', 'Click left stick'],
       ['Jump / crouch', 'A / hold B'],
-      ...(story
+      ...(sim.story
         ? [
             ['Shine or interact', 'RT or X'],
             ['Call Pip', 'LT'],
@@ -1238,7 +1121,7 @@ function controls(pad = controller.active) {
         : [
             ['Fire / hold to zoom', 'RT / LT'],
             ['Switch / spectate', 'LB / RB'],
-            ['Reload / ' + (roaming ? 'photo mode' : 'last item'), 'X / Y'],
+            ['Reload / ' + (sim.roaming ? 'photo mode' : 'last item'), 'X / Y'],
             ['Supply / utility', 'D-pad ↑ / ←'],
             ['Resupply / binoculars', 'D-pad → / ↓'],
             ['Scoreboard', 'Hold View'],
@@ -1263,7 +1146,7 @@ function controls(pad = controller.active) {
       '" id="padKeys">Controller</button></div>' +
       (pad
         ? '<p>Press any button to connect. Use the D-pad to move, A to choose, B to go back and the right stick to scroll.</p>'
-        : story
+        : sim.story
           ? '<p>Follow the gold stars. Shine on a seal when it lights up. Keep an eye out for a blue letter in every chapter. Each new postmark saves your place.</p>'
           : '<p>Win by eliminations or survivors at time. Remaining team health breaks ties. Sprinting and jumping use stamina. Crouch to steady your view.</p>') +
       list.map((a) => '<div class="row keyRow">' + a[0] + '<b>' + a[1] + '</b></div>').join('') +
@@ -1306,7 +1189,7 @@ function showFov() {
 function setFov(value) {
   S.fov = value === null ? null : clamp(value, fovMin, fovMax)
   save()
-  if (modal === 'lens' || modal === 'settings') showFov()
+  if (sim.modal === 'lens' || sim.modal === 'settings') showFov()
   else say('FOV · ' + fieldAngle() + '°')
 }
 function bindFov() {
@@ -1428,9 +1311,9 @@ function options() {
     'settings',
     'Settings',
     fovControl() +
-      (phase === 'menu' ? '' : option('liveFov', 'Preview in game')) +
+      (sim.phase === 'menu' ? '' : option('liveFov', 'Preview in game')) +
       '<h3>Camera</h3>' +
-      opts(story ? 'courierView' : 'shoulder', [
+      opts(sim.story ? 'courierView' : 'shoulder', [
         [0, 'First person'],
         [1, 'Shoulder'],
       ]) +
@@ -1511,7 +1394,7 @@ function options() {
       $('audioTest').textContent = 'Muted · Raise master volume'
       return
     }
-    fx.test(room?.map ?? party?.rules.map ?? soloRules().map)
+    fx.test(sim.room?.map ?? sim.party?.rules.map ?? soloRules().map)
   }
   bindSliders(sliders)
   buttons()
@@ -1582,7 +1465,7 @@ const circuit = tour({
   S,
   difficulties,
   startRun(stop, target, ghost) {
-    circuitRun = { stop, target, ghost }
+    sim.circuitRun = { stop, target, ghost }
     start()
   },
 })
@@ -1611,8 +1494,8 @@ function openProgress(id, title, show) {
   } else show()
 }
 function beginStory(chapter, entry = 'continue', duet) {
-  if (entering || phase !== 'menu') return
-  story = delivery({
+  if (entering || sim.phase !== 'menu') return
+  sim.story = delivery({
     duet,
     chapter,
     entry,
@@ -1630,11 +1513,11 @@ function beginStory(chapter, entry = 'continue', duet) {
 }
 wardrobe = locker(roster, { panel, resume, action, option, refresh, postcards })
 $('player').onclick = wardrobe.open
-roster.canSwitch = () => phase === 'menu' && !modal && !room && !party && !entering
+roster.canSwitch = () => sim.phase === 'menu' && !sim.modal && !sim.room && !sim.party && !entering
 roster.dismiss = () => {
   if (
-    phase === 'menu' &&
-    ['name', 'saves', 'history', 'confirm', 'journal', 'passkeys', 'circuit'].includes(modal)
+    sim.phase === 'menu' &&
+    ['name', 'saves', 'history', 'confirm', 'journal', 'passkeys', 'circuit'].includes(sim.modal)
   )
     resume()
 }
@@ -1673,28 +1556,28 @@ document.addEventListener(
   true,
 )
 function shop(tab = 0, keepScroll = false) {
-  if (story) return
-  if (gunGame) return say('GUN GAME · AUTOMATIC LOADOUTS')
-  if (room || party) {
-    say((party ? 'PARTY' : 'DUEL') + ' · MATCHED LOADOUTS')
+  if (sim.story) return
+  if (sim.gunGame) return say('GUN GAME · AUTOMATIC LOADOUTS')
+  if (sim.room || sim.party) {
+    say((sim.party ? 'PARTY' : 'DUEL') + ' · MATCHED LOADOUTS')
     return
   }
-  if (!me?.hp || phase != 'active') return
-  const atStart = roaming || (atBase() && shopTime > 0)
+  if (!sim.me?.hp || sim.phase != 'active') return
+  const atStart = sim.roaming || (atBase() && sim.shopTime > 0)
   if (!Number.isInteger(tab)) tab = 0
-  if (!atStart && modal !== 'shop') tab = 4
-  const k = me.kit,
-    current = [primary, k.side, k.utility, k.lens, -1][tab]
+  if (!atStart && sim.modal !== 'shop') tab = 4
+  const k = sim.me.kit,
+    current = [sim.primary, k.side, k.utility, k.lens, -1][tab]
   const collection = [weapons, weapons, utilities, lenses, mods][tab]
-  const bag = [owned, owned, k.utilities, k.lensOwned, perk][tab]
+  const bag = [sim.owned, sim.owned, k.utilities, k.lensOwned, sim.perk][tab]
   const list = collection
     .map((item, i) => ({ ...item, i }))
     .filter((w) => tab > 1 || (w.i > 0 && !!w.side === !!tab))
   const active = (w) => current === w.i || (tab === 4 && bag[w.i])
   const purchasable = (w) =>
-    !active(w) && (atStart || tab > 2) && (roaming || bag[w.i] || money >= w.cost)
-  const title = roaming ? 'Free roam' : '$' + money
-  const message = roaming
+    !active(w) && (atStart || tab > 2) && (sim.roaming || bag[w.i] || sim.money >= w.cost)
+  const title = sim.roaming ? 'Free roam' : '$' + sim.money
+  const message = sim.roaming
     ? 'All items free to try. Switch anywhere.'
     : !atStart && tab <= 2
       ? 'Gear opens at base for the first 10s of each round.'
@@ -1705,7 +1588,7 @@ function shop(tab = 0, keepScroll = false) {
           ? 'Equip a lens on your current loadout at any time.'
           : tab === 4
             ? 'Upgrades stack and last the match.'
-            : 'At base · ' + Math.ceil(shopTime) + 's left to buy. Keep gear all match.'
+            : 'At base · ' + Math.ceil(sim.shopTime) + 's left to buy. Keep gear all match.'
   const old = keepScroll ? $('shelf').scrollTop : 0
   const serial = tab === 0 ? 'P' : 'S'
   panel(
@@ -1740,7 +1623,7 @@ function shop(tab = 0, keepScroll = false) {
               : 'Equipped'
             : bag[w.i]
               ? 'Equip'
-              : roaming
+              : sim.roaming
                 ? 'Try'
                 : '$' + w.cost
           const badge =
@@ -1768,7 +1651,7 @@ function shop(tab = 0, keepScroll = false) {
         .join('') +
       '</div>' +
       '<div class="inventory"><span>' +
-      weapons[primary].name +
+      weapons[sim.primary].name +
       ' · ' +
       weapons[k.side].name +
       ' · ' +
@@ -1784,9 +1667,9 @@ function shop(tab = 0, keepScroll = false) {
   for (const w of list) {
     $('item' + w.i).onclick = () => {
       if (!purchasable(w)) return
-      if (!roaming && !bag[w.i]) money -= w.cost
+      if (!sim.roaming && !bag[w.i]) sim.money -= w.cost
       bag[w.i] = 1
-      if (tab === 0) primary = w.i
+      if (tab === 0) sim.primary = w.i
       if (tab === 1) k.side = w.i
       if (tab < 2) equip(w.i)
       if (tab === 2) {
@@ -1794,7 +1677,7 @@ function shop(tab = 0, keepScroll = false) {
         k.active = 0
       }
       if (tab === 3) k.lens = w.i
-      if (tab === 4 && w.i === 2) stock = stock.map((v, i) => v + weapons[i].cap * 2)
+      if (tab === 4 && w.i === 2) sim.stock = sim.stock.map((v, i) => v + weapons[i].cap * 2)
       fx.purchase()
       shop(tab, true)
       if (!reduced.matches)
@@ -1805,33 +1688,18 @@ function shop(tab = 0, keepScroll = false) {
   }
   $('go').onclick = resume
 }
-function atBase() {
-  return room && !room.host ? me.p.z < -18 : me.p.z > 18
-}
 $('buyHint').onclick = shop
-function doReload() {
-  if (story) return
-  let w = weapons[slot]
-  if (reload > 0 || !slot || !stock[slot] || ammo[slot] >= w.cap || !me.hp) return
-  me.kit.charge = me.kit.burst = 0
-  reload = reloadDuration(w)
-  me.duration = reload
-  fx.click(1)
-}
-function reloadDuration(w) {
-  return (w.duration || (w.side ? 1.22 : 1.67)) * (perk[1] ? 0.67 : 1)
-}
 function equip(i) {
-  if (gunGame || !me.hp || phase !== 'active' || slot === i) return
+  if (sim.gunGame || !sim.me.hp || sim.phase !== 'active' || sim.slot === i) return
   loadModel(i)
-  me.pulse = 0
-  me.kit.previous = slot
-  me.kit.charge = me.kit.burst = 0
-  me.draw = perk[8] ? 0.095 : 0.19
-  slot = i
-  reload = 0
-  delay = perk[8] ? 0.085 : 0.17
-  ads = spy = false
+  sim.me.pulse = 0
+  sim.me.kit.previous = sim.slot
+  sim.me.kit.charge = sim.me.kit.burst = 0
+  sim.me.draw = sim.perk[8] ? 0.095 : 0.19
+  sim.slot = i
+  sim.reload = 0
+  sim.delay = sim.perk[8] ? 0.085 : 0.17
+  sim.ads = sim.spy = false
   fx.click()
   $('scope').classList.remove('active')
 }
@@ -1842,40 +1710,29 @@ function loadModel(i) {
   }
 }
 function cycle(n = 1) {
-  if (story) return
-  if (!me.hp) {
-    watch += n
+  if (sim.story) return
+  if (!sim.me.hp) {
+    sim.watch += n
     return
   }
-  const w = [0, me.kit.side, primary]
-  equip(w[(w.indexOf(slot) + n + 3) % 3])
+  const w = [0, sim.me.kit.side, sim.primary]
+  equip(w[(w.indexOf(sim.slot) + n + 3) % 3])
 }
 function changeView() {
-  const key = story ? 'courierView' : 'shoulder'
+  const key = sim.story ? 'courierView' : 'shoulder'
   S[key] = Number(!S[key])
   save()
   refresh()
   fx.menu('tap')
-  if (!story) say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
+  if (!sim.story) say(S.shoulder ? 'SHOULDER VIEW' : 'FIRST PERSON')
 }
 $('camera').onclick = changeView
-function lookBy(dx, dy, stick = false, rate) {
-  if (phase != 'active' || modal || !me.hp || story?.cut) return
-  story?.releaseLook()
-  const speed = rate ?? (stick ? sticks().speed : (mobile ? 0.0047 : 0.00215) * S.sens * 0.01)
-  if (stick && S.padFlip) dy = -dy
-  const k = speed * lerp(1, S.zoom * 0.01, aim) * (spy ? 0.32 : 1)
-  me.lookLift = clamp(me.lookLift + dy * 0.00014, -0.029, 0.029)
-  me.yaw -= dx * k
-  me.pitch = clamp(me.pitch - dy * k, -1.37, 1.37)
-  mouseKick = clamp(mouseKick + dx * 0.00018, -0.046, 0.046)
-}
 addEventListener('keydown', (e) => {
   if (recovery.open) return
   let k = e.code
   if (k === 'KeyH' && (e.metaKey || e.ctrlKey || e.altKey)) return
   if (
-    (!paused() || modal === 'lens' || modal === 'settings') &&
+    (!paused() || sim.modal === 'lens' || sim.modal === 'settings') &&
     (k === 'BracketLeft' || k === 'BracketRight') &&
     !e.metaKey &&
     !e.ctrlKey &&
@@ -1885,9 +1742,9 @@ addEventListener('keydown', (e) => {
     setFov(fieldAngle() + (k === 'BracketLeft' ? -1 : 1))
     return
   }
-  if (modal) {
+  if (sim.modal) {
     if (
-      modal === 'puzzle' &&
+      sim.modal === 'puzzle' &&
       !e.repeat &&
       !e.metaKey &&
       !e.ctrlKey &&
@@ -1903,17 +1760,17 @@ addEventListener('keydown', (e) => {
     if (
       !entering &&
       !e.repeat &&
-      (k === 'Escape' || (k === 'KeyP' && modal === 'pause') || (k === 'KeyB' && modal === 'shop'))
+      (k === 'Escape' || (k === 'KeyP' && sim.modal === 'pause') || (k === 'KeyB' && sim.modal === 'shop'))
     )
       $('back').click()
-    if (k == 'Enter' && modal == 'name' && e.target === $('call')) {
+    if (k == 'Enter' && sim.modal == 'name' && e.target === $('call')) {
       e.preventDefault()
       $('go').click()
     }
     return
   }
   if (
-    phase === 'menu' &&
+    sim.phase === 'menu' &&
     !entering &&
     k === 'KeyQ' &&
     !e.repeat &&
@@ -1927,7 +1784,7 @@ addEventListener('keydown', (e) => {
   if (
     k === 'Escape' &&
     !e.repeat &&
-    phase === 'menu' &&
+    sim.phase === 'menu' &&
     !entering &&
     !$('quit').hidden &&
     !document.fullscreenElement
@@ -1935,8 +1792,8 @@ addEventListener('keydown', (e) => {
     $('quit').click()
   if (paused()) return
   if (['Enter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault()
-  if (!me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) e.preventDefault()
-  keys[k] = true
+  if (!sim.me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) e.preventDefault()
+  sim.keys[k] = true
   if (!e.repeat) pressKey(k)
 })
 function pressKey(k) {
@@ -1944,62 +1801,62 @@ function pressKey(k) {
     pause()
     return
   }
-  if (story?.cut) {
-    if (k === 'KeyE' || k === 'Enter') queued = true
+  if (sim.story?.cut) {
+    if (k === 'KeyE' || k === 'Enter') sim.queued = true
     return
   }
-  if (k === 'KeyH' && roaming) {
-    setScenic(!scenic)
+  if (k === 'KeyH' && sim.roaming) {
+    setScenic(!sim.scenic)
     return
   }
-  if (scenic && k !== 'Space') return
-  if (!me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) {
-    watch += k === 'ArrowLeft' ? -1 : 1
+  if (sim.scenic && k !== 'Space') return
+  if (!sim.me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+    sim.watch += k === 'ArrowLeft' ? -1 : 1
     return
   }
-  if (k == 'KeyV' && !couch) changeView()
-  if (story) {
-    if (k === 'KeyE' || k === 'Enter') fire = queued = true
-    if (k === 'KeyQ' || k === 'Tab') story.guide()
-    if (k === 'Space') jumpT = 0.16
+  if (k == 'KeyV' && !sim.couch) changeView()
+  if (sim.story) {
+    if (k === 'KeyE' || k === 'Enter') sim.fire = sim.queued = true
+    if (k === 'KeyQ' || k === 'Tab') sim.story.guide()
+    if (k === 'Space') sim.jumpT = 0.16
     return
   }
   if (k == 'Tab') score()
-  if (k == 'KeyB' && !couch) shop()
+  if (k == 'KeyB' && !sim.couch) shop()
   if (k == 'KeyR') doReload()
-  if (k == 'Enter') fire = queued = true
+  if (k == 'Enter') sim.fire = sim.queued = true
   if (k == 'KeyQ') requestAim(true)
-  if ((k === 'Digit4' || k === 'Numpad4') && !couch) activate()
+  if ((k === 'Digit4' || k === 'Numpad4') && !sim.couch) activate()
   if (k === 'KeyX')
     equip(
-      [0, me.kit.side, primary].includes(me.kit.previous)
-        ? me.kit.previous
-        : slot === primary
-          ? me.kit.side
-          : primary,
+      [0, sim.me.kit.side, sim.primary].includes(sim.me.kit.previous)
+        ? sim.me.kit.previous
+        : sim.slot === sim.primary
+          ? sim.me.kit.side
+          : sim.primary,
     )
-  if (k == 'KeyE' && !gunGame && atBase() && me.hp) {
-    stock = weapons.map((w, i) => supply(i))
+  if (k == 'KeyE' && !sim.gunGame && atBase() && sim.me.hp) {
+    sim.stock = weapons.map((w, i) => supply(i))
     say('Resupplied')
     fx.click()
   }
-  if (k == 'Space') jumpT = 0.16
-  if (k == 'KeyZ' && me.hp) spy = true
-  if (k.startsWith('Digit') && /[123]/.test(k)) equip([0, me.kit.side, primary][+k.at(-1) - 1])
+  if (k == 'Space') sim.jumpT = 0.16
+  if (k == 'KeyZ' && sim.me.hp) sim.spy = true
+  if (k.startsWith('Digit') && /[123]/.test(k)) equip([0, sim.me.kit.side, sim.primary][+k.at(-1) - 1])
 }
 function releaseKey(code) {
   if (code == 'Tab') $('score').hidden = true
-  if (code == 'KeyZ') spy = false
-  if (code == 'Enter' || (story && code === 'KeyE')) fire = false
+  if (code == 'KeyZ') sim.spy = false
+  if (code == 'Enter' || (sim.story && code === 'KeyE')) sim.fire = false
   if (code == 'KeyQ') requestAim(false)
 }
 addEventListener('keyup', (e) => {
-  keys[e.code] = false
+  sim.keys[e.code] = false
   releaseKey(e.code)
 })
 addEventListener('blur', () => {
   if (!paused()) {
-    if (room || party) resetInput()
+    if (sim.room || sim.party) resetInput()
     else pause()
   }
 })
@@ -2016,20 +1873,20 @@ document.addEventListener('pointerlockchange', () => {
 view.onmousedown = (e) => {
   if (paused() || mobile) return
   if (!pointer()) lock()
-  if (!me.hp) {
-    watch++
+  if (!sim.me.hp) {
+    sim.watch++
     return
   }
-  if (scenic) {
+  if (sim.scenic) {
     mouseDrag = true
     return
   }
-  if (e.button == 0) fire = queued = true
+  if (e.button == 0) sim.fire = sim.queued = true
   if (e.button == 2) requestAim(true)
   mouseDrag = true
 }
 addEventListener('mouseup', (e) => {
-  if (e.button == 0) fire = false
+  if (e.button == 0) sim.fire = false
   if (e.button == 2) requestAim(false)
   mouseDrag = !!(e.buttons & 3)
 })
@@ -2038,7 +1895,7 @@ addEventListener('mousemove', (e) => {
     lookBy(e.movementX, e.movementY)
 })
 addEventListener('wheel', (e) => {
-  if (!paused() && !scenic) cycle(e.deltaY > 0 ? 1 : -1)
+  if (!paused() && !sim.scenic) cycle(e.deltaY > 0 ? 1 : -1)
 })
 addEventListener('contextmenu', (e) => e.preventDefault())
 $('scores').onclick = () => {
@@ -2068,12 +1925,12 @@ function stick(e) {
     x = ((e.clientX - r.left) * 2) / r.width - 1,
     y = ((e.clientY - r.top) * 2) / r.height - 1,
     n = Math.max(1, Math.hypot(x, y))
-  joyX = x / n
-  joyY = -y / n
-  $('nub').style.transform = 'translate(' + joyX * 76 + '%,' + -joyY * 76 + '%)'
+  sim.joyX = x / n
+  sim.joyY = -y / n
+  $('nub').style.transform = 'translate(' + sim.joyX * 76 + '%,' + -sim.joyY * 76 + '%)'
 }
 pad('stick', stick, stick, () => {
-  joyX = joyY = 0
+  sim.joyX = sim.joyY = 0
   $('nub').style.transform = 'none'
 })
 function drag(id, fn, end) {
@@ -2094,14 +1951,14 @@ function drag(id, fn, end) {
   )
 }
 drag('view', () => {
-  if (!me.hp) watch++
+  if (!sim.me.hp) sim.watch++
 })
 drag(
   'fire',
   () => {
-    fire = queued = true
+    sim.fire = sim.queued = true
   },
-  () => (fire = false),
+  () => (sim.fire = false),
 )
 pad(
   'scope',
@@ -2110,266 +1967,12 @@ pad(
   () => requestAim(false),
 )
 pad('utility', activate)
-pad('leap', () => (jumpT = 0.16))
+pad('leap', () => (sim.jumpT = 0.16))
 pad('duck', () => {
-  $('duck').classList.toggle('active', (keys.KeyC = !keys.KeyC))
+  $('duck').classList.toggle('active', (sim.keys.KeyC = !sim.keys.KeyC))
 })
 pad('reload', doReload)
-pad('swap', () => cycle(me.hp ? -1 : 1))
-let grid
-function overlap(b, x, z, r) {
-  return x > b.min.x - r && z > b.min.z - r && x < b.max.x + r && z < b.max.z + r
-}
-const stepHeight = 0.265
-// A metre of stairs can include three separate treads. Check the same
-// step clearance as move() at quarter-metre intervals along the climb.
-function connected(a, b) {
-  if (a.y > b.y) return connected(b, a)
-  if (a.y === b.y)
-    return !blocks.some(
-      (q) =>
-        q.min.y < a.y + 1.8 &&
-        q.max.y > a.y + 0.001 &&
-        overlap(q, (a.x + b.x) / 2, (a.z + b.z) / 2, 0.32),
-    )
-  if (b.y - a.y > 4 * stepHeight) return false
-  let y = a.y
-  for (let t = 0.25; t < 1; t += 0.25) {
-    const x = lerp(a.x, b.x, t),
-      z = lerp(a.z, b.z, t)
-    let floor = 0
-    for (const q of blocks)
-      if (q.min.y < y + 1.78 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
-    if (Math.abs(floor - y) > stepHeight) return false
-    y = floor
-  }
-  return Math.abs(b.y - y) <= stepHeight
-}
-// Shortcuts between route nodes need support underfoot, even when
-// a destination is clearly visible across a gap in a balcony.
-function walkable(a, b, downhill = false) {
-  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 5))
-  let y = a.y
-  for (let i = 1; i <= n; i++) {
-    const x = lerp(a.x, b.x, i / n),
-      z = lerp(a.z, b.z, i / n)
-    let floor = 0
-    for (const q of blocks) {
-      if (q.min.y < y + 1.77 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
-    }
-    if (floor - y > stepHeight || (downhill ? b.y - floor : y - floor) > stepHeight) return false
-    y = floor
-  }
-  return Math.abs(b.y - y) <= stepHeight
-}
-// Beside a stair, the closest cell can be a tread above the player's
-// knees. Start the bird's path at a cell the courier can actually enter.
-function postPath(p, x, z, y) {
-  const start = nearest(p.x, p.z, p.y)
-  if (walkable(p, start)) return route(p, x, z, y)
-  let best = Infinity,
-    from
-  for (let dx = -1; dx <= 1; dx++)
-    for (let dz = -1; dz <= 1; dz++) {
-      const n = nearest(p.x + dx, p.z + dz, p.y)
-      const d = p.distanceToSquared(n)
-      if (d < best && walkable(p, n)) {
-        from = n
-        best = d
-      }
-    }
-  return from ? route(from, x, z, y).concat(from) : route(p, x, z, y)
-}
-function navigation() {
-  grid = []
-  for (let z = -27; z <= 27; z++)
-    for (let x = -20; x <= 20; x++) {
-      // The floor and a walkway above it can both be reachable.
-      const local = blocks.filter((b) => overlap(b, x, z, 0.38))
-      const surfaces = new Set([0])
-      for (const b of local) if (overlap(b, x, z, 0.31)) surfaces.add(b.max.y)
-      const cell = []
-      for (const y of surfaces) {
-        if (
-          local.some((b) => b.min.y < y + 1.81 && b.max.y > y + 0.001 && (!y || overlap(b, x, z, 0.31)))
-        )
-          continue
-        const node = { x, y, z, edges: [] }
-        for (const index of [grid.length - 1, grid.length - 41]) {
-          for (const other of grid[index] || []) {
-            if (Math.abs(other.x - x) > 1 || !connected(node, other)) continue
-            node.edges.push(other)
-            other.edges.push(node)
-          }
-        }
-        cell.push(node)
-      }
-      grid.push(cell)
-    }
-  // Discard isolated roofs and the tops of props. All spawns share a floor.
-  const start = grid[(24 + 27) * 41 + 20].find((n) => n.y === 0)
-  const reachable = new Set([start])
-  for (const node of reachable) for (const n of node.edges) reachable.add(n)
-  for (let i = 0; i < grid.length; i++) grid[i] = grid[i].filter((n) => reachable.has(n))
-}
-function nearest(x, z, y) {
-  const cell = grid[Math.round(clamp(z, -27, 27) + 27) * 41 + Math.round(clamp(x, -20, 20) + 20)]
-  for (const n of cell) if (Math.abs(n.y - y) < 0.8) return n
-  let best = Infinity,
-    g
-  for (const group of grid)
-    for (const n of group) {
-      let v = (n.x - x) ** 2 + (n.z - z) ** 2 + (n.y - y) ** 2
-      if (v < best) {
-        g = n
-        best = v
-      }
-    }
-  return g
-}
-function route(p, x, z, y = 0) {
-  let first = nearest(p.x, p.z, p.y),
-    end = nearest(x, z, y),
-    q = [first],
-    path = []
-  first.prev = null
-  first.tag = q
-  for (let i = 0; i < q.length; i++) {
-    let cur = q[i]
-    if (cur == end) {
-      while (cur.prev) {
-        path.push(cur)
-        cur = cur.prev
-      }
-      break
-    }
-    for (let b of cur.edges)
-      if (b.tag !== q) {
-        q.push(b)
-        b.prev = cur
-        b.tag = q
-      }
-  }
-  return path
-}
-// Classify the trail and carpet on contact. Keep the same surface on
-// the wire so both clients can use their own interpolated positions.
-function tread({ p, surface }) {
-  if (mapID === 10 && p.y < 0.14 && Math.abs(p.x) < 5 && Math.abs(p.z) < 11) return 'wet'
-  if (mapID === 9 && surface === 'stone' && p.y < 0.1 && Math.max(Math.abs(p.x), Math.abs(p.z)) > 10.26)
-    return 'carpet'
-  return surface === 'grass' && pathDistance(p.x, p.z) < 1.2 ? 'dirt' : surface
-}
-function land(a, speed) {
-  if (speed <= 3.8) return
-  if (a.anim) {
-    a.anim.heelRate -= Math.min(3.3, speed * 0.41)
-    a.anim.plant = 'both'
-  }
-  // Start a new support phase on contact, even after a standing jump.
-  a.walk = (Math.round(a.walk / PI) % 2) * PI
-  if (((room || story?.duet?.link?.peer) && a === me) || (party && (a === me || (party.host && a.bot))))
-    a.impact = { at: round2(time), y: round2(a.p.y), speed: round2(speed), surface: a.surface }
-  footSound(a, 0, speed)
-}
-const gravity = 18
-function move(a, dt, x, z) {
-  const p = a.p,
-    startY = p.y,
-    stepping = a.ground > -1 && a.surface !== 'air',
-    r = 0.31
-  for (let axis of ['x', 'z']) {
-    let v = axis == 'x' ? x : z
-    if (!v) continue
-    p[axis] += v * dt
-    for (let b of blocks)
-      if (overlap(b, p.x, p.z, r) && b.min.y < p.y + 1.77 && b.max.y > p.y + 0.001) {
-        if (b.max.y - p.y < stepHeight && a.vy <= 0) {
-          p.y = b.max.y
-          continue
-        }
-        p[axis] = v > 0 ? b.min[axis] - r : b.max[axis] + r
-      }
-  }
-  let old = p.y
-  // Integrate the arc over the whole step. Using only the final
-  // velocity made the same jump higher at a faster frame rate.
-  p.y += (a.vy - 0.5 * gravity * dt) * dt
-  a.vy -= gravity * dt
-  let floor = 0,
-    center = 0,
-    ahead = 0,
-    surface = 'stone'
-  const lead = Math.min(0.06, 0.26 / Math.max(1, Math.hypot(x, z)))
-  for (let b of blocks)
-    if (overlap(b, p.x, p.z, r - 0.00001)) {
-      if (b.max.y <= old + 0.002 && b.max.y > ahead && overlap(b, p.x + x * lead, p.z + z * lead, 0))
-        ahead = b.max.y
-      if (b.max.y <= old + 0.002 && b.max.y > center && overlap(b, p.x, p.z, 0)) center = b.max.y
-      if (b.max.y <= old + 0.002 && b.max.y > floor) {
-        floor = b.max.y
-        surface = b.surface
-      }
-      if (old + 1.78 <= b.min.y && p.y + 1.78 > b.min.y) {
-        p.y = b.min.y - 1.78
-        a.vy = 0
-      }
-    }
-  if (p.y <= floor + 0.001) {
-    a.surface = floor === 0 && mapID === 2 ? 'grass' : floor === 0 && mapID === 3 ? 'wet' : surface
-    p.y = floor
-    if (!stepping) land(a, -a.vy)
-    a.ground = 0.115
-    a.vy = 0
-  } else {
-    a.ground -= dt
-    // Gravity skips a tread or two on a fast descent. Keep the visible
-    // stride going while there is still a stair below us.
-    if (!stepping || a.vy > 0 || p.y - floor > 0.46) a.surface = 'air'
-  }
-  // Follow the center of a stair instead of the leading edge of the
-  // collider. Keep the simulation eye and jump window at the physical height.
-  let target = 0
-  // A descending jump can also settle a step above last frame's feet.
-  // Absorb that lift with the same spring, independent of refresh rate.
-  if (a.surface !== 'air' && (stepping || old > startY)) {
-    a.rise += p.y - startY
-    target = p.y - floor
-    if (floor - center < 0.27 && Math.abs(center - ahead) < 0.27) target = p.y - lerp(center, ahead, 0.5)
-  }
-  if (a.rise || a.riseRate || target) {
-    spring(a, 'rise', 'riseRate', target, 29, dt)
-    if (Math.abs(a.rise) < 0.00001 && Math.abs(a.riseRate) < 0.001) a.rise = a.riseRate = 0
-  }
-}
-function eye(a) {
-  return vec(a.p.x, a.p.y + 1.62 - a.low * 0.54, a.p.z)
-}
-// One bounded draw for surface marks. Keep the material and buffers alive
-// across rounds so the material can compile during loading.
-const decals = new T.InstancedMesh(
-  new T.CircleGeometry(0.039, 9),
-  new T.MeshBasicMaterial({ color: 0x211e1b, transparent: true, opacity: 0.84, depthWrite: false }),
-  84,
-)
-const mark = new T.Object3D()
-let nextMark = 0
-decals.frustumCulled = false
-decals.count = 0
-scene.add(decals)
-const ray = new T.Ray(),
-  point = vec(),
-  clearance = new T.Box3()
-function wall(start, dir, d = 95, margin = 0) {
-  ray.set(start, dir)
-  for (const b of blocks) {
-    const bounds = margin ? clearance.copy(b).expandByScalar(margin) : b
-    if (margin && bounds.containsPoint(start)) return 0
-    if (ray.intersectBox(bounds, point)) d = Math.min(d, start.distanceTo(point))
-  }
-  if (dir.y < 0) d = Math.min(d, (margin - start.y) / dir.y)
-  return d
-}
+pad('swap', () => cycle(sim.me.hp ? -1 : 1))
 // The overlay has no depth buffer. Ask the arena whether a wall covers a point.
 // The margin keeps a mark on the near face of a wall in view.
 function inView(p) {
@@ -2377,26 +1980,19 @@ function inView(p) {
     d = v.length()
   return wall(cam.position, v.divideScalar(d), d) > d - 0.05
 }
-function canSee(a, b) {
-  let p = eye(a),
-    v = eye(b).sub(p)
-  v.y -= 0.18
-  let d = v.length()
-  return wall(p, v.normalize(), d) >= d - 0.01
-}
 function newAgent(i, entry) {
   const team = entry
-    ? gunGame
-      ? i === party.you
+    ? sim.gunGame
+      ? i === sim.party.you
         ? 0
         : i + 1
-      : +(entry.team !== party.players[party.you].team)
-    : gunGame && !room
+      : +(entry.team !== sim.party.players[sim.party.you].team)
+    : sim.gunGame && !sim.room
       ? i
       : +(i >= soloRules().size)
-  const model = story
-    ? { ...courier(scene, i ? story.duet.link.peer.look : S), blob: footShadow(scene) }
-    : soldier(scene, team, entry || (i ? room?.peer : S))
+  const model = sim.story
+    ? { ...courier(scene, i ? sim.story.duet.link.peer.look : S), blob: footShadow(scene) }
+    : soldier(scene, team, entry || (i ? sim.room?.peer : S))
   return {
     ...model,
     team,
@@ -2405,24 +2001,13 @@ function newAgent(i, entry) {
     laneIndex: entry?.lane,
     name: entry
       ? entry.name
-      : couch?.[i]
-        ? couch[i].name
+      : sim.couch?.[i]
+        ? sim.couch[i].name
         : i
-        ? [
-            '',
-            'Mako',
-            'Echo',
-            'Grit',
-            'Flint',
-            'Kite',
-            'Rook',
-            'Blitz',
-            'Vega',
-            'Atlas',
-            'Haze',
-            'Pike',
-          ][i]
-        : S.name,
+          ? ['', 'Mako', 'Echo', 'Grit', 'Flint', 'Kite', 'Rook', 'Blitz', 'Vega', 'Atlas', 'Haze', 'Pike'][
+              i
+            ]
+          : S.name,
     k: 0,
     d: 0,
     p: vec(),
@@ -2431,28 +2016,28 @@ function newAgent(i, entry) {
 let entering = false
 function start(event, explore = false) {
   if (entering) return
-  if (!couch && phones) {
+  if (!sim.couch && phones) {
     // Another kind of match has started, so let the phones go.
     closePhones()
     couchSeats = couchSeats.filter((seat) => !seat.phone)
   }
   welcome.close()
-  welcome.preview(!!story)
+  welcome.preview(!!sim.story)
   enableAudio()
-  const destination = story?.map ?? soloRules().map
-  if (room || party || (mapID === destination && level?.cheap === (mobile || S.quality === 1)))
+  const destination = sim.story?.map ?? soloRules().map
+  if (sim.room || sim.party || (sim.mapID === destination && level?.cheap === (mobile || S.quality === 1)))
     return enterMatch(explore)
   entering = true
-  $('entry').classList.toggle('onRoute', !!story)
-  $('entryMark').innerHTML = story ? engraving(story.duet ? 7 : story.chapter) : ''
-  $('entry').querySelector('small').textContent = story
-    ? story.duet
+  $('entry').classList.toggle('onRoute', !!sim.story)
+  $('entryMark').innerHTML = sim.story ? engraving(sim.story.duet ? 7 : sim.story.chapter) : ''
+  $('entry').querySelector('small').textContent = sim.story
+    ? sim.story.duet
       ? 'Sky Mail   /   Saffron'
-      : '0' + (story.chapter + 1) + '  /  ' + stops[story.chapter].place
-    : circuitRun
-      ? 'Daily Circuit · ' + (circuitRun.stop.mode === 2 ? 'Marathon' : 'Classic')
+      : '0' + (sim.story.chapter + 1) + '  /  ' + stops[sim.story.chapter].place
+    : sim.circuitRun
+      ? 'Daily Circuit · ' + (sim.circuitRun.stop.mode === 2 ? 'Marathon' : 'Classic')
       : 'Loading arena'
-  $('entryName').textContent = story?.title ?? maps[destination]
+  $('entryName').textContent = sim.story?.title ?? maps[destination]
   $('entryArt').src = postcards[destination]
   $('entry').hidden = false
   $('home').inert = $('dialog').inert = true
@@ -2471,19 +2056,19 @@ function start(event, explore = false) {
 }
 function enterMatch(explore) {
   setScenic(false)
-  roaming = explore
-  const mode = circuitRun
-    ? circuitRun.stop.mode
-    : room
-      ? room.marathon
+  sim.roaming = explore
+  const mode = sim.circuitRun
+    ? sim.circuitRun.stop.mode
+    : sim.room
+      ? sim.room.marathon
         ? 2
-        : +room.gunGame
-      : (party?.rules.mode ?? S.mode)
-  gunGame = !roaming && !!mode
-  stages = race.course(mode)
-  if (circuitRun) {
-    circuitRun.best = S.records[circuitRun.stop.record]
-    circuitRun.path = recorder()
+        : +sim.room.gunGame
+      : (sim.party?.rules.mode ?? S.mode)
+  sim.gunGame = !sim.roaming && !!mode
+  sim.stages = race.course(mode)
+  if (sim.circuitRun) {
+    sim.circuitRun.best = S.records[sim.circuitRun.stop.record]
+    sim.circuitRun.path = recorder()
   }
   try {
     init()
@@ -2499,42 +2084,42 @@ function enterMatch(explore) {
   }
   // Bake the close-up shading before play. A first promotion would
   // otherwise spend an entire frame constructing a new model.
-  if (gunGame) stages.forEach(loadModel)
-  raceStarts = gunGame ? race.starts(grid) : null
-  me = people[0]
-  side = [0, 0]
-  if (couch) {
-    couch.forEach((seat, i) => {
-      seat.actor = people[i]
-      seat.state = { me: people[i], light: lamp.intensity, lensWater: 0, keys: {} }
+  if (sim.gunGame) sim.stages.forEach(loadModel)
+  sim.raceStarts = sim.gunGame ? race.starts(sim.grid) : null
+  sim.me = sim.people[0]
+  sim.side = [0, 0]
+  if (sim.couch) {
+    sim.couch.forEach((seat, i) => {
+      seat.actor = sim.people[i]
+      seat.state = { me: sim.people[i], light: lamp.intensity, lensWater: 0, keys: {} }
     })
-    active = couch[0]
+    sim.active = sim.couch[0]
   }
   eachPlayer(outfit)
-  round = 0
-  if (party?.returning) {
-    const { k, d, prior } = party.returning.progress
-    me.k = k
-    me.d = d
-    me.results = prior.slice()
-    round = prior.length
-    for (const result of prior) if (result.team >= 0) side[result.team]++
+  sim.round = 0
+  if (sim.party?.returning) {
+    const { k, d, prior } = sim.party.returning.progress
+    sim.me.k = k
+    sim.me.d = d
+    sim.me.results = prior.slice()
+    sim.round = prior.length
+    for (const result of prior) if (result.team >= 0) sim.side[result.team]++
   }
   $('home').hidden = true
   $('hud').hidden = false
   $('touch').hidden = !mobile
   $('hud').classList.toggle('mobile', mobile)
-  $('hud').classList.toggle('racing', gunGame)
-  $('hud').classList.toggle('marathon', gunGame && stages === race.marathon)
-  const goal = circuitRun && (circuitRun.target || circuitRun.best)
-  $('pace').hidden = !circuitRun
-  if (circuitRun)
+  $('hud').classList.toggle('racing', sim.gunGame)
+  $('hud').classList.toggle('marathon', sim.gunGame && sim.stages === race.marathon)
+  const goal = sim.circuitRun && (sim.circuitRun.target || sim.circuitRun.best)
+  $('pace').hidden = !sim.circuitRun
+  if (sim.circuitRun)
     $('pace').textContent = goal
-      ? (circuitRun.target ? 'Beat ' : 'Best ') + stopwatch(goal)
+      ? (sim.circuitRun.target ? 'Beat ' : 'Best ') + stopwatch(goal)
       : 'Daily Circuit'
-  $('hud').classList.toggle('delivering', !!story)
-  if (couch) openSplit()
-  hand.visible = !story
+  $('hud').classList.toggle('delivering', !!sim.story)
+  if (sim.couch) openSplit()
+  hand.visible = !sim.story
   resetInput()
   nextRound()
   // Compile the first visible view behind the loading image. Never spend
@@ -2547,252 +2132,26 @@ function enterMatch(explore) {
   resume()
 }
 function outfit() {
-  me.results = []
-  money = roaming ? 9999 : 800
-  owned = weapons.map((w) => +!w.cost)
-  me.kit = kit()
-  primary = 2
-  perk = mods.map(() => 0)
-}
-function nextRound() {
-  phase = 'active'
-  round++
-  if (!gunGame || round === 1) time = gunGame ? 0 : 90
-  shopTime = gunGame ? 0 : 10
-  over = false
-  nextMark = decals.count = 0
-  streaks = []
-  feed = []
-  info = ''
-  eachPlayer(() => {
-    focus = me
-    watch = 0
-    bonus = ''
-    hintT = noticeT = 0
-    resetLoadout()
-  })
-  people.forEach(spawn)
-  if (ghost) spawn(ghost, 1)
-  if (room) prepareDuel()
-  if (party) prepareParty()
-  if (story) {
-    $('fire').setAttribute('aria-label', 'Shine lantern')
-    $('scope').setAttribute('aria-label', 'Call your guide')
-    story.open({ scene, weaponScene, level, me, releaseMesh })
-    if (people[1]) prepareDuet(story.duet.link, people[1])
-  } else if (!gunGame || round === 1) fx.round()
-}
-function resetLoadout() {
-  shieldHit = hit = injury = reload = delay = recoil = disp = aim = sprint = jumpT = mouseKick = 0
-  me.kit ??= kit()
-  // Turning a phone while waiting to respawn must not swing the new view.
-  if (active?.phone) active.phone.fresh = true
-  Object.assign(me.kit, { active: 0, used: false, burst: 0, charge: 0, previous: me.kit.side })
-  slot = gunGame ? stageFor(me) : primary
-  ammo = weapons.map((w) => w.cap)
-  stock = ammo.map((c, i) => supply(i))
-  ads = fire = spy = queued = false
-  $('scope').classList.remove('active')
-  ;(couch ? active.hud.glass : $('glass')).hidden = true
-}
-function spawn(a, i) {
-  const flip = round % 2 ? 1 : -1
-  let j = a.laneIndex ?? i % soloRules().size,
-    s = a.team ? -1 : 1
-  Object.assign(a, {
-    hp: maxHP(),
-    shield: 0,
-    returnIn: 0,
-    low: 0,
-    vy: 0,
-    vx: 0,
-    vz: 0,
-    yaw: a.team ? PI : 0,
-    pitch: 0,
-    ground: 0.1,
-    surface: mapID === 2 ? 'grass' : mapID === 3 ? 'wet' : 'stone',
-    walk: -0.18 * PI,
-    stride: 1.17,
-    draw: 0.21,
-    anim: null,
-    rise: 0,
-    riseRate: 0,
-    impact: null,
-    lookLift: 0,
-    speed: 0,
-    energy: 100,
-    tired: false,
-    wait: 0.37 + rnd() * 0.54,
-    target: null,
-    think: 0,
-    nav: 0,
-    burst: 0,
-    dying: 0,
-    alert: 0,
-    pulse: 0,
-    strafe: rnd() > 0.5 ? 1 : -1,
-    roam: 0,
-    opening: true,
-    route: [],
-    lane: [1, -14, 13, -1, 8, -9][j] * s * flip,
-  })
-  if (gunGame && !room && (!party || party.host)) {
-    race.place(a, people, raceStarts, canSee, rnd)
-    // A sightline over a crate need not be a clear path. Prefer an open
-    // first few steps, with a view back towards the centre of the map.
-    if (human(a)) {
-      const start = eye(a),
-        knee = vec(a.p.x, 0.65, a.p.z),
-        center = a.yaw
-      let best = -Infinity
-      for (let i = 0; i < 16; i++) {
-        const turn = (i * PI) / 8,
-          yaw = center + turn,
-          direction = vec(-sin(yaw), 0, -cos(yaw))
-        const view = wall(start, direction, 16)
-        const run = wall(knee, direction, 8, 0.31)
-        const score = 2 * run + view * 0.4 + 3 * cos(turn)
-        if (score > best) {
-          a.yaw = yaw
-          best = score
-        }
-      }
-    }
-    a.opening = false
-    a.shield = 1.25
-  } else if (roaming && mapID === 10) {
-    a.p.set(0, 0, 10.67)
-    a.pitch = 0.116
-  } else a.p.set([0, -10, 12, -3, 4, -6][j] * s, 0, (j == 0 ? 24.5 : 24.04 + rnd() * 0.52) * s)
-  if (party) {
-    a.goal = a.p.clone()
-    a.materialUnderfoot = a.surface
-    a.arriving = !party.host
-    a.lastFrom = -1
-    a.lastHead = false
-    a.remoteItem = gunGame ? stageFor(a) : 2
-  }
-  a.root.visible = a.blob.visible = a != me
-}
-function racePoint(a, b) {
-  if (room) {
-    duelRoundEnd = a === me ? 0 : 1
-    phase = 'round'
-    winTimer = 1.15
-  } else if (!party || party.host) b.returnIn = 1.85
-  if (a.k === stages.length) {
-    eachPlayer(() => (hintT = noticeT = 0))
-    phase = 'round'
-    over = true
-    winTimer = 2.5
-    info =
-      (a === me && !couch ? 'VICTORY' : a.name + ' WINS') +
-      '<small>GUN GAME · ' +
-      stages.length +
-      ' STAGES</small>'
-    if (a === people[0]) S.wins++
-    fx.round(local(a) ? 0 : 1, true)
-    own(people[0], () => save(true))
-    return
-  }
-  if (room) {
-    const next = stageFor(a)
-    hintT = noticeT = 0
-    info =
-      (a === me ? 'STAGE ' + (a.k + 1) : a.name + ' ADVANCES') +
-      '<small>' +
-      weapons[next].name.toUpperCase() +
-      ' · ' +
-      me.k +
-      ' — ' +
-      people[1].k +
-      '</small>'
-    if (a === me) fx.promote(me.k, stages.length)
-    else fx.tone(247, 0.26)
-    return
-  }
-  if (stageFor(a) === 0) a.pulse = 0
-  own(a, () => {
-    slot = stageFor(me)
-    me.kit.charge = me.kit.burst = 0
-    ads = spy = false
-    reload = aim = 0
-    me.draw = delay = 0.25
-    $('scope').classList.remove('active')
-    bonus =
-      'STAGE ' +
-      (me.k + 1) +
-      ' · ' +
-      weapons[slot].name.toUpperCase() +
-      '<small>' +
-      (!slot
-        ? 'FINAL · ONE TAG'
-        : me.k === stages.length - 1
-          ? 'FINAL STAGE'
-          : (headshot ? 'HEADSHOT · ' : '+1 · ') + (b?.name || 'STAGE CLEAR')) +
-      '</small>'
-    fx.promote(me.k, stages.length)
-  })
-  if (!local(a)) {
-    a.target = null
-    a.think = 0
-    a.wait = 0.35
-    a.nav = 0
-    a.burst = 0
-    if (a.k === stages.length - 1) {
-      eachPlayer(() => say(a.name.toUpperCase() + ' · FINAL STAGE'))
-      fx.tone(247, 0.2, 0.086)
-      fx.tone(196, 0.25, 0.086, 0.13)
-    }
-  }
-}
-function raceUpdate(dt) {
-  for (const [i, a] of people.entries()) {
-    if (a.hp || (a.returnIn -= dt) > 0) continue
-    spawn(a, i)
-    own(a, () => {
-      resetLoadout()
-      hintT = noticeT = 0
-      fx.tone(494, 0.17, 0.1)
-    })
-  }
-}
-// A friend's run on the same course. It can't be hit, block the way or be heard.
-function haunt(dt) {
-  const at = ghost.run.at(-time)
-  ghost.hp = at ? 100 : 0
-  if (!at) return
-  ghost.goal.set(at.x, at.y, at.z)
-  ghost.yaw = at.yaw
-  ghost.speed = at.speed
-  if (ghost.p.distanceTo(ghost.goal) > 3) {
-    ghost.p.copy(ghost.goal)
-    ghost.anim = null
-  }
-  movePeer(ghost, dt, true)
-}
-function elapsed() {
-  const seconds = Math.floor(-time)
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-}
-function placement() {
-  let place = 1
-  for (const a of people) if (race.compare(a, me) < 0) place++
-  return place
+  sim.me.results = []
+  sim.money = sim.roaming ? 9999 : 800
+  sim.owned = weapons.map((w) => +!w.cost)
+  sim.me.kit = kit()
+  sim.primary = 2
+  sim.perk = mods.map(() => 0)
 }
 function listName(a) {
-  return party && a.bot ? a.name + ' <span class="computer">AI</span>' : a.name
+  return sim.party && a.bot ? a.name + ' <span class="computer">AI</span>' : a.name
 }
 function standings() {
-  const sorted = [...(party ? partyActors : people)].sort(race.compare)
+  const sorted = [...(sim.party ? partyActors : sim.people)].sort(race.compare)
   let rank = 1
   const rows = sorted
     .map((a, i) => {
       if (i && race.compare(a, sorted[i - 1])) rank = i + 1
-      const stage = a.k === stages.length ? 'Winner' : weapons[stageFor(a)].name
+      const stage = a.k === sim.stages.length ? 'Winner' : weapons[stageFor(a)].name
       return (
         '<tr class="' +
-        (a === me ? 'mine' : '') +
+        (a === sim.me ? 'mine' : '') +
         '"><td>' +
         rank +
         '</td><td>' +
@@ -2809,9 +2168,9 @@ function standings() {
     .join('')
   return (
     '<div class="standings"><div class="row"><strong>GUN GAME' +
-    (stages === race.marathon ? ' · 20' : '') +
+    (sim.stages === race.marathon ? ' · 20' : '') +
     '</strong><small>' +
-    maps[mapID] +
+    maps[sim.mapID] +
     ' · ' +
     elapsed() +
     '</small></div><table><thead><tr><th>#</th><th>Player</th><th>Equipment</th><th>K</th><th>D</th></tr></thead><tbody>' +
@@ -2820,7 +2179,7 @@ function standings() {
   )
 }
 function score() {
-  if (gunGame) {
+  if (sim.gunGame) {
     html('score', standings())
     $('score').hidden = false
     return
@@ -2833,14 +2192,14 @@ function score() {
       '"><th>' +
       (j ? 'EMBER' : 'FROST') +
       ' · ' +
-      side[j] +
+      sim.side[j] +
       '</th><th>K</th><th>D</th><th>HP</th></tr>'
-    for (let a of people.filter((a) => a.team == j).sort((a, b) => b.k - a.k))
+    for (let a of sim.people.filter((a) => a.team == j).sort((a, b) => b.k - a.k))
       out +=
         '<tr style="opacity:' +
         (a.hp ? 1 : 0.55) +
         '"><td>' +
-        (a == me ? '<b>' + a.name + '</b>' : listName(a)) +
+        (a == sim.me ? '<b>' + a.name + '</b>' : listName(a)) +
         '</td><td>' +
         a.k +
         '</td><td>' +
@@ -2853,67 +2212,30 @@ function score() {
   html('score', out + '</div>')
   $('score').hidden = false
 }
-function finish(j) {
-  if (gunGame) {
-    if (j < 0 || phase !== 'active') return
-    const winner = people[j],
-      out = people[1 - j]
-    // A guest can receive the next point before the last health update.
-    if (out.hp) damage(winner, out, out.hp)
-    racePoint(winner, out)
-    return
-  }
-  if (room || party) duelRoundEnd = j
-  phase = 'round'
-  me.results ??= []
-  me.results.push({ team: j, seconds: Math.max(0, Math.round(90 - time)) })
-  winTimer = 3.8
-  if (j >= 0) side[j]++
-  let reward = (j == 0 ? 650 : 300) + (me.hp ? 200 : 0)
-  money += reward
-  over = side.includes(4)
-  info =
-    (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
-    '<small>+$' +
-    reward +
-    (me.hp ? ' · SURVIVAL BONUS INCLUDED' : '') +
-    '</small>'
-  if (room || party || couch)
-    info =
-      (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
-      '<small>' +
-      side[0] +
-      ' — ' +
-      side[1] +
-      '</small>'
-  fx.round(j, over)
-  if (over && side[0] == 4) S.wins++
-  save(over)
-}
 function end() {
-  const title = gunGame
-    ? me.k === stages.length
+  const title = sim.gunGame
+    ? sim.me.k === sim.stages.length
       ? 'Victory'
-      : 'Place ' + placement() + ' / ' + people.length
-    : side[0] > side[1]
+      : 'Place ' + placement() + ' / ' + sim.people.length
+    : sim.side[0] > sim.side[1]
       ? 'Victory'
       : 'Defeat'
   panel(
     'end',
     title,
-    (circuitRun ? finishSlip(circuitRun, S.history[0]) : '') +
-      (gunGame
+    (sim.circuitRun ? finishSlip(sim.circuitRun, S.history[0]) : '') +
+      (sim.gunGame
         ? standings()
         : '<div class="recap"><div class="duelScore"><strong class="blue">' +
-          side[0] +
+          sim.side[0] +
           '</strong><div><small>' +
-          maps[mapID] +
+          maps[sim.mapID] +
           '</small><br>' +
-          round +
+          sim.round +
           ' rounds</div><strong class="red">' +
-          side[1] +
+          sim.side[1] +
           '</strong></div><div class="ribbon">' +
-          (me.results || [])
+          (sim.me.results || [])
             .map(
               ({ team, seconds }, i) =>
                 '<span style="animation-delay:' +
@@ -2930,31 +2252,31 @@ function end() {
             )
             .join('') +
           '</div><div class="row"><span>' +
-          me.k +
+          sim.me.k +
           ' kills</span><span>' +
-          me.d +
+          sim.me.d +
           ' deaths</span><span>' +
-          Math.round(me.results.reduce((n, r) => n + r.seconds, 0) / round) +
+          Math.round(sim.me.results.reduce((n, r) => n + r.seconds, 0) / sim.round) +
           's avg. round</span></div></div>') +
-      (room || party
+      (sim.room || sim.party
         ? ''
-        : circuitRun
+        : sim.circuitRun
           ? option('toTour', 'All stops')
           : option('nextArena', 'Next map <b>' + maps[(S.map + 1) % maps.length] + '</b>')) +
       option('exit', 'Main menu') +
-      action('go', party ? 'Back to party' : circuitRun ? 'Retry course' : 'Rematch'),
+      action('go', sim.party ? 'Back to party' : sim.circuitRun ? 'Retry course' : 'Rematch'),
     home,
   )
   // Winning a course gives it a time, and this run becomes the friend's ghost.
-  const won = circuitRun && S.history[0].score === 1
+  const won = sim.circuitRun && S.history[0].score === 1
   const reply =
     won && !document.documentElement.hasAttribute('data-local')
-      ? courseLink(location.href, circuitRun.stop, S.history[0].run, circuitRun.path.text)
+      ? courseLink(location.href, sim.circuitRun.stop, S.history[0].run, sim.circuitRun.path.text)
       : ''
   if (reply) {
     $('toTour').insertAdjacentHTML(
       'beforebegin',
-      option('sendReply', circuitRun.target ? 'Reply with your ghost' : 'Send your ghost') +
+      option('sendReply', sim.circuitRun.target ? 'Reply with your ghost' : 'Send your ghost') +
         '<input type="text" id="replyLink" aria-label="Challenge link" readonly hidden>',
     )
     $('sendReply').onclick = () => copyCourse($('sendReply'), reply, $('replyLink'))
@@ -2965,641 +2287,45 @@ function end() {
   card.innerHTML =
     '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="1"/><path d="m2 17 6-6 4 4 4-6 6 8"/><circle cx="8" cy="8" r="1"/></svg><span>Match card</span>'
   $('back').before(card)
-  card.onclick = () => matchCard(S, S.history[0], postcards[mapID], card)
+  card.onclick = () => matchCard(S, S.history[0], postcards[sim.mapID], card)
   $('go').onclick = start
   $('exit').onclick = home
-  if (room) rematch()
-  else if (party) {
-    party.finish()
+  if (sim.room) rematch()
+  else if (sim.party) {
+    sim.party.finish()
     $('go').onclick = returnToParty
-  } else if (circuitRun) {
+  } else if (sim.circuitRun) {
     $('toTour').onclick = () => {
-      const { stop, target, ghost } = circuitRun
+      const { stop, target, ghost } = sim.circuitRun
       home()
       openCircuit(stop, target, ghost)
     }
   } else
     $('nextArena').onclick = () => {
       S.map = (S.map + 1) % maps.length
-      if (couchRules) couchRules.map = S.map
+      if (sim.couchRules) sim.couchRules.map = S.map
       save()
       refresh()
       preview()
       start()
     }
 }
-function say(t) {
-  notice = t
-  noticeT = 1.3
-}
-const exitTime = 0.55
-function hitFeedback(a, b, head) {
-  b.alert = 0.16
-  own(b, (seat) => {
-    seat?.phone?.buzz(70)
-    injury = 1
-    fx.hurt()
-    me.from = a.p.clone()
-  })
-  own(a, () => {
-    shieldHit = 0
-    hit = 0.16
-    headshot = head
-    fx.hit(!b.hp)
-  })
-}
-function knockout(a, b, head) {
-  b.dying = exitTime
-  feed.unshift({ a, b, head, t: 4.5 })
-  feed.length = Math.min(4, feed.length)
-  own(a, () => {
-    let prize = head ? 650 : 500
-    if (!gunGame) money += prize
-    if (perk[10] && me.hp) me.hp = Math.min(maxHP(), me.hp + 12)
-    bonus =
-      (head ? 'HEADSHOT' : 'ELIMINATION') +
-      (room || party || gunGame || couch ? '' : '   +$' + prize) +
-      '<small>' +
-      b.name +
-      '</small>'
-    hintT = 1.65
-  })
-  own(b, () => {
-    if (gunGame) hintT = noticeT = 0
-    me.killer = a.name
-    fire = ads = spy = false
-    reload = 0
-    watch = 0
-  })
-}
-function damage(a, b, d, head = false) {
-  if (!b.hp || phase != 'active' || b.shield > 0) return
-  if (b === me && perk[9]) d = Math.ceil(d * 0.85)
-  b.hp = Math.max(0, b.hp - d)
-  if (party) {
-    b.lastFrom = a.seat
-    b.lastHead = head
-  }
-  hitFeedback(a, b, head)
-  if (b.hp == 0) {
-    a.k++
-    b.d++
-    knockout(a, b, head)
-    if (a === people[0]) {
-      S.kills++
-      save()
-    }
-    if (gunGame && !room) racePoint(a, b)
-  }
-}
-function trace(p, v, d, c) {
-  streaks.push({ p: p.clone(), end: p.clone().addScaledVector(v, d), c, t: 0.105 })
-}
-function pointsFor(item, zone) {
-  return gunGame && !item ? maxHP() : Math.round(weapons[item].power * [0.71, 1, 1.8][zone])
-}
-function shoot() {
-  if (reload || delay > 0 || spy || !me.hp) return
-  let w = weapons[slot]
-  if (slot && !ammo[slot]) {
-    doReload()
-    return
-  }
-  if (slot) ammo[slot]--
-  me.shield = 0
-  const k = me.kit
-  if (w.burst && !k.burst) k.burst = Math.min(w.burst, ammo[slot] + 1)
-  delay += k.burst && !--k.burst ? w.pause : w.rate
-  me.pulse = 1
-  fx.shot(slot)
-  active?.phone?.buzz(14)
-  let spread =
-    (0.004 + disp * 0.019 + me.speed * 0.0017) *
-    (me.low > 0.5 ? 0.69 : 1) *
-    (1 - 0.82 * aim) *
-    (perk[0] ? 0.69 : 1)
-  let p = eye(me),
-    v = vec(0, 0, -1).applyEuler(new T.Euler(me.pitch + recoil, me.yaw, 0, 'YXZ'))
-  v.add(vec(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(spread)).normalize()
-  let best = wall(p, v, slot ? 88 : 2.25),
-    target = null,
-    where
-  for (let b of people)
-    if (b.hp && b.team !== me.team) {
-      let q = b.p.clone().sub(p),
-        t = q.dot(v)
-      if (t < 0 || t > best + 0.06) continue
-      let pos = p.clone().addScaledVector(v, t),
-        y = pos.y - b.p.y,
-        xz = Math.hypot(pos.x - b.p.x, pos.z - b.p.z)
-      let r = (slot ? 0.37 : 0.7) + (mobile && !sticks().active && S.assist ? 0.115 : 0)
-      if (y < 0 || y > 1.88 - b.low * 0.54 || xz > r) continue
-      best = t
-      target = b
-      where = y > 1.48 - b.low * 0.54 ? 2 : y < 0.82 - b.low * 0.26 ? 0 : 1
-    }
-  if (room) shots++
-  if (party) me.actions++
-  if (target) {
-    // Show contact with the protection we can see. Only the normal
-    // damage feedback (from the host in a party) can award a hit.
-    if (target.shield > 0) {
-      if (shieldHit <= 0) fx.deflect()
-      shieldHit = 0.2
-      hit = 0
-    }
-    const points = pointsFor(slot, where)
-    if (room) {
-      dealt += points
-      critical = where == 2
-    }
-    if (party && !party.host) {
-      // Keep a short tail so a lost datagram cannot eat a score.
-      party.hits.push([me.actions, target.seat, target.d, slot, where, round2(time)])
-      if (party.hits.length > 10) party.hits.shift()
-    } else if (!room || room.host) damage(me, target, points, where == 2)
-  }
-  if (w.cap && !target && best < 87) {
-    mark.position.copy(p).addScaledVector(v, best - 0.012)
-    mark.lookAt(p)
-    mark.updateMatrix()
-    decals.setMatrixAt(nextMark, mark.matrix)
-    decals.instanceMatrix.needsUpdate = true
-    const capacity = decals.instanceMatrix.count
-    nextMark = (nextMark + 1) % capacity
-    decals.count = Math.min(decals.count + 1, capacity)
-  }
-  if (w.cap) trace(p, v, best, target ? '#ff8245' : '#ffe2ab')
-  if (gunGame && weapons[slot] !== w) return
-  recoil += slot
-    ? (perk[11] ? 0.75 : 1) * (0.018 + (slot == 3 ? 0.033 : 0)) * (1 - 0.53 * aim) * (1 - 0.28 * me.low)
-    : 0.025
-  disp = Math.min(1, disp + 0.29)
-}
-// One half turn per footfall. Keep the fractional distance across simulation
-// ticks so animation, sound and view motion cannot drift apart.
-function footfall(a, distance, dt) {
-  if (!distance || a.surface === 'air') return 0
-  // Take shorter steps on stairs, easing through the approach and exit.
-  const length = Math.abs(a.rise) > 0.028 || Math.abs(a.riseRate) > 0.6 ? 0.84 : 1.17
-  const stride = (length + 0.18 * clamp(a.speed - 4.02, 0, 2.43)) * (1 - 0.34 * a.low)
-  a.stride = lerp(a.stride, stride, 1 - Math.exp(-dt * 17))
-  const before = Math.floor(a.walk / PI)
-  a.walk += (distance * PI) / a.stride
-  const beat = Math.floor(a.walk / PI)
-  if (beat === before) return 0
-  const foot = beat % 2 ? 1 : -1
-  if (a.anim) a.anim.plant = foot
-  return foot
-}
-function player(dt) {
-  let a = me
-  if (!a.hp) return
-  const k = a.kit
-  k.active = Math.max(0, k.active - dt)
-  if (story?.cut) {
-    a.speed = a.vx = a.vz = jumpT = 0
-    move(a, dt, 0, 0)
-    story.update(dt, false, queued)
-    queued = false
-    return
-  }
-  const pads = sticks(),
-    pad = pads.active
-  const duck = keys.KeyC || pads.crouch
-  let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyX + (pad ? pads.move.x : 0),
-    z = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + joyY - (pad ? pads.move.y : 0),
-    n = Math.hypot(x, z)
-  if (n > 1) {
-    x /= n
-    z /= n
-  }
-  if (pad && (pads.look.x || pads.look.y))
-    lookBy(pads.look.x * dt, pads.look.y * dt * 0.7, true)
-  const swing = pads.swing?.()
-  if (swing) {
-    lookBy(swing.x, swing.y, false, 1)
-    if (swing.level) me.pitch = 0
-  }
-  if (keys.ArrowRight || keys.ArrowLeft) lookBy((keys.ArrowRight ? 1 : -1) * dt * 850, 0)
-  if (keys.ArrowDown || keys.ArrowUp) lookBy(0, (keys.ArrowDown ? 1 : -1) * dt * 620)
-  let run =
-    n > 0.1 &&
-    (keys.ShiftLeft || keys.ShiftRight || joyY > 0.87 || pads.sprint) &&
-    !a.tired &&
-    !ads &&
-    !fire &&
-    !reload &&
-    !spy &&
-    (!mobile || !duck)
-  let fast = run
-  a.low = lerp(a.low, duck && !run ? 1 : 0, 1 - Math.exp(-dt * 15.0))
-  aim = lerp(aim, (ads && slot && !reload) || spy ? 1 : 0, 1 - Math.exp(-dt * (perk[7] ? 29.2 : 18.51)))
-  sprint = lerp(sprint, fast ? 1 : 0, 1 - Math.exp(-dt * 12.73))
-  let speed =
-    (fast ? 6.45 : 4.02) * (1 - a.low * (perk[6] ? 0.35 : 0.48)) * (1 - 0.4 * aim) * (slot ? 1 : 1.08)
-  if (fast && k.active && k.utility === 4 && a.ground > 0) speed *= 1.15
-  let vx = (x * cos(a.yaw) - z * sin(a.yaw)) * speed,
-    vz = (-z * cos(a.yaw) - x * sin(a.yaw)) * speed
-  // Integrate the ease toward the desired velocity, matching the old
-  // 60 Hz stopping distance at any cadence. Use the mean for movement
-  // and keep the end velocity for the next tick.
-  const response = (a.ground > 0 ? 29.52 : 6.36) * dt
-  const blend = -Math.expm1(-response)
-  const moveX = lerp(vx, a.vx, blend / response)
-  const moveZ = lerp(vz, a.vz, blend / response)
-  a.vx = lerp(a.vx, vx, blend)
-  a.vz = lerp(a.vz, vz, blend)
-  a.energy = clamp(a.energy + (fast ? (perk[3] ? -12.75 : -17) : perk[5] ? 26.6 : 19) * dt, 0, 100)
-  if (k.active && k.utility === 1) a.energy = 100
-  if (a.energy <= 0) a.tired = true
-  if (a.energy > 24) a.tired = false
-  if (jumpT > 0 && a.ground > 0) {
-    a.vy = Math.sqrt(2 * gravity * (a.energy < 20 ? 0.494 : 1.318))
-    a.energy = Math.max(0, a.energy - (perk[4] ? 10 : 20))
-    a.ground = -1
-    jumpT = 0
-    fx.takeoff(tread(a))
-  }
-  jumpT -= dt
-  // Ladder climbing, with an automatic step onto the roof
-  if (roaming || gunGame) stock[slot] = supply(slot)
-  let s = Math.sign(a.p.z),
-    roof = a.p.x * s > 0 ? 7.5 : 5.7
-  if (
-    Math.abs(Math.abs(a.p.x) - 18) < 0.69 &&
-    Math.abs(Math.abs(a.p.z) - 16.94) < 0.42 &&
-    vz * s < -0.45 &&
-    a.p.y < roof &&
-    blocks.some((b) => b.max.y === roof && overlap(b, a.p.x, 16.05 * s, 0))
-  ) {
-    a.vy = 4.5
-    if (a.p.y + dt * 4.5 >= roof) {
-      a.p.y = roof
-      a.p.z = 16.05 * s
-      a.vy = 0
-    }
-  }
-  let oldX = a.p.x,
-    oldZ = a.p.z
-  move(a, dt, moveX, moveZ)
-  a.speed = Math.min(7, Math.hypot(a.p.x - oldX, a.p.z - oldZ) / dt)
-  const foot = footfall(a, a.speed * dt, dt)
-  if (foot) fx.step((fast ? 0.99 : 0.72) * (1 - 0.56 * a.low) * (story ? 0.59 : 1), 0, tread(a), foot)
-  if (story) {
-    story.update(dt, !scenic && fire, !scenic && queued)
-    queued = false
-    return
-  }
-  if (mobile && !pad && S.assist && (fire || ads)) {
-    let v = vec(0, 0, -1).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ')),
-      max = 0.989,
-      t
-    for (let b of people)
-      if (b.team && b.hp && !b.shield) {
-        let q = eye(b).sub(eye(a))
-        q.y -= 0.36
-        q.normalize()
-        if (q.dot(v) > max && canSee(a, b)) {
-          t = q
-          max = q.dot(v)
-        }
-      }
-    if (t) {
-      let k = 1 - Math.exp(-dt * 6.07),
-        angle = Math.atan2(-t.x, -t.z) - a.yaw
-      a.yaw += Math.atan2(sin(angle), cos(angle)) * k
-      a.pitch = lerp(a.pitch, Math.asin(t.y), k)
-    }
-  }
-  if (reload > 0) {
-    const before = reload
-    reload = Math.max(0, reload - dt)
-    if (before > me.duration * 0.36 && reload <= me.duration * 0.36) fx.click(0)
-    if (before > me.duration * 0.12 && reload <= me.duration * 0.12) fx.click(2)
-    if (!reload) {
-      let n = Math.min(weapons[slot].cap - ammo[slot], stock[slot])
-      ammo[slot] += n
-      stock[slot] -= n
-    }
-  }
-  if (spy) k.charge = k.burst = 0
-  if (k.charge > 0) {
-    k.charge -= dt
-    if (k.charge <= 0) {
-      delay = k.charge
-      k.charge = 0
-      shoot()
-    }
-  } else if (fire || queued || k.burst) {
-    if (weapons[slot].wind && !reload && delay <= 0 && !spy && ammo[slot]) {
-      k.charge = weapons[slot].wind + delay
-      fx.charge()
-    } else shoot()
-  }
-  queued = false
-}
-function soundPan(offset, distance) {
-  const yaw = focus === me ? me.yaw : (focus.anim?.yaw ?? focus.yaw)
-  return distance ? (offset.x * cos(yaw) - offset.z * sin(yaw)) / distance : 0
-}
-// The observed teammate gets the same left/right cadence as the player.
-// Other steps and landings share distance, panning and wall muffling.
-function footSound(a, foot, speed = 0) {
-  const material = tread(a)
-  if (a === focus) {
-    if (speed) fx.land(material, speed, story ? 0.66 : 1)
-    else fx.step(0.72, 0, material, foot)
-    return
-  }
-  const offset = a.p.clone().sub(focus.p)
-  const distance = offset.length(),
-    reach = room || party ? 16 : 12
-  if (distance >= reach) return
-  const level = (room || party ? 0.68 : 0.58) * (1 - distance / reach)
-  const pan = soundPan(offset, distance),
-    blocked = !canSee(focus, a)
-  if (speed) fx.land(material, speed, level, pan, blocked)
-  else fx.step(level * (1 - 0.55 * a.low), pan, material, 0, blocked)
-}
-function bot(a, dt) {
-  a.think -= dt
-  a.wait = Math.max(0, a.wait) - dt
-  a.nav -= dt
-  a.roam -= dt
-  // Scale both teams. A fixed-strength allied squad could clear Rookie
-  // rounds by itself and would rarely survive the Elite opening.
-  let p = a.p,
-    dir = a.team ? 1 : -1,
-    skill = party?.rules.diff ?? (a.team ? soloRules().diff : 1 + (S.diff - 1) * 0.68),
-    pace = 1 + (skill - 1) * 0.14,
-    item = gunGame ? stageFor(a) : 2,
-    close = item === 0
-  if (a.think <= 0 || (!a.target?.hp && a.target)) {
-    a.think = (0.095 + rnd() * 0.1) / pace
-    let old = a.target,
-      best = close ? 5 : 55
-    a.target = null
-    for (let b of people)
-      if (b.team != a.team && b.hp && !b.shield) {
-        let d = b.p.distanceTo(p)
-        // Experienced bots stay with a visible opponent unless someone gets closer.
-        if (b === old && skill > 1) d *= 1 - (skill - 1) * 0.14
-        if (
-          d < best &&
-          !(human(b) && Math.abs(b.p.z) > 18 && time > 86) &&
-          canSee(a, b)
-        ) {
-          best = d
-          a.target = b
-        }
-      }
-    if (a.target && old != a.target) {
-      // Give players time to surprise a bot approaching from behind.
-      const to = a.target.p
-      const turn = Math.atan2(p.x - to.x, p.z - to.z) - a.yaw
-      const surprise = Math.max(0, -cos(turn)) * (0.3 / pace)
-      a.wait = Math.max(a.wait, 0.66 + rnd() * 0.45 - skill * 0.14 + surprise)
-      if (!gunGame) a.burst = 0
-    }
-  }
-  let x = 0,
-    z = 0,
-    b = a.target
-  if (b) {
-    let v = b.p.clone().sub(p),
-      d = v.length()
-    v.normalize()
-    a.yaw = Math.atan2(-v.x, -v.z)
-    a.pitch = Math.atan2(b.p.y - p.y, d)
-    if (a.roam < 0) {
-      a.roam = (0.56 + rnd() * 1.1) / pace
-      a.strafe *= -1
-    }
-    const push = close ? 5.7 : d > 18 ? 1.65 : d < 3 ? -1 : 0.14
-    const step = close ? 0 : a.strafe * 1.42 * pace
-    x = v.x * push + v.z * step
-    z = v.z * push - v.x * step
-    if (a.wait <= 0 && (!close || d <= 2.2) && canSee(a, b)) {
-      const w = weapons[item]
-      a.shield = 0
-      a.pulse = 1
-      if (party) a.actions++
-      a.burst++
-      if (!gunGame) a.wait += a.burst % 4 ? 0.123 : (0.69 + rnd() * 0.49) / pace
-      else if (w.cap && a.burst === w.cap) {
-        a.burst = 0
-        a.wait += w.duration || (w.side ? 1.22 : 1.67)
-      } else if (w.burst && a.burst % w.burst === 0) a.wait += w.pause
-      else if (!w.burst && w.rate < 0.13 && a.burst % 5 === 0) a.wait += (0.57 + rnd() * 0.41) / pace
-      else a.wait += w.rate + (w.wind || 0)
-      let source = eye(a)
-      source.y -= 0.22
-      let target = eye(b)
-      target.y -= 0.38
-      let chance =
-        (0.31 + skill * 0.099) *
-        clamp(1.24 - d * 0.027, 0.35, 1) *
-        (human(b) ? 0.78 : 1)
-      let good = close || rnd() < chance
-      if (!good) target.add(vec((rnd() - 0.5) * 3, (rnd() - 0.45) * 2.4, (rnd() - 0.5) * 3))
-      let delta = target.sub(source),
-        length = delta.length()
-      delta.normalize()
-      let dist = wall(source, delta, length + 2)
-      if (!close) trace(source, delta, Math.min(length, dist), '#ffd78a')
-      if (good && dist >= length - 0.02)
-        damage(
-          a,
-          b,
-          gunGame ? (close ? maxHP() : w.power) : human(b) ? 14 + skill * 2 : 19,
-        )
-      let offset = source.clone().sub(focus.p),
-        r = offset.length(),
-        pan = soundPan(offset, r)
-      fx.shot(item, (canSee(focus, a) ? 0.51 : 0.29) / (1 + r * 0.12), pan)
-    }
-  } else {
-    if (a.opening && (p.z * dir > -2 || time < 80)) a.opening = false
-    if (a.nav <= 0 || !a.route.length) {
-      a.nav = (0.57 + rnd() * 0.53) / pace
-      if (a.opening) a.route = route(p, a.lane, dir * 3)
-      else {
-        let other = people
-          .filter((t) => t.team != a.team && t.hp)
-          .sort((q, w) => q.p.distanceToSquared(p) - w.p.distanceToSquared(p))[0]
-        if (other) a.route = route(p, other.p.x, other.p.z, other.p.y)
-      }
-    }
-    while (a.route.length && Math.hypot(a.route.at(-1).x - p.x, a.route.at(-1).z - p.z) < 0.22)
-      a.route.pop()
-    if (a.route.length) {
-      let n = a.route.at(-1),
-        d = Math.hypot(n.x - p.x, n.z - p.z),
-        speed = close ? 5.65 : 3.22 + (a.lane + 14) * 0.032 + (skill - 1) * 0.14
-      x = ((n.x - p.x) * speed) / d
-      z = ((n.z - p.z) * speed) / d
-      a.yaw = Math.atan2(-x, -z)
-      a.pitch = 0
-    }
-  }
-  if (time > 89.25) {
-    x = z = 0
-  }
-  for (let f of people)
-    if (f !== a && f.hp && Math.abs(f.p.y - p.y) < 1.5) {
-      let dx = p.x - f.p.x,
-        dz = p.z - f.p.z,
-        d = Math.hypot(dx, dz)
-      if (d < 0.88 && d > 0.01) {
-        x += (dx * (0.88 - d) * 5) / d
-        z += (dz * (0.88 - d) * 5) / d
-      }
-    }
-  const lastX = p.x,
-    lastZ = p.z
-  move(a, dt, x, z)
-  a.speed = Math.hypot(p.x - lastX, p.z - lastZ) / dt
-  const foot = footfall(a, a.speed * dt, dt)
-  if (foot) footSound(a, foot)
-}
-// Exact critically damped spring, invariant across 30, 60 and 120 Hz.
-function spring(m, name, rate, target, w, dt) {
-  const x = m[name] - target,
-    c = m[rate] + w * x,
-    f = Math.exp(-w * dt)
-  m[name] = target + (x + c * dt) * f
-  m[rate] = (m[rate] - w * c * dt) * f
-}
-function hasEdge(a) {
-  if (couch && a !== me && local(a)) return couch.find((seat) => seat.actor === a).state.slot === 0
-  return a === me
-    ? slot === 0
-    : room
-      ? room.peer?.slot === 0
-      : party && !a.bot
-        ? a.remoteItem === 0
-        : gunGame && stageFor(a) === 0
-}
-// What fades after a shot, a hit or a notice.
-function recover(dt) {
-  hit -= dt
-  shieldHit -= dt
-  injury = Math.max(0, injury - dt * 1.9)
-  // Keep the remainder of the current tick across consecutive actions.
-  delay = Math.max(0, delay) - dt
-  noticeT -= dt
-  hintT -= dt
-  recoil *= Math.exp(-dt * 12)
-  disp = Math.max(0, disp - dt * 1.82)
-  mouseKick *= Math.exp(-dt * 9)
-}
-function update(dt) {
-  if (party && waitingForParty()) return
-  for (let a of people) {
-    if (a.shield > 0 && (!party || !countdown)) a.shield = Math.max(0, a.shield - dt)
-    a.draw = Math.max(0, a.draw - dt)
-    a.lookLift *= Math.exp(-dt * 12)
-    a.alert = Math.max(0, a.alert - dt)
-    a.pulse = Math.max(0, a.pulse - dt * (hasEdge(a) ? 2.5 : 9))
-    a.dying = Math.max(0, a.dying - dt)
-  }
-  eachPlayer(() => recover(dt))
-  streaks = streaks.filter((s) => (s.t -= dt) > 0)
-  feed = feed.filter((f) => (f.t -= dt) > 0)
-  if (room) {
-    updateDuel(dt)
-    return
-  }
-  if (party && !partyTick(dt)) return
-  if (phase == 'round') {
-    winTimer -= dt
-    if (winTimer <= 0) {
-      if (over) end()
-      else nextRound()
-    }
-    return
-  }
-  time -= dt
-  if (circuitRun) {
-    circuitRun.path.add(-time, me)
-    if (ghost) haunt(dt)
-  }
-  if (gunGame) raceUpdate(dt)
-  else if (!roaming) shopTime -= dt
-  eachPlayer(() => player(dt))
-  if (story) {
-    const friend = people[1],
-      link = story.duet?.link
-    if (friend?.hp) {
-      if (link?.peer) movePeer(friend, dt, link.direct)
-      else friend.hp = 0
-    }
-    return
-  }
-  for (let a of people) if (!human(a) && a.hp && phase === 'active') bot(a, dt)
-  if (gunGame) return
-  let blue = people.filter((a) => a.hp && !a.team),
-    red = people.filter((a) => a.hp && a.team)
-  if (!roaming && (!blue.length || !red.length || time <= 0)) {
-    const vitality = (team) => team.reduce((hp, p) => hp + p.hp, 0)
-    const margin = blue.length - red.length || vitality(blue) - vitality(red)
-    finish(margin === 0 ? -1 : margin > 0 ? 0 : 1)
-  }
-  eachPlayer(() => spectate(blue))
-}
-function spectate(blue) {
-  if (!me.hp && blue.length) {
-    // Keep the same teammate when another player drops out of the roster.
-    const at = Math.max(0, blue.indexOf(focus))
-    focus = blue[(((at + watch) % blue.length) + blue.length) % blue.length]
-    watch = 0
-  }
-}
-// A glancing ray can first hit very near the player, snapping the
-// camera forward in one frame. Anticipate these corners by measuring
-// clearance along the arm. The exact ray still limits motion.
-function shoulderSpace(origin, axis, distance, margin) {
-  // Extra width on a wide monitor needs horizontal clearance. Using the
-  // diagonal vertically can engulf the starting point under a low roof.
-  const padding = vec(margin, Math.min(margin, 0.125), margin)
-  let free = distance * 1.4,
-    safe = distance
-  const span = free + padding.length()
-  ray.set(origin, axis)
-  for (const b of blocks) {
-    if (b.distanceToPoint(origin) > span) continue
-    clearance.copy(b).expandByVector(padding)
-    if (clearance.containsPoint(origin)) return { free: 0, safe: 0 }
-    if (ray.intersectBox(clearance, point)) free = Math.min(free, origin.distanceTo(point))
-    let gap = Infinity
-    for (let t = 0.26; t < safe; t += 0.12) {
-      const next = clearance.distanceToPoint(point.copy(origin).addScaledVector(axis, t))
-      // The distance to a box cannot decrease again after its minimum.
-      if (next >= gap) break
-      gap = next
-      safe = Math.min(safe, t + 2.28 * gap)
-    }
-  }
-  if (axis.y < 0) free = Math.min(free, (padding.y - origin.y) / axis.y)
-  return { free, safe }
-}
 function shoulderView(actor, strength, narrow, dt) {
   const rig = actor.anim
-  if (scenic || spy || !actor.hp || (!strength && !rig.arm)) {
+  if (sim.scenic || sim.spy || !actor.hp || (!strength && !rig.arm)) {
     rig.arm = rig.stow = 0
     return false
   }
   const origin = cam.position.clone()
   const forward = cam.getWorldDirection(vec())
   let reach = wall(origin, forward, 60)
-  const pitch = actor === me ? actor.pitch : rig.pitch
+  const pitch = actor === sim.me ? actor.pitch : rig.pitch
   const down = T.MathUtils.smoothstep(-pitch, 0.24, 1.18)
   const up = T.MathUtils.smoothstep(pitch, 0.54, 1.33)
   const hinge = vec(
-    (story ? 0.95 : 0.51) * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
-    (story ? 0.41 : 0.18) + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
-    (story ? 2.51 : 1.38) - 0.56 * down - 0.42 * up,
+    (sim.story ? 0.95 : 0.51) * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
+    (sim.story ? 0.41 : 0.18) + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
+    (sim.story ? 2.51 : 1.38) - 0.56 * down - 0.42 * up,
   ).applyQuaternion(cam.quaternion)
   // Sweep the whole near plane. A center ray alone grazes corners when
   // turning beside a wall, particularly on ultrawide displays.
@@ -3625,7 +2351,7 @@ function shoulderView(actor, strength, narrow, dt) {
   const floor = forward.y < -0.4 && Math.abs(origin.y + forward.y * reach - actor.p.y) < 0.13
   const sightline = floor ? 1 : T.MathUtils.smoothstep(reach, 1.08, 1.62)
   const available = Math.min(safe, distance * Math.min(shoulderRoom, sightline))
-  const threshold = distance * (story ? 0.57 + 0.1 * (1 - narrow) : 0.77)
+  const threshold = distance * (sim.story ? 0.57 + 0.1 * (1 - narrow) : 0.77)
   const clear = floor || reach > 1.38
   // Settle into first person if the space cannot fit a complete third-person view.
   const goal = clear && available > threshold ? strength * available : 0
@@ -3636,7 +2362,7 @@ function shoulderView(actor, strength, narrow, dt) {
     rig.stow = 0
     return false
   }
-  for (const target of people) {
+  for (const target of sim.people) {
     if (!target.hp || target.team === actor.team) continue
     const delta = target.p.clone().sub(origin)
     const d = forward.dot(delta) + forward.y * (1.15 - target.low * 0.35)
@@ -3647,165 +2373,26 @@ function shoulderView(actor, strength, narrow, dt) {
   cam.position.copy(origin).addScaledVector(hinge, limit)
   // The player needs exact crosshair convergence. A spectator has no
   // reticle, so keep the shot steady as passing posts cross the sightline.
-  cam.lookAt(origin.addScaledVector(forward, story ? 5.5 : actor === me ? Math.max(1, reach) : 12))
+  cam.lookAt(origin.addScaledVector(forward, sim.story ? 5.5 : actor === sim.me ? Math.max(1, reach) : 12))
   // Leave room for the helmet at the edge of a narrow screen. Lower
   // the foreground hands through the swap, never while fully zoomed.
-  rig.stow = reduced.matches
-    ? 0
-    : clamp((rig.stow || 0) + dt * (goal > threshold && clear ? 8 : -7), 0, 1)
+  rig.stow = reduced.matches ? 0 : clamp((rig.stow || 0) + dt * (goal > threshold && clear ? 8 : -7), 0, 1)
   return limit > threshold && clear
 }
-// Anticipate cover over the last part of a stride. Keep the elbows
-// behind a low rail and let the arms hang close at a full-height wall.
-function coverPose(a, m, dt) {
-  const smooth = T.MathUtils.smoothstep
-  const c = cos(m.yaw),
-    s = sin(m.yaw)
-  const sighted = human(a) || room || a.target
-  const origin = eye(a)
-  origin.y -= a.rise
-  let rail = 0,
-    high = 0,
-    side = 0
-  for (const { min, max } of blocks) {
-    const top = max.y - origin.y
-    if (min.y > origin.y + 0.53 || top < -0.68) continue
-    const dx = a.p.x - clamp(a.p.x, min.x, max.x)
-    if (Math.abs(dx) > 1.23) continue
-    const dz = a.p.z - clamp(a.p.z, min.z, max.z)
-    if (Math.abs(dz) > 1.23) continue
-    const gap = Math.hypot(dx, dz)
-    if (!gap) continue
-    const ahead = (dx * s + dz * c) / gap
-    if (ahead < -0.52) continue
-    const facing = smooth(ahead, -0.12, 0.82)
-    const away =
-      ((dx * c - dz * s) / gap) *
-      smooth(ahead, -0.52, 0) *
-      (1 - smooth(gap, 0.32, 0.58)) *
-      smooth(top, -0.64, -0.32)
-    if (Math.abs(away) > Math.abs(side)) side = away
-    if (top > -0.18) {
-      high = Math.max(high, facing * (1 - smooth(gap, 0.45, 0.66 + facing * 0.57)))
-    }
-    if (top <= 0 && (top <= -0.18 || sighted)) {
-      const height = smooth(top, -0.68, -0.44) + smooth(top, -0.4, -0.08)
-      rail = Math.max(rail, facing * height * (1 - smooth(gap, 0.33, 0.58 + 0.21 * height)))
-    }
-  }
-  // A player peeking around a corner still has a clear view.
-  if (high && sighted) {
-    const forward = vec(-s * cos(m.pitch), sin(m.pitch), -c * cos(m.pitch))
-    high *= 1 - smooth(wall(origin, forward, 1.32), 0.83, 1.32)
-  }
-  const blend = 1 - Math.exp(-dt * 19)
-  // Lean bystanders away from the wall. Keep the viewed player centered
-  // so a sleeve cannot swing across the reticle in portrait orientation.
-  m.wallLean = a === focus ? 0 : lerp(m.wallLean, side, blend)
-  m.brace += clamp((rail - m.brace) * blend, -dt * 5.5, dt * 5.5)
-  m.standOff += clamp((high - m.standOff) * blend, -dt * 4.8, dt * 4.8)
-}
-// Integrate presentation once per display frame. Input, collisions and hit
-// tests keep their exact simulation orientation even during a fast turn.
 let renderTime = 0
-function animateActor(a, dt) {
-  const m = (a.anim ??= {
-    yaw: a.yaw,
-    pitch: a.pitch,
-    low: a.low,
-    x: a.p.x,
-    z: a.p.z,
-    lean: 0,
-    drive: 0,
-    velocity: 0,
-    air: 0,
-    breath: 0,
-    roll: 0,
-    rollRate: 0,
-    lift: 0,
-    liftRate: 0,
-    priorVelocity: 0,
-    heel: 0,
-    heelRate: 0,
-    descent: 0,
-    downhill: 0,
-    turn: 0,
-    brace: 0,
-    standOff: 0,
-    wallLean: 0,
-  })
-  const gap = Math.atan2(sin(a.yaw - m.yaw), cos(a.yaw - m.yaw))
-  const alpha = 1 - Math.exp(-dt * 14)
-  m.turn = lerp(m.turn, clamp(gap, -0.46, 0.46), alpha)
-  // A new waypoint can reverse a bot's heading in one simulation tick.
-  // Turn the visible actor and its spectator camera together.
-  let turn = Infinity
-  if (!human(a) && !room) {
-    // Keep the last pose for the brief flash even when the next target
-    // is selected in the same display frame.
-    const hold = a.pulse > 0.55 && (!a.target || a.wait > 0.3)
-    turn = hold ? 0 : dt * (a.target ? 8.1 : 4.4) * (0.31 + 1.5 * Math.abs(m.turn))
-  }
-  m.yaw += clamp(gap * (1 - Math.exp(-dt * (local(a) ? 28 : 15))), -turn, turn)
-  m.pitch += clamp((a.pitch - m.pitch) * alpha, -turn, turn)
-  m.low = lerp(m.low, a.low, 1 - Math.exp(-dt * 34))
-  const dx = (a.p.x - m.x) / dt,
-    dz = (a.p.z - m.z) / dt
-  const speed = Math.max(1.1, Math.hypot(dx, dz))
-  m.lean = lerp(m.lean, clamp((dx * cos(m.yaw) - dz * sin(m.yaw)) / speed, -1, 1), alpha)
-  m.drive = lerp(m.drive, clamp(-(dz * cos(m.yaw) + dx * sin(m.yaw)) / speed, -1, 1), alpha)
-  m.velocity = lerp(m.velocity, a.hp ? a.speed : 0, alpha)
-  m.air = lerp(m.air, a.surface === 'air' ? 1 : 0, alpha)
-  m.descent = Math.max(0, -a.vy)
-  m.downhill = lerp(m.downhill, clamp(a.riseRate, 0, 1), 1 - Math.exp(-dt * 28))
-  const inertia = clamp((m.velocity - m.priorVelocity) / dt, -15, 15)
-  m.priorVelocity = m.velocity
-  spring(m, 'lift', 'liftRate', inertia * m.drive * 0.0015, 14, dt)
-  spring(m, 'roll', 'rollRate', m.lean * 0.022 + m.turn * 0.099, 13, dt)
-  spring(m, 'heel', 'heelRate', 0, 15, dt)
-  m.breath += dt * (2.33 + (100 - a.energy) * 0.022)
-  if (a.hp) coverPose(a, m, dt)
-  m.x = a.p.x
-  m.z = a.p.z
-}
-let lensWater = 0,
-  weatherTime = 0
-// Find room for the final step away from cover. Arms extend furthest
-// ahead of the player, the bent knee behind. Check the opposite wall
-// before applying the offset to the render rig only.
-function stepClear(a) {
-  const { x, y, z } = a.p,
-    backX = sin(a.anim.yaw),
-    backZ = cos(a.anim.yaw)
-  const away = vec()
-  let shift = 0
-  for (const { min, max } of blocks) {
-    if (max.y < y + 0.29 || min.y > y + 1.48) continue
-    const dx = x - clamp(x, min.x, max.x),
-      dz = z - clamp(z, min.z, max.z)
-    const gap = Math.hypot(dx, dz)
-    if (!gap || gap > 1) continue
-    const facing = (dx * backX + dz * backZ) / gap
-    const span = 0.453 + (facing > 0 ? 0.45 : -0.29) * facing
-    if (span - gap > shift) {
-      shift = span - gap
-      away.set(dx / gap, 0, dz / gap)
-    }
-  }
-  if (shift) away.multiplyScalar(wall(vec(x, y + 0.65, z), away, shift, 0.28))
-  return away
-}
+
+let weatherTime = 0
 function render() {
   const now = performance.now(),
     dt = clamp((now - renderTime) * 0.001, 0.001, 0.08)
   renderTime = now
-  for (const actor of people) animateActor(actor, dt)
-  if (ghost) animateActor(ghost, dt)
+  for (const actor of sim.people) animateActor(actor, dt)
+  if (sim.ghost) animateActor(sim.ghost, dt)
   if (!reduced.matches) {
     weatherTime += dt
     const ticks = weatherTime
     breeze.value = ticks
-    level.animate?.(story ? story.clock : ticks, focus.p)
+    level.animate?.(sim.story ? sim.story.clock : ticks, sim.focus.p)
     scene.userData.skyDrift.value = 0.037 * Math.sin(ticks * 0.011)
   }
   paint(dt)
@@ -3813,7 +2400,7 @@ function render() {
 // A paused resize, lens preview or photo can redraw the current instant
 // without advancing the weather, interpolating poses or playing sounds.
 function paint(dt) {
-  if (!couch) return view3D(dt)
+  if (!sim.couch) return view3D(dt)
   const full = [width, height]
   renderer.setScissorTest(true)
   eachPlayer(({ rect }) => {
@@ -3833,56 +2420,61 @@ function paint(dt) {
   ;[width, height] = full
 }
 function view3D(dt) {
-  if (story?.present(renderer, width / height)) return
-  if (focus.proxy) cuffs.copy(focus.proxy.material.userData.thread)
-  const { yaw, pitch } = focus === me ? me : focus.anim
-  if (dt && (!couch || active === couch[0]))
-    fx.listen(focus.p, yaw, level.root.userData, focus === me && me.hp ? me.energy : 100)
+  if (sim.story?.present(renderer, width / height)) return
+  if (sim.focus.proxy) cuffs.copy(sim.focus.proxy.material.userData.thread)
+  const { yaw, pitch } = sim.focus === sim.me ? sim.me : sim.focus.anim
+  if (dt && (!sim.couch || sim.active === sim.couch[0]))
+    fx.listen(
+      sim.focus.p,
+      yaw,
+      level.root.userData,
+      sim.focus === sim.me && sim.me.hp ? sim.me.energy : 100,
+    )
   let aspect = width / height,
     narrow = clamp(aspect / 1.24, 0.55, 1)
-  let self = focus == me,
-    normal = self && modal !== 'lens',
-    aiming = normal ? aim : 0,
-    speed = clamp(focus.anim.velocity / 4, 0, 1) * (1 - focus.anim.air * 0.74),
-    run = normal ? sprint : 0
+  let self = sim.focus == sim.me,
+    normal = self && sim.modal !== 'lens',
+    aiming = normal ? sim.aim : 0,
+    speed = clamp(sim.focus.anim.velocity / 4, 0, 1) * (1 - sim.focus.anim.air * 0.74),
+    run = normal ? sim.sprint : 0
   let amount = reduced.matches ? 0 : S.bob * 0.01,
     motion = speed * amount * (1 - aiming * 0.95),
-    stride = focus.walk,
+    stride = sim.focus.walk,
     wave = -cos(stride - 0.88),
     bounce = -cos(2 * stride - 1.14)
-  cam.position.copy(eye(focus))
-  const breath = sin(focus.anim.breath) * 0.0042 * (1 - aiming) * (1 - speed * 0.9) * amount
-  const lean = focus.anim.lean * speed * amount * (1 - aiming)
-  const rig = focus.anim
+  cam.position.copy(eye(sim.focus))
+  const breath = sin(sim.focus.anim.breath) * 0.0042 * (1 - aiming) * (1 - speed * 0.9) * amount
+  const lean = sim.focus.anim.lean * speed * amount * (1 - aiming)
+  const rig = sim.focus.anim
   const lateral = motion * wave * 0.018
   cam.position.x += lateral * cos(yaw)
   cam.position.z -= lateral * sin(yaw)
   cam.position.y +=
     (bounce * 0.012 + sin(stride * 4) * 0.0016) * motion +
-    clamp((focus.low - rig.low) * 0.54, -0.1, 0.1) * (1 - aiming) +
+    clamp((sim.focus.low - rig.low) * 0.54, -0.1, 0.1) * (1 - aiming) +
     rig.heel * 0.8 * amount -
-    focus.rise +
+    sim.focus.rise +
     breath
   cam.rotation.set(
-    pitch + (self ? recoil : 0),
+    pitch + (self ? sim.recoil : 0),
     yaw,
     motion * wave * 0.005 - lean * 0.005 - rig.roll * amount * (1 - aiming) * 0.35,
     'YXZ',
   )
   cam.fov = lerp(
     fieldAngle() + run * 4 * (reduced.matches ? 0 : 1),
-    spy ? 20 : (Math.atan(Math.tan((fieldAngle() * PI) / 360) / magnification()) * 360) / PI,
+    sim.spy ? 20 : (Math.atan(Math.tan((fieldAngle() * PI) / 360) / magnification()) * 360) / PI,
     aiming,
   )
   cam.updateProjectionMatrix()
   const shoulder = shoulderView(
-    focus,
-    S[story ? 'courierView' : 'shoulder'] ? 1 - T.MathUtils.smoothstep(aiming, 0, 0.84) : 0,
+    sim.focus,
+    S[sim.story ? 'courierView' : 'shoulder'] ? 1 - T.MathUtils.smoothstep(aiming, 0, 0.84) : 0,
     narrow,
     dt,
   )
-  if (story?.cut) story.shot(cam)
-  const progress = reload && self ? 1 - reload / me.duration : 0
+  if (sim.story?.cut) sim.story.shot(cam)
+  const progress = sim.reload && self ? 1 - sim.reload / sim.me.duration : 0
   const smooth = T.MathUtils.smoothstep
   const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
   const dynamicShadows =
@@ -3896,15 +2488,15 @@ function view3D(dt) {
   const lowerEdge = (cam.fov * PI) / 360 - pitch
   const close = 1 - smooth(rig.arm, 0.53, 1.06)
   const leanOver =
-    self && !story && !spy && !scenic && me.hp
+    self && !sim.story && !sim.spy && !sim.scenic && sim.me.hp
       ? lerp(smooth(-pitch, 0.8, 1.34), smooth(lowerEdge, 0.97, 1.14), close)
       : 0
   // The first-person body has no head or arms. Keep it hidden until
   // the camera is back at eye level, including while changing views.
   const boots = !rig.arm && leanOver > 0 && lowerEdge > 1.14
-  for (let a of ghost ? [...people, ghost] : people) {
-    const wearer = a === focus && boots
-    a.root.visible = !story?.cut && (a != focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
+  for (let a of sim.ghost ? [...sim.people, sim.ghost] : sim.people) {
+    const wearer = a === sim.focus && boots
+    a.root.visible = !sim.story?.cut && (a != sim.focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
     if (a.root.visible && distance > 4) {
       let axis = cam.getWorldDirection(vec())
@@ -3938,7 +2530,7 @@ function view3D(dt) {
       continue
     }
     a.root.position.copy(a.p)
-    if (a === focus && leanOver) {
+    if (a === sim.focus && leanOver) {
       const back = (0.355 + a.low * 0.038) * leanOver
       a.root.position.x += sin(a.yaw) * back
       a.root.position.z += cos(a.yaw) * back
@@ -3947,12 +2539,9 @@ function view3D(dt) {
     const opacity = 1 - smooth(out, 0.56, 1)
     if (a.proxy) {
       const material = a.proxy.material
-      material.opacity = a === ghost ? 0.45 : opacity
+      material.opacity = a === sim.ghost ? 0.45 : opacity
       const shield = wearer || !a.hp ? 0 : a.shield
-      material.userData.protection.set(
-        smooth(shield, 0, 0.18),
-        reduced.matches ? -2 : 2.35 - shield * 2.12,
-      )
+      material.userData.protection.set(smooth(shield, 0, 0.18), reduced.matches ? -2 : 2.35 - shield * 2.12)
     }
     if (a.surface === 'air') {
       a.root.position.y -= a.rise
@@ -3977,7 +2566,8 @@ function view3D(dt) {
         a.root.position.addScaledVector((a.anim.clearance ??= stepClear(a)), smooth(out, 0, 0.31))
       if (a.blob.visible) {
         a.blob.position.copy(a.root.position)
-        if ((room || (party && (!party.host || !a.bot))) && a !== me) a.blob.position.y -= a.rise
+        if ((sim.room || (sim.party && (!sim.party.host || !a.bot))) && a !== sim.me)
+          a.blob.position.y -= a.rise
         a.blob.scale.setScalar(1)
         a.blob.material.opacity = opacity
       }
@@ -3988,24 +2578,25 @@ function view3D(dt) {
     pose(
       a,
       opacity < 1 ||
-        (!a.root.visible && a !== focus) ||
+        (!a.root.visible && a !== sim.focus) ||
         distance > (S.quality == 2 ? 19 : S.quality == 1 ? 6 : 11) * (1 + aiming),
-      blocks,
+      sim.blocks,
       !reduced.matches && level.root.userData.contact,
-      a === me ? tilt : 0,
-      a === focus ? leanOver * close : 0,
+      a === sim.me ? tilt : 0,
+      a === sim.focus ? leanOver * close : 0,
       reduced.matches ? 0 : out,
       hasEdge(a),
     )
   }
-  const k = self ? slot : gunGame ? stageFor(focus) : hasEdge(focus) ? 0 : 2
-  if (!story) loadModel(k)
+  const k = self ? sim.slot : sim.gunGame ? stageFor(sim.focus) : hasEdge(sim.focus) ? 0 : 2
+  if (!sim.story) loadModel(k)
   let hide =
-    scenic ||
-    story?.cut ||
+    sim.scenic ||
+    sim.story?.cut ||
     shoulder ||
-    (self && (!me.hp || spy || (aiming > 0.82 && magnification() >= 3)))
-  if (story) story.paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic })
+    (self && (!sim.me.hp || sim.spy || (aiming > 0.82 && magnification() >= 3)))
+  if (sim.story)
+    sim.story.paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic: sim.scenic })
   else if (!hide) {
     // Independent support arm motion. Keep the elbow anchored while the wrist
     // releases, arcs below the frame, returns and settles into the grip.
@@ -4013,18 +2604,14 @@ function view3D(dt) {
     const drawBack = smooth(progress, 0.15, 0.51) * (1 - smooth(progress, 0.74, 0.94))
     const curl = smooth(progress, 0.51, 0.73) * (1 - smooth(progress, 0.75, 0.92))
     reach.value
-      .set(
-        -0.09 * release + 0.085 * curl,
-        -0.34 * release + 0.174 * curl,
-        0.218 * drawBack - 0.05 * curl,
-      )
+      .set(-0.09 * release + 0.085 * curl, -0.34 * release + 0.174 * curl, 0.218 * drawBack - 0.05 * curl)
       .multiplyScalar(reduced.matches ? 0 : 1)
     const settle = sin(progress * PI * 5) * tilt * 0.015
     if (!k) run *= 0.37
-    const draw = Math.max(self ? smooth(me.draw, 0, 0.19) : 0, rig.stow * (1 - aiming))
+    const draw = Math.max(self ? smooth(sim.me.draw, 0, 0.19) : 0, rig.stow * (1 - aiming))
     const near = rig.standOff * amount * Math.max(0, 1 - aiming * 1.03) * (1 - run) * (1 - tilt)
-    const kick = k ? (self ? recoil : focus.pulse * 0.023 * amount) : 0
-    const tap = k ? 0 : tagSweep(focus.pulse) * (reduced.matches ? 0.24 : 1)
+    const kick = k ? (self ? sim.recoil : sim.focus.pulse * 0.023 * amount) : 0
+    const tap = k ? 0 : tagSweep(sim.focus.pulse) * (reduced.matches ? 0.24 : 1)
     handCam.fov = 58 + (1 - narrow) * 14
     handCam.updateProjectionMatrix()
     hand.scale.setScalar(lerp(0.89, 1, aiming))
@@ -4032,7 +2619,7 @@ function view3D(dt) {
       lerp(0.232 * narrow, 0, aiming) +
         (wave * 0.013 + sin(2 * stride) * 0.002) * motion +
         rig.roll * 0.24 * amount * (1 - aiming) +
-        (self ? mouseKick : 0) * amount -
+        (self ? sim.mouseKick : 0) * amount -
         0.136 * run -
         0.039 * near +
         0.09 * tilt -
@@ -4043,19 +2630,15 @@ function view3D(dt) {
         motion * -cos(2 * stride - 1.78) * 0.009 +
         (rig.heel * 0.94 - rig.lift) * amount * (1 - aiming) +
         breath +
-        focus.lookLift * amount -
+        sim.focus.lookLift * amount -
         0.24 * draw -
-        0.024 * focus.anim.air * amount +
+        0.024 * sim.focus.anim.air * amount +
         settle -
         0.064 * run -
         0.075 * tilt -
         0.018 * near +
         0.119 * tap,
-      lerp(-0.505, -0.39, aiming) +
-        kick * 2 +
-        0.081 * run +
-        0.062 * near +
-        (k ? 0 : -0.055 - tap * 0.223),
+      lerp(-0.505, -0.39, aiming) + kick * 2 + 0.081 * run + 0.062 * near + (k ? 0 : -0.055 - tap * 0.223),
     )
     hand.rotation.set(
       0.118 * (1 - aiming) + kick - 0.148 * near + tilt * 0.52 - draw * 0.6 + settle * 3 + 0.138 * tap,
@@ -4073,12 +2656,12 @@ function view3D(dt) {
     models.forEach((o, i) => (o.visible = i == k))
     // Use the same pulse as the actor animation. Rendering an extra frame
     // or pulling the camera behind cover must not consume simulation draws.
-    const glow = Math.max(0, 2 * focus.pulse - 1)
+    const glow = Math.max(0, 2 * sim.focus.pulse - 1)
     if (weapons[k].light) {
-      const charge = self && me.kit.charge ? 1 - me.kit.charge / weapons[k].wind : 0
+      const charge = self && sim.me.kit.charge ? 1 - sim.me.kit.charge / weapons[k].wind : 0
       dial.value.set(
-        self ? ammo[k] / weapons[k].cap : 1,
-        reduced.matches ? 0 : Math.max(focus.pulse, charge),
+        self ? sim.ammo[k] / weapons[k].cap : 1,
+        reduced.matches ? 0 : Math.max(sim.focus.pulse, charge),
       )
     }
     flash.visible = k > 0 && glow > 0
@@ -4090,7 +2673,7 @@ function view3D(dt) {
     toEye.copy(cam.quaternion).invert()
     lamp.position.copy(sun.position).applyQuaternion(toEye)
     fill.position.set(0, 1, 0).applyQuaternion(toEye)
-    if (mapID === 3) {
+    if (sim.mapID === 3) {
       // The same amber platform lights and cyan station sign that reflect
       // in the road also throw light onto the surfaces closest to the eye.
       const x = Math.abs(cam.position.x),
@@ -4100,29 +2683,28 @@ function view3D(dt) {
       const beam = Math.max(
         0,
         1 -
-          0.35 *
-            (((cam.position.x - train.x + 8) * 0.24) ** 2 + ((cam.position.z - train.z) * 0.33) ** 2),
+          0.35 * (((cam.position.x - train.x + 8) * 0.24) ** 2 + ((cam.position.z - train.z) * 0.33) ** 2),
       )
       const pool =
         Math.exp(-0.111 * ((x - 4.68) ** 2 + Math.min((z - 6) ** 2, (z - 21) ** 2))) + 0.83 * beam * beam
       fill.color.setRGB(0.41 + pool * 1.4, 0.63 + pool * 0.39 + stop * 0.62, 1.04 + stop * 0.72)
       fill.groundColor.setRGB(0.21 + pool * 1.25, 0.28 + pool * 0.48 + stop * 0.74, 0.43 + stop)
     }
-    const shade = !canopy.value && wall(eye(focus), sun.position.clone().normalize(), 48) < 38
+    const shade = !canopy.value && wall(eye(sim.focus), sun.position.clone().normalize(), 48) < 38
     const key =
       level.root.userData.foreground?.(cam.position, fill) ??
-      (mapID === 3 ? 1.65 : mapID === 2 ? 4.2 : 3.65)
+      (sim.mapID === 3 ? 1.65 : sim.mapID === 2 ? 4.2 : 3.65)
     const targetLight = key * (shade ? 0.31 : 1)
     lamp.intensity = lerp(lamp.intensity, targetLight, 1 - Math.exp(-dt * 7))
     lamp.color.copy(sun.color)
     if (flash.visible && !reduced.matches) lamp.color.r += glow * 0.66
   }
-  movingShade(people, sun, dynamicShadows)
-  if (mapID === 3 && !reduced.matches && S.lens === 2) {
+  movingShade(sim.people, sun, dynamicShadows)
+  if (sim.mapID === 3 && !reduced.matches && S.lens === 2) {
     const exposed = !level.root.userData.sheltered(cam.position)
-    lensWater = lerp(lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
-  } else lensWater = 0
-  damp.value = mapID === 3 && S.quality !== 1 ? 0.58 + 0.42 * lensWater : 0
+    sim.lensWater = lerp(sim.lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
+  } else sim.lensWater = 0
+  damp.value = sim.mapID === 3 && S.quality !== 1 ? 0.58 + 0.42 * sim.lensWater : 0
   // Reduce flat uniform FogExp2 when analytical height fog is active in the HDR compositor,
   // keeping full FogExp2 as a graceful fallback on Fast/software WebGL paths.
   if (scene.userData.baseFog != null) {
@@ -4130,33 +2712,34 @@ function view3D(dt) {
     scene.fog.density = scene.userData.baseFog * (heightFogActive ? 0.36 : 1)
   }
   // A reflection draws the whole arena again, which would halve the frame rate of a shared screen.
-  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1 || !!couch)
+  level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1 || !!sim.couch)
   // The full silhouette still belongs in shadows and wet reflections.
-  if (boots) me.head.visible = me.arms.visible = false
+  if (boots) sim.me.head.visible = sim.me.arms.visible = false
   composer.draw(
     !hide,
-    mapID,
+    sim.mapID,
     S.quality,
     S.lens,
     mobile,
     skipCinema,
     weatherTime,
-    lensWater * (1 - 0.93 * aiming),
+    sim.lensWater * (1 - 0.93 * aiming),
   )
-  if (boots) me.head.visible = me.arms.visible = true
-  if (!scenic) {
-    if (story) story.hud(cam, ctx, mobile, controller.active)
+  if (boots) sim.me.head.visible = sim.me.arms.visible = true
+  if (!sim.scenic) {
+    if (sim.story) sim.story.hud(cam, ctx, mobile, controller.active)
     else hud(self, aiming)
   }
 }
 function raceMessage() {
-  if (room && duelWait()) return duelWait()
-  if (phase === 'round') return info
-  if ((room || party) && countdown > 0)
-    return 'GUN GAME · ' + Math.ceil(countdown) + '<small>' + weapons[slot].name + '</small>'
-  if (!me.hp) return 'OUT · ' + me.killer + '<small>RESPAWN IN ' + Math.ceil(me.returnIn) + '</small>'
-  if (!room && !me.k && time > -1.75)
-    return stages === race.marathon
+  if (sim.room && duelWait()) return duelWait()
+  if (sim.phase === 'round') return sim.info
+  if ((sim.room || sim.party) && sim.countdown > 0)
+    return 'GUN GAME · ' + Math.ceil(sim.countdown) + '<small>' + weapons[sim.slot].name + '</small>'
+  if (!sim.me.hp)
+    return 'OUT · ' + sim.me.killer + '<small>RESPAWN IN ' + Math.ceil(sim.me.returnIn) + '</small>'
+  if (!sim.room && !sim.me.k && sim.time > -1.75)
+    return sim.stages === race.marathon
       ? 'GUN GAME<small>20 STAGES · FINISH WITH CROWN</small>'
       : 'GUN GAME<small>10 STAGES · FINISH WITH EDGE</small>'
   return ''
@@ -4164,28 +2747,28 @@ function raceMessage() {
 // Show one ray per stage at the winning tag.
 function podium(w, h) {
   ctx.clearRect(0, 0, w, h)
-  if (reduced.matches || me.k !== stages.length || !me.pulse) return
-  const t = 1 - me.pulse
+  if (reduced.matches || sim.me.k !== sim.stages.length || !sim.me.pulse) return
+  const t = 1 - sim.me.pulse
   const size = Math.min(w, h)
   ctx.save()
   ctx.translate(w / 2, h / 2)
   ctx.rotate(0.18 * t)
   ctx.shadowBlur = 0
   ctx.globalAlpha = 0.95 * Math.sin(Math.PI * Math.sqrt(t))
-  const r = size * (0.26 - 0.21 * me.pulse ** 2)
-  for (let i = 0; i < stages.length; i++) {
-    ctx.rotate((2 * PI) / stages.length)
+  const r = size * (0.26 - 0.21 * sim.me.pulse ** 2)
+  for (let i = 0; i < sim.stages.length; i++) {
+    ctx.rotate((2 * PI) / sim.stages.length)
     ctx.fillStyle = '#ff8724'
-    ctx.fillRect(r, -2, size * 0.071 * me.pulse, 4)
+    ctx.fillRect(r, -2, size * 0.071 * sim.me.pulse, 4)
     ctx.fillStyle = '#ffe4a2'
-    ctx.fillRect(r, -1, size * 0.045 * me.pulse, 2)
+    ctx.fillRect(r, -1, size * 0.045 * sim.me.pulse, 2)
   }
   ctx.restore()
 }
 // A full scope covers the whole screen but changes only with its zoom and the
 // window. Paint it once and let the compositor blend it over each frame.
 function showGlass(kind, opacity) {
-  const layer = couch ? active.hud.glass : $('glass')
+  const layer = sim.couch ? sim.active.hud.glass : $('glass')
   layer.hidden = !kind
   if (!kind) return
   layer.style.opacity = opacity
@@ -4260,8 +2843,8 @@ function hud(self, a) {
   ctx.textAlign = 'center'
   ctx.shadowColor = '#000c'
   ctx.shadowBlur = 1
-  for (let b of people)
-    if (b.hp && b != focus && (b.team === me.team || b.shield || (gunGame && !stageFor(b)))) {
+  for (let b of sim.people)
+    if (b.hp && b != sim.focus && (b.team === sim.me.team || b.shield || (sim.gunGame && !stageFor(b)))) {
       let f = eye(b)
       f.y += 0.55
       f.project(cam)
@@ -4269,9 +2852,9 @@ function hud(self, a) {
       let x = m * (1 + f.x),
         y = n * (1 - f.y)
       if (x < 4 || x > w - 4 || y < 12 || y > h - 10) continue
-      const visible = canSee(focus, b)
-      if (gunGame && !visible) continue
-      const label = gunGame ? (b.shield ? 'SHIELD' : 'EDGE') : b.name
+      const visible = canSee(sim.focus, b)
+      if (sim.gunGame && !visible) continue
+      const label = sim.gunGame ? (b.shield ? 'SHIELD' : 'EDGE') : b.name
       const half = Math.ceil(ctx.measureText(label).width / 2) + 4
       // Keep team markers in place when their names would cover one another or the reticle.
       const obscured = labels.some(
@@ -4282,11 +2865,11 @@ function hud(self, a) {
       if (visible && !obscured && !center && x > half && x < w - half && y > 54) {
         ctx.fillStyle = '#0917219c'
         ctx.fillRect(x - half, y - 14, half * 2, 17)
-        ctx.fillStyle = gunGame ? (b.shield ? '#e2f6ff' : '#ffad56') : '#a6eaff'
+        ctx.fillStyle = sim.gunGame ? (b.shield ? '#e2f6ff' : '#ffad56') : '#a6eaff'
         ctx.fillText(label, x, y)
         labels.push({ x, y, half })
       }
-      if (gunGame || (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11)) continue
+      if (sim.gunGame || (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11)) continue
       ctx.beginPath()
       if (!visible) ctx.fillStyle = '#95e7ff91'
       ctx.moveTo(x - 4, y + 4)
@@ -4294,7 +2877,7 @@ function hud(self, a) {
       ctx.lineTo(x, y + 9)
       ctx.fill()
     }
-  for (let s of streaks) {
+  for (let s of sim.streaks) {
     let t = s.end.clone().project(cam)
     if (t.z > 1 || t.z < 0) continue
     let x = m * (1 + t.x),
@@ -4306,7 +2889,14 @@ function hud(self, a) {
       const steps = 24
       let start = null
       for (let i = 0; i <= steps; i++) {
-        const seen = i < steps && inView(from.clone().lerp(t, lerp(0.2, 1, (i + 0.5) / steps)).unproject(cam))
+        const seen =
+          i < steps &&
+          inView(
+            from
+              .clone()
+              .lerp(t, lerp(0.2, 1, (i + 0.5) / steps))
+              .unproject(cam),
+          )
         if (seen) start ??= i
         else if (start !== null) {
           const [a, b] = [start, i].map((k) => from.clone().lerp(t, lerp(0.2, 1, k / steps)))
@@ -4336,13 +2926,13 @@ function hud(self, a) {
     ctx.globalAlpha = 1
   }
   const mult = magnification()
-  const scoped = a > 0.82 && self && slot && !spy && me.hp
-  showGlass(spy ? 'spy' : scoped && mult >= 3 ? mult : 0, spy ? 1 : Math.min(1, (a - 0.82) * 12))
-  const k = me.kit
+  const scoped = a > 0.82 && self && sim.slot && !sim.spy && sim.me.hp
+  showGlass(sim.spy ? 'spy' : scoped && mult >= 3 ? mult : 0, sim.spy ? 1 : Math.min(1, (a - 0.82) * 12))
+  const k = sim.me.kit
   $('aim').hidden = true
-  if (self && me.hp && k.active > 0 && k.utility === 0)
-    for (const other of people) {
-      if (!other.team || !other.hp || !canSee(me, other)) continue
+  if (self && sim.me.hp && k.active > 0 && k.utility === 0)
+    for (const other of sim.people) {
+      if (!other.team || !other.hp || !canSee(sim.me, other)) continue
       const pt = eye(other)
       pt.y += 0.47
       pt.project(cam)
@@ -4354,7 +2944,7 @@ function hud(self, a) {
     }
   if (k.charge && self) {
     ctx.beginPath()
-    ctx.arc(m, n, 20, -PI / 2, -PI / 2 + PI * 2 * (1 - k.charge / weapons[slot].wind))
+    ctx.arc(m, n, 20, -PI / 2, -PI / 2 + PI * 2 * (1 - k.charge / weapons[sim.slot].wind))
     ctx.strokeStyle = '#7af7ff'
     ctx.lineWidth = 2
     ctx.stroke()
@@ -4375,10 +2965,9 @@ function hud(self, a) {
     else if (optic === 5)
       for (let i = 0; i < 4; i++) ring(12, c, 2, (i * PI) / 2 + 0.22, ((i + 1) * PI) / 2 - 0.22)
     else if (optic === 6) {
-      const fraction = ammo[slot] / weapons[slot].cap
+      const fraction = sim.ammo[sim.slot] / weapons[sim.slot].cap
       ring(16, '#0b1b28c9', 4, PI / 6, (5 * PI) / 6)
-      if (fraction)
-        ring(16, fraction < 0.25 ? '#ff8552' : c, 2, PI / 6, PI / 6 + ((2 * PI) / 3) * fraction)
+      if (fraction) ring(16, fraction < 0.25 ? '#ff8552' : c, 2, PI / 6, PI / 6 + ((2 * PI) / 3) * fraction)
     }
     if (optic === 2) {
       line(m - 7, n + 7, m, n, c, 2.5)
@@ -4389,10 +2978,10 @@ function hud(self, a) {
     }
     ctx.restore()
   }
-  if (self && me.hp && a < 0.86 && !reload) {
+  if (self && sim.me.hp && a < 0.86 && !sim.reload) {
     const ink = ['#ffffff', '#60faff', '#cfff58', '#ffffff'][S.reticle] || '#ffffff'
     const scale = clamp(Math.min(w, h) / 710, 0.93, 1.58)
-    const gap = (4.5 + disp * 13 + me.speed * 1.65) * scale
+    const gap = (4.5 + sim.disp * 13 + sim.me.speed * 1.65) * scale
     ctx.save()
     ctx.lineCap = 'round'
     ctx.shadowBlur = 0
@@ -4416,12 +3005,12 @@ function hud(self, a) {
     ctx.fill()
     ctx.restore()
   }
-  if (self && shieldHit > 0) {
+  if (self && sim.shieldHit > 0) {
     ctx.save()
     // Keep the cue clear of the centre dot and expanding crosshair.
     ctx.translate(m + 15, n - 34)
     ctx.scale(0.8, 0.8)
-    ctx.globalAlpha = Math.min(1, shieldHit * 12)
+    ctx.globalAlpha = Math.min(1, sim.shieldHit * 12)
     ctx.fillStyle = '#051b2fc9'
     ctx.strokeStyle = '#91ecff'
     ctx.lineWidth = 2.5
@@ -4429,131 +3018,136 @@ function hud(self, a) {
     ctx.stroke(shieldIcon)
     ctx.restore()
   }
-  if (self && hit > 0) {
-    const r = 6 + 4 * (hit / 0.16) ** 2
-    ctx.globalAlpha = Math.min(1, hit * 17)
+  if (self && sim.hit > 0) {
+    const r = 6 + 4 * (sim.hit / 0.16) ** 2
+    ctx.globalAlpha = Math.min(1, sim.hit * 17)
     for (let i of [-1, 1])
       for (let j of [-1, 1])
-        line(m + r * i, n + r * j, m + (r + 7) * i, n + (r + 7) * j, headshot ? '#ff842f' : '#fff', 2.6)
+        line(m + r * i, n + r * j, m + (r + 7) * i, n + (r + 7) * j, sim.headshot ? '#ff842f' : '#fff', 2.6)
     ctx.globalAlpha = 1
   }
-  if (self && injury > 0 && me.from) {
-    let v = me.from.clone().sub(me.p),
-      ang = Math.atan2(v.x, -v.z) + me.yaw - PI / 2
+  if (self && sim.injury > 0 && sim.me.from) {
+    let v = sim.me.from.clone().sub(sim.me.p),
+      ang = Math.atan2(v.x, -v.z) + sim.me.yaw - PI / 2
     ctx.beginPath()
     ctx.arc(m, n, Math.min(m, n) * 0.48, ang - 0.32, ang + 0.32)
     ctx.strokeStyle = '#fb4e29'
     ctx.lineWidth = 6
     ctx.stroke()
   }
-  if (couch) return splitHud()
-  const finished = gunGame && over
+  if (sim.couch) return splitHud()
+  const finished = sim.gunGame && sim.over
   $('hud').classList.toggle('finished', finished)
   if (finished) podium(w, h)
   ctx.shadowBlur = 0
-  $('hurt').style.opacity = self ? injury * 0.7 + (me.hp && me.hp <= maxHP() * 0.25 ? 0.21 : 0) : 0
+  $('hurt').style.opacity = self
+    ? sim.injury * 0.7 + (sim.me.hp && sim.me.hp <= maxHP() * 0.25 ? 0.21 : 0)
+    : 0
   showClock()
-  if (gunGame) {
-    let rival = people[1]
-    for (let b of people) if (b !== me && race.compare(b, rival) < 0) rival = b
-    if (circuitRun) {
-      const goal = circuitRun.target || circuitRun.best
-      $('pace').classList.toggle('passed', !!goal && Math.round(-time * 100) >= goal)
+  if (sim.gunGame) {
+    let rival = sim.people[1]
+    for (let b of sim.people) if (b !== sim.me && race.compare(b, rival) < 0) rival = b
+    if (sim.circuitRun) {
+      const goal = sim.circuitRun.target || sim.circuitRun.best
+      $('pace').classList.toggle('passed', !!goal && Math.round(-sim.time * 100) >= goal)
     }
     html('us', 'YOU')
     html('them', rival.name)
-    html('blue', String(me.k))
+    html('blue', String(sim.me.k))
     html('red', String(rival.k))
-    $('track').style.setProperty('--done', (100 * me.k) / stages.length + '%')
-    const next = stages[me.k + 1]
+    $('track').style.setProperty('--done', (100 * sim.me.k) / sim.stages.length + '%')
+    const next = sim.stages[sim.me.k + 1]
     html(
       'nextItem',
       next === undefined
-        ? stages === race.marathon
+        ? sim.stages === race.marathon
           ? 'FINAL · CROWN'
           : 'FINAL · ONE TAG'
         : 'NEXT &nbsp; ' + weapons[next].name.toUpperCase(),
     )
-  } else
-    showTeams()
-  $('hpBox').classList.toggle('urgent', focus.hp <= maxHP() * 0.25)
-  $('ammo').classList.toggle('urgent', !!(self && slot && ammo[slot] <= weapons[slot].cap * 0.2))
-  html('health', '+ ' + focus.hp)
-  $('hp').style.width = (100 * focus.hp) / maxHP() + '%'
-  $('energy').style.width = focus.energy + '%'
+  } else showTeams()
+  $('hpBox').classList.toggle('urgent', sim.focus.hp <= maxHP() * 0.25)
+  $('ammo').classList.toggle(
+    'urgent',
+    !!(self && sim.slot && sim.ammo[sim.slot] <= weapons[sim.slot].cap * 0.2),
+  )
+  html('health', '+ ' + sim.focus.hp)
+  $('hp').style.width = (100 * sim.focus.hp) / maxHP() + '%'
+  $('energy').style.width = sim.focus.energy + '%'
   $('hud').classList.toggle('watching', !self)
   html(
     'funds',
-    gunGame
-      ? '#' + placement() + ' / ' + people.length
-      : room
+    sim.gunGame
+      ? '#' + placement() + ' / ' + sim.people.length
+      : sim.room
         ? 'DUEL'
-        : party
+        : sim.party
           ? 'PARTY'
-          : roaming
+          : sim.roaming
             ? 'FREE'
-            : '$' + money,
+            : '$' + sim.money,
   )
-  $('utility').hidden = !!(room || party) || k.utility < 0 || !me.hp
+  $('utility').hidden = !!(sim.room || sim.party) || k.utility < 0 || !sim.me.hp
   if (!$('utility').hidden) {
-    const status = k.active ? ' ' + Math.ceil(k.active) + 's' : k.used && !roaming ? ' · USED' : ''
+    const status = k.active ? ' ' + Math.ceil(k.active) + 's' : k.used && !sim.roaming ? ' · USED' : ''
     html(
       'utility',
       (controller.active ? '[←] ' : mobile ? '' : '[4] ') + utilities[k.utility].name + status,
     )
-    $('utility').classList.toggle('spent', k.used && !roaming && !k.active)
+    $('utility').classList.toggle('spent', k.used && !sim.roaming && !k.active)
   }
-  html('held', self ? weapons[slot].name.toUpperCase() : 'SPECTATING')
+  html('held', self ? weapons[sim.slot].name.toUpperCase() : 'SPECTATING')
   html(
     'ammo',
     self
-      ? slot
-        ? ammo[slot] +
+      ? sim.slot
+        ? sim.ammo[sim.slot] +
           ' <span style="font:0.61em Barlow;color:#ccdbde">/ ' +
-          (gunGame ? '∞' : stock[slot]) +
+          (sim.gunGame ? '∞' : sim.stock[sim.slot]) +
           '</span>'
         : '—'
-      : focus.name,
+      : sim.focus.name,
   )
-  const canCycle = !self && phase === 'active' && people.some((p) => !p.team && p.hp && p !== focus)
+  const canCycle =
+    !self && sim.phase === 'active' && sim.people.some((p) => !p.team && p.hp && p !== sim.focus)
   if (mobile) {
-    $('stick').classList.toggle('running', self && sprint > 0.52)
-    $('swap').hidden = gunGame || (!self && !canCycle)
-    html('swap', (self ? weapons[slot].name : 'Next') + ' ' + icon('swap'))
+    $('stick').classList.toggle('running', self && sim.sprint > 0.52)
+    $('swap').hidden = sim.gunGame || (!self && !canCycle)
+    html('swap', (self ? weapons[sim.slot].name : 'Next') + ' ' + icon('swap'))
   }
-  $('net').hidden = !room && !party
-  if (party) html('net', party.route)
-  if (room) html('net', room.direct ? 'DIRECT' : 'RELAY')
-  const pausedBy = party && partyNote()
+  $('net').hidden = !sim.room && !sim.party
+  if (sim.party) html('net', sim.party.route)
+  if (sim.room) html('net', sim.room.direct ? 'DIRECT' : 'RELAY')
+  const pausedBy = sim.party && partyNote()
   html(
     'message',
     pausedBy
       ? pausedBy
-      : gunGame
+      : sim.gunGame
         ? raceMessage()
-        : room
+        : sim.room
           ? duelWait() ||
-            (phase == 'round'
-              ? info
-              : countdown > 0
+            (sim.phase == 'round'
+              ? sim.info
+              : sim.countdown > 0
                 ? 'ROUND ' +
-                  round +
+                  sim.round +
                   ' · ' +
-                  Math.ceil(countdown) +
+                  Math.ceil(sim.countdown) +
                   '<small>VS ' +
-                  people[1].name +
+                  sim.people[1].name +
                   '</small>'
                 : '')
-          : roaming
-            ? time > 87
-              ? 'FREE ROAM<small>' + maps[mapID].toUpperCase() + '</small>'
+          : sim.roaming
+            ? sim.time > 87
+              ? 'FREE ROAM<small>' + maps[sim.mapID].toUpperCase() + '</small>'
               : ''
-            : phase == 'round'
-              ? info
-              : !me.hp
-                ? feed.some((f) => f.b === me && f.t > 2.3)
+            : sim.phase == 'round'
+              ? sim.info
+              : !sim.me.hp
+                ? sim.feed.some((f) => f.b === sim.me && f.t > 2.3)
                   ? 'OUT · ' +
-                    me.killer +
+                    sim.me.killer +
                     (canCycle
                       ? '<small>' +
                         (controller.active
@@ -4564,32 +3158,29 @@ function hud(self, a) {
                         '</small>'
                       : '')
                   : ''
-                : time > 88
-                  ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
+                : sim.time > 88
+                  ? 'ROUND ' + sim.round + '<small>ELIMINATE EMBER</small>'
                   : '',
   )
-  $('tip').classList.toggle('loading', !!reload)
-  if (reload) $('tip').style.setProperty('--progress', String(1 - reload / me.duration))
-  html(
-    'tip',
-    tipText(self),
-  )
-  html('award', hintT > 0 ? bonus : '')
+  $('tip').classList.toggle('loading', !!sim.reload)
+  if (sim.reload) $('tip').style.setProperty('--progress', String(1 - sim.reload / sim.me.duration))
+  html('tip', tipText(self))
+  html('award', sim.hintT > 0 ? sim.bonus : '')
   $('buyHint').hidden =
-    gunGame ||
-    !!room ||
-    !!party ||
+    sim.gunGame ||
+    !!sim.room ||
+    !!sim.party ||
     a > 0.15 ||
-    spy ||
-    !(phase == 'active' && me.hp && (mobile || roaming || (shopTime > 0 && atBase())))
+    sim.spy ||
+    !(sim.phase == 'active' && sim.me.hp && (mobile || sim.roaming || (sim.shopTime > 0 && atBase())))
   if (!$('buyHint').hidden) {
     const buy = controller.active ? '[ ↑ ] ' : mobile ? '' : '[ B ] '
     html(
       'buyHint',
-      roaming
+      sim.roaming
         ? buy + 'SUPPLY'
-        : shopTime > 0 && atBase()
-          ? '<b>' + buy + '</b>BUY · ' + Math.ceil(shopTime) + 's'
+        : sim.shopTime > 0 && atBase()
+          ? '<b>' + buy + '</b>BUY · ' + Math.ceil(sim.shopTime) + 's'
           : 'UPGRADES',
     )
   }
@@ -4597,19 +3188,23 @@ function hud(self, a) {
   if (!$('score').hidden) score()
 }
 function showClock() {
-  const s = Math.ceil(Math.max(0, time))
+  const s = Math.ceil(Math.max(0, sim.time))
   html(
     'timer',
-    gunGame ? elapsed() : roaming ? '∞' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'),
+    sim.gunGame
+      ? elapsed()
+      : sim.roaming
+        ? '∞'
+        : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'),
   )
-  $('timer').classList.toggle('urgent', !gunGame && !roaming && s <= 10)
+  $('timer').classList.toggle('urgent', !sim.gunGame && !sim.roaming && s <= 10)
 }
 function showTeams() {
   for (let j of [0, 1]) {
-    html(j ? 'red' : 'blue', String(side[j]))
+    html(j ? 'red' : 'blue', String(sim.side[j]))
     html(
       j ? 'them' : 'us',
-      people
+      sim.people
         .filter((b) => b.team == j)
         .map((b) => (b.hp ? '<i></i>' : '<i style="opacity:0.18"></i>'))
         .join(''),
@@ -4620,18 +3215,18 @@ function showFeed() {
   const tag = (a) => '<span class="' + (a.team ? 'red' : 'blue') + '">' + a.name + '</span>'
   html(
     'feed',
-    feed.map((f) => '<div>' + tag(f.a) + (f.head ? '  ✦  ' : '  ×  ') + tag(f.b) + '</div>').join(''),
+    sim.feed.map((f) => '<div>' + tag(f.a) + (f.head ? '  ✦  ' : '  ×  ') + tag(f.b) + '</div>').join(''),
   )
 }
 function tipText(self) {
-  return reload
-    ? 'RELOADING  ' + Math.ceil(reload * 10) / 10
-    : noticeT > 0
-      ? notice
-      : gunGame && phase === 'active' && me.shield > 0
-        ? 'SHIELD · ' + Math.max(0.1, me.shield).toFixed(1) + 's'
-        : self && me.hp && slot && !ammo[slot]
-          ? stock[slot]
+  return sim.reload
+    ? 'RELOADING  ' + Math.ceil(sim.reload * 10) / 10
+    : sim.noticeT > 0
+      ? sim.notice
+      : sim.gunGame && sim.phase === 'active' && sim.me.shield > 0
+        ? 'SHIELD · ' + Math.max(0.1, sim.me.shield).toFixed(1) + 's'
+        : self && sim.me.hp && sim.slot && !sim.ammo[sim.slot]
+          ? sim.stock[sim.slot]
             ? 'RELOAD'
             : 'OUT OF AMMO · SWITCH'
           : ''
@@ -4643,12 +3238,12 @@ function openSplit() {
   $('hud').classList.add('split')
   $('hud').classList.remove('finished')
   $('split').replaceChildren()
-  couch.forEach((seat, i) => (seat.hud = seatHud($('split'), seat, i)))
+  sim.couch.forEach((seat, i) => (seat.hud = seatHud($('split'), seat, i)))
   splitScreen()
 }
 function splitScreen() {
-  const rects = tiles(couch.length, width, height)
-  couch.forEach((seat, i) => {
+  const rects = tiles(sim.couch.length, width, height)
+  sim.couch.forEach((seat, i) => {
     seat.rect = rects[i]
     seat.hud?.place(rects[i])
   })
@@ -4658,45 +3253,60 @@ function splitScreen() {
   }
 }
 function closeSplit() {
-  enter(couch[0])
-  couch = active = couchRules = null
+  enter(sim.couch[0])
+  sim.couch = sim.active = sim.couchRules = null
   $('hud').classList.remove('split')
   $('split').replaceChildren()
   renderer?.setViewport(0, 0, width, height)
   size()
 }
 function splitHud() {
-  const self = focus === me
+  const self = sim.focus === sim.me
   const note =
-    phase === 'round'
+    sim.phase === 'round'
       ? ''
-      : !me.hp && !gunGame
-        ? 'OUT · ' + me.killer
-        : hintT > 0
-          ? bonus
-          : gunGame
+      : !sim.me.hp && !sim.gunGame
+        ? 'OUT · ' + sim.me.killer
+        : sim.hintT > 0
+          ? sim.bonus
+          : sim.gunGame
             ? raceMessage()
-            : time > 88
-              ? 'ROUND ' + round + '<small>ELIMINATE EMBER</small>'
+            : sim.time > 88
+              ? 'ROUND ' + sim.round + '<small>ELIMINATE EMBER</small>'
               : ''
-  active.hud.show(
+  sim.active.hud.show(
     {
       note,
       tip: tipText(self),
-      health: '+ ' + focus.hp,
-      stage: gunGame ? 'Stage ' + Math.min(me.k + 1, stages.length) + ' / ' + stages.length + ' · #' + placement() : me.k + ' K · ' + me.d + ' D',
-      held: self ? weapons[slot].name : focus.name,
-      ammo: self && slot ? ammo[slot] + '<small> / ' + (gunGame ? '∞' : stock[slot]) + '</small>' : '—',
+      health: '+ ' + sim.focus.hp,
+      stage: sim.gunGame
+        ? 'Stage ' +
+          Math.min(sim.me.k + 1, sim.stages.length) +
+          ' / ' +
+          sim.stages.length +
+          ' · #' +
+          placement()
+        : sim.me.k + ' K · ' + sim.me.d + ' D',
+      held: self ? weapons[sim.slot].name : sim.focus.name,
+      ammo:
+        self && sim.slot
+          ? sim.ammo[sim.slot] + '<small> / ' + (sim.gunGame ? '∞' : sim.stock[sim.slot]) + '</small>'
+          : '—',
     },
-    focus.hp / maxHP(),
-    self ? injury * 0.7 : 0,
+    sim.focus.hp / maxHP(),
+    self ? sim.injury * 0.7 : 0,
   )
-  active.phone?.show({ playing: true, hp: focus.hp, item: weapons[slot].name, ammo: self && slot ? ammo[slot] : '' })
-  if (active !== couch[0]) return
+  sim.active.phone?.show({
+    playing: true,
+    hp: sim.focus.hp,
+    item: weapons[sim.slot].name,
+    ammo: self && sim.slot ? sim.ammo[sim.slot] : '',
+  })
+  if (sim.active !== sim.couch[0]) return
   showClock()
-  if (!gunGame) showTeams()
+  if (!sim.gunGame) showTeams()
   showFeed()
-  html('message', phase === 'round' ? info : '')
+  html('message', sim.phase === 'round' ? sim.info : '')
   if (!$('score').hidden) score()
 }
 let pollCouch, phones
@@ -4723,12 +3333,17 @@ function sameScreen() {
     },
     settings: S,
     press(seat, i, down) {
-      if (couch) own(seat.actor, () => padPress(i, down))
+      if (sim.couch) own(seat.actor, () => padPress(i, down))
     },
-    phones: (phones ??= roster.hosted ? phoneHost(() => S.map, () => modal === 'couch' && !couch) : null),
+    phones: (phones ??= roster.hosted
+      ? phoneHost(
+          () => S.map,
+          () => sim.modal === 'couch' && !sim.couch,
+        )
+      : null),
     start() {
-      couch = couchSeats
-      couchRules = { ...S, size: Math.max(S.size, couch.length) }
+      sim.couch = couchSeats
+      sim.couchRules = { ...S, size: Math.max(S.size, sim.couch.length) }
       start()
     },
   })
@@ -4817,51 +3432,46 @@ function quality() {
   smoothed = period = frames = slow = 0
 }
 // Friend duels use local input prediction. The host settles damage, round and match boundaries.
-let room = null,
-  duelMatch = 0,
-  countdown = 0,
+
+let duelMatch = 0,
   receivedDamage = 0,
-  dealt = 0,
-  shots = 0,
   lastShot = 0,
-  critical = false,
-  duelRoundEnd = -2,
   previousResult = -2,
   partnerPause = false
 
 function disconnect() {
   stopAlerts()
-  const old = room
-  const group = party
-  room = party = null
+  const old = sim.room
+  const group = sim.party
+  sim.room = sim.party = null
   refreshParty = null
   partyActors = []
   group?.close()
   old?.close()
   duelMatch = 0
   partnerPause = false
-  countdown = 0
+  sim.countdown = 0
   $('net').hidden = true
   if (/[?&](duel|party|code)=/.test(location.search)) history.replaceState(null, '', location.pathname)
 }
 function exitRoom() {
   disconnect()
-  if (phase != 'menu') home()
+  if (sim.phase != 'menu') home()
   else resume()
 }
 function roomError(reason) {
-  if (party && !party.host && phase !== 'menu' && over) {
+  if (sim.party && !sim.party.host && sim.phase !== 'menu' && sim.over) {
     // A host may leave while the other players are reading the result.
-    if (modal !== 'end') end()
+    if (sim.modal !== 'end') end()
     disconnect()
     $('exit').hidden = true
     $('go').textContent = 'Party closed · Main menu'
     $('go').onclick = home
     return
   }
-  const pairing = room?.manual && modal === 'code'
+  const pairing = sim.room?.manual && sim.modal === 'code'
   // Codes need no server, so they still work when a room can't open.
-  const hosting = party?.host && phase === 'menu'
+  const hosting = sim.party?.host && sim.phase === 'menu'
   exitRoom()
   panel(
     'offline',
@@ -4906,7 +3516,7 @@ function directMenu() {
 }
 async function manual(host) {
   enableAudio()
-  let r = (room = new Room(
+  let r = (sim.room = new Room(
     host ? null : 'manual',
     S.map,
     S.name,
@@ -5062,22 +3672,22 @@ function duelMenu(invite, many = false) {
     save()
     enableAudio()
     if (many) return openParty(invite)
-    const r = (room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
+    const r = (sim.room = new Room(invite, S.map, S.name, receiveFriend, roomError, S.health, S.mode, S))
     panel('loading', 'Connecting', '<p>Opening the room…</p>', exitRoom)
     r.open()
       .then(() => {
-        if (room !== r) return
+        if (sim.room !== r) return
         waiting()
       })
       .catch((e) => {
-        if (room === r)
+        if (sim.room === r)
           roomError(e.final ? e.message : 'Could not open the room. Check your network and retry.')
       })
   }
 }
 // The party is already open here, so friends can join while the host decides.
 function matchRules() {
-  const p = party
+  const p = sim.party
   const { map, mode, health } = p.rules
   Object.assign(S, { map, mode, health })
   const apply = () => {
@@ -5111,19 +3721,18 @@ function matchRules() {
   $('skyPair').onclick = instead(() => openStory('sky'))
 }
 
-let party = null,
-  refreshParty
+let refreshParty
 async function openParty(invite, seat) {
-  const p = (party = new Party(invite, S, {
+  const p = (sim.party = new Party(invite, S, {
     start() {
-      if (p !== party) return
+      if (p !== sim.party) return
       start()
-      if (modal === 'error') disconnect()
+      if (sim.modal === 'error') disconnect()
     },
     change() {
-      if (p !== party) return
+      if (p !== sim.party) return
       if (p.host) checkAlert(p.canStart && !p.offline)
-      if (modal === 'party') refreshParty?.()
+      if (sim.modal === 'party') refreshParty?.()
     },
     away(index) {
       const a = partyActors[index]
@@ -5138,23 +3747,21 @@ async function openParty(invite, seat) {
     read: partyFrame,
     write: readParty,
     fail(reason) {
-      if (p === party) roomError(reason)
+      if (p === sim.party) roomError(reason)
     },
   }))
   panel('loading', 'Connecting', '<p>Opening your party…</p>', exitRoom)
   try {
     await p.open(seat)
   } catch (error) {
-    if (p === party)
-      roomError(
-        error.final ? error.message : 'Could not join the party. Check your connection and retry.',
-      )
+    if (p === sim.party)
+      roomError(error.final ? error.message : 'Could not join the party. Check your connection and retry.')
     return
   }
-  if (p === party && !seat) showParty()
+  if (p === sim.party && !seat) showParty()
 }
 function showParty() {
-  const p = party
+  const p = sim.party
   refreshParty = lounge(p, {
     panel,
     action,
@@ -5175,7 +3782,7 @@ function showParty() {
     },
     chime: () => fx.tone(790, 0.15, 0.08),
     warm: () => {
-      if (p.rules.map !== mapID) warmLobby(p)
+      if (p.rules.map !== sim.mapID) warmLobby(p)
     },
   })
 }
@@ -5184,8 +3791,8 @@ function warmLobby(preparing) {
     requestAnimationFrame(() => {
       if (
         recovery.open ||
-        (room !== preparing && party !== preparing) ||
-        (modal !== 'lobby' && modal !== 'party') ||
+        (sim.room !== preparing && sim.party !== preparing) ||
+        (sim.modal !== 'lobby' && sim.modal !== 'party') ||
         duelMatch
       )
         return
@@ -5198,26 +3805,26 @@ function warmLobby(preparing) {
   )
 }
 function returnToParty() {
-  phase = 'menu'
-  countdown = 0
+  sim.phase = 'menu'
+  sim.countdown = 0
   partnerPause = false
   $('hud').hidden = true
   $('home').hidden = false
   $('net').hidden = true
   refresh()
-  party.back()
+  sim.party.back()
   showParty()
 }
 function waiting() {
-  let host = room.host
+  let host = sim.room.host
   panel(
     'lobby',
     host ? 'Your room' : 'Joined room',
     '<h3>' +
-      maps[room.map] +
+      maps[sim.room.map] +
       ' · 1v1 · <span id="hostHP"></span></h3><p id="hostRules"></p>' +
       '<div class="players"><div><small>You</small><strong id="you"></strong></div><b>VS</b><div><small>Opponent</small><strong id="rival"></strong></div></div>' +
-      (host && !room.manual
+      (host && !sim.room.manual
         ? '<div class="duelLink"><p>Share privately with one friend. Keep this tab open.</p><input aria-label="Room invite" id="url" type="text" readonly><div class="pair">' +
           option('copy', 'Copy link') +
           (navigator.share ? option('share', 'Share') : '') +
@@ -5227,51 +3834,51 @@ function waiting() {
       action('go', host ? 'Start duel' : 'Ready up'),
     exitRoom,
   )
-  warmLobby(room)
+  warmLobby(sim.room)
   $('you').textContent = S.name
-  if (host && !room.manual)
+  if (host && !sim.room.manual)
     inviteButtons(
-      room.url,
+      sim.room.url,
       'Join my Crossfall ' +
-        (room.marathon ? '20-stage Gun Game' : room.gunGame ? 'Gun Game' : 'duel') +
+        (sim.room.marathon ? '20-stage Gun Game' : sim.room.gunGame ? 'Gun Game' : 'duel') +
         ' on ' +
-        maps[room.map],
+        maps[sim.room.map],
     )
   $('go').onclick = () => {
     enableAudio()
     if (host) {
-      if (room.peer?.ready && !room.needsUpdate) launchDuel(1)
+      if (sim.room.peer?.ready && !sim.room.needsUpdate) launchDuel(1)
     } else {
-      room.state.ready = true
+      sim.room.state.ready = true
       lobbyStatus()
     }
   }
   lobbyStatus()
 }
 function lobbyStatus() {
-  if (modal != 'lobby' || !room) return
-  const peer = room.peer
-  const incompatible = room.needsUpdate
-  const ok = room.host ? peer?.ready && !incompatible : room.state.ready
+  if (sim.modal != 'lobby' || !sim.room) return
+  const peer = sim.room.peer
+  const incompatible = sim.room.needsUpdate
+  const ok = sim.room.host ? peer?.ready && !incompatible : sim.room.state.ready
   const name = peer?.name || 'Waiting…',
-    flag = [name, !!ok, room.hp, room.gunGame, room.marathon, !!incompatible].join('/')
+    flag = [name, !!ok, sim.room.hp, sim.room.gunGame, sim.room.marathon, !!incompatible].join('/')
   if ($('ready').dataset.status === flag) return
-  $('hostHP').textContent = room.hp ? room.hp + '% HP' : 'Syncing health…'
+  $('hostHP').textContent = sim.room.hp ? sim.room.hp + '% HP' : 'Syncing health…'
   $('hostRules').textContent =
-    room.gunGame === null
+    sim.room.gunGame === null
       ? ''
-      : room.gunGame
-        ? room.marathon
+      : sim.room.gunGame
+        ? sim.room.marathon
           ? 'Gun Game · 20 stages · Finish with Crown'
           : 'Gun Game · 10 stages · Finish with Edge'
         : 'Elimination · First to four rounds'
-  if (room.host) checkAlert(ok)
-  if (peer && room.host) fx.tone(ok ? 880 : 659, 0.19, 0.1)
+  if (sim.room.host) checkAlert(ok)
+  if (peer && sim.room.host) fx.tone(ok ? 880 : 659, 0.19, 0.1)
   $('ready').dataset.status = flag
   $('rival').textContent = name
   $('ready').textContent = incompatible
     ? 'Your friend needs the latest version of Crossfall to play Gun Game.'
-    : room.host
+    : sim.room.host
       ? ok
         ? 'Your opponent is ready.'
         : peer
@@ -5280,75 +3887,74 @@ function lobbyStatus() {
       : ok
         ? 'Ready · Waiting for the host to start.'
         : 'Confirm when you’re ready to play.'
-  $('go').disabled = room.host ? !ok : !!ok || !room.hp
-  if (!room.host && ok) $('go').textContent = 'Ready'
+  $('go').disabled = sim.room.host ? !ok : !!ok || !sim.room.hp
+  if (!sim.room.host && ok) $('go').textContent = 'Ready'
 }
 function launchDuel(id) {
   if (recovery.open) return
   duelMatch = id
   start()
-  if (modal == 'error') {
+  if (sim.modal == 'error') {
     disconnect()
     return
   }
   publishState()
 }
 function prepareDuel() {
-  const guest = !room.host
-  previousResult = duelRoundEnd
-  shots = lastShot = dealt = receivedDamage = 0
-  critical = false
-  countdown = gunGame && round > 1 ? 0.85 : 3
-  duelRoundEnd = -2
+  const guest = !sim.room.host
+  previousResult = sim.duelRoundEnd
+  sim.shots = lastShot = sim.dealt = receivedDamage = 0
+  sim.critical = false
+  sim.countdown = sim.gunGame && sim.round > 1 ? 0.85 : 3
+  sim.duelRoundEnd = -2
   partnerPause = false
   const pair =
-    gunGame &&
+    sim.gunGame &&
     race.lane(
-      raceStarts,
+      sim.raceStarts,
       duelMatch,
-      round,
-      people.some((a) => stageFor(a) === 0),
+      sim.round,
+      sim.people.some((a) => stageFor(a) === 0),
       (a, b, d) => {
         const dir = vec((b.x - a.x) / d, 0, (b.z - a.z) / d)
         return wall(vec(a.x, 0.8, a.z), dir, d, 0.31) >= d && wall(vec(a.x, 1.62, a.z), dir, d) >= d
       },
     )
-  people.forEach((a, i) => {
-    if (i) a.name = room.peer.name
+  sim.people.forEach((a, i) => {
+    if (i) a.name = sim.room.peer.name
     if (pair) {
-      const index = (i + Number(guest) + round) % 2
+      const index = (i + Number(guest) + sim.round) % 2
       const start = pair[index],
         other = pair[1 - index]
       a.p.set(start.x, 0, start.z)
       // Keep the opponent in view without granting a free hit on the buzzer.
       const heading = Math.atan2(start.x - other.x, start.z - other.z)
-      const bias = (round + duelMatch) % 2 ? 0.16 : -0.16
+      const bias = (sim.round + duelMatch) % 2 ? 0.16 : -0.16
       const forward = vec(-sin(heading + bias), 0, -cos(heading + bias))
       a.yaw = heading + (wall(eye(a), forward, 4) < 4 ? -bias : bias)
       return
     }
     let sign = (i === 0) !== guest ? 1 : -1
     // Mirrored starts behind cover, with different routes each round.
-    let lane = [-3.8, -6.2, -4.9][(round - 1) % 3]
+    let lane = [-3.8, -6.2, -4.9][(sim.round - 1) % 3]
     a.p.set(lane * sign, 0, 24.5 * sign)
     a.yaw = (sign === 1 ? 0 : PI) - 0.39
   })
-  people[1].goal = people[1].p.clone()
-  people[1].materialUnderfoot = people[1].surface
+  sim.people[1].goal = sim.people[1].p.clone()
+  sim.people[1].materialUnderfoot = sim.people[1].surface
 }
-const round2 = (x) => Math.round(x * 100) / 100
 const groundTypes = ['stone', 'wood', 'metal', 'grass', 'wet']
 // Friends keep local movement and their own lantern. Only the other
 // courier's pose crosses the room. Finishing a duet never awards a match.
 function prepareDuet(link, friend) {
-  me.actions = 0
+  sim.me.actions = 0
   friend.hp = 0
   friend.name = link.peer.name
   link.movement = () => ({
-    pose: wire.pose(me, 0, time),
-    clock: round2(time),
-    glow: round2(me.pulse),
-    paused: !!modal,
+    pose: wire.pose(sim.me, 0, sim.time),
+    clock: round2(sim.time),
+    glow: round2(sim.me.pulse),
+    paused: !!sim.modal,
   })
   link.move = (message) => {
     if (!Number.isFinite(message.clock)) return
@@ -5390,9 +3996,9 @@ function echoShot(other, item) {
     v = vec(0, 0, -1).applyEuler(new T.Euler(other.pitch, other.yaw, 0, 'YXZ'))
   src.y -= 0.2
   if (item) trace(src, v, wall(src, v, 45), '#ffe4af')
-  let rel = src.clone().sub(me.p),
+  let rel = src.clone().sub(sim.me.p),
     dist = rel.length(),
-    pan = rel.normalize().dot(vec(cos(me.yaw), 0, -sin(me.yaw)))
+    pan = rel.normalize().dot(vec(cos(sim.me.yaw), 0, -sin(sim.me.yaw)))
   fx.shot(clamp(Math.round(item), 0, weapons.length - 1), 0.64 / (1 + dist * 0.065), pan)
 }
 function movePeer(b, dt, fast) {
@@ -5429,29 +4035,29 @@ function movePeer(b, dt, fast) {
     b.vy = b.surface === 'air' ? (b.p.y - b.rise - height) / dt : 0
   }
   const foot = footfall(b, Math.min(travel, 8 * dt), dt)
-  if (foot && b !== ghost) footSound(b, foot)
+  if (foot && b !== sim.ghost) footSound(b, foot)
 }
 // The host owns the clock, bots, score, respawns and all round changes.
 // Guests play their own movement locally. Seats stay in host order on
 // the wire regardless of which team the HUD shows on the left.
 let partyActors = []
 function prepareParty() {
-  countdown = 3
-  duelRoundEnd = -2
-  party.hits = []
-  party.hold = -2
-  party.started = Date.now()
+  sim.countdown = 3
+  sim.duelRoundEnd = -2
+  sim.party.hits = []
+  sim.party.hold = -2
+  sim.party.started = Date.now()
   for (const a of partyActors) {
     a.synced = a.waiting = false
     a.actions = 0
   }
 }
 function holdReason() {
-  if (!party.host) return Date.now() - party.links[0].seen > 3200 ? -3 : party.hold
-  if (modal && modal !== 'end') return 0
-  for (const c of party.links) {
+  if (!sim.party.host) return Date.now() - sim.party.links[0].seen > 3200 ? -3 : sim.party.hold
+  if (sim.modal && sim.modal !== 'end') return 0
+  for (const c of sim.party.links) {
     const a = partyActors[c.seat]
-    if (c.peer?.returning === party.match || Date.now() - c.seen > 3200) return -3
+    if (c.peer?.returning === sim.party.match || Date.now() - c.seen > 3200) return -3
     if (!a.synced) return -2
     if (a.waiting) return c.seat
   }
@@ -5460,7 +4066,7 @@ function holdReason() {
 function partyNote() {
   const hold = holdReason()
   if (hold === -3) {
-    const held = party.heldSeat
+    const held = sim.party.heldSeat
     if (!held) return 'RECONNECTING'
     const [index, seconds] = held
     return (
@@ -5473,33 +4079,39 @@ function partyNote() {
   }
   if (hold === -2) return 'SYNCING PARTY'
   if (hold >= 0) return partyActors[hold].name.toUpperCase() + ' PAUSED'
-  if (!gunGame && countdown > 0)
-    return 'ROUND ' + round + ' · ' + Math.ceil(countdown) + '<small>ELIMINATION · FIRST TO 4</small>'
+  if (!sim.gunGame && sim.countdown > 0)
+    return (
+      'ROUND ' + sim.round + ' · ' + Math.ceil(sim.countdown) + '<small>ELIMINATION · FIRST TO 4</small>'
+    )
   return ''
 }
 function partyFrame() {
-  const clock = round2(time)
-  if (!party.host)
+  const clock = round2(sim.time)
+  if (!sim.party.host)
     return {
-      round,
+      round: sim.round,
       clock,
-      waiting: !!modal,
-      life: me.d,
-      alive: !!me.hp,
-      pose: wire.pose(me, slot, time),
-      hits: party.hits,
+      waiting: !!sim.modal,
+      life: sim.me.d,
+      alive: !!sim.me.hp,
+      pose: wire.pose(sim.me, sim.slot, sim.time),
+      hits: sim.party.hits,
     }
   const hold = holdReason()
   return {
-    round,
+    round: sim.round,
     clock,
-    count: round2(countdown),
+    count: round2(sim.countdown),
     hold,
-    held: hold === -3 ? party.heldSeat : undefined,
-    result: duelRoundEnd,
-    previous: me.results.at(-1)?.team ?? -2,
+    held: hold === -3 ? sim.party.heldSeat : undefined,
+    result: sim.duelRoundEnd,
+    previous: sim.me.results.at(-1)?.team ?? -2,
     actors: partyActors.map((a) =>
-      wire.playerState(a, a === me ? slot : gunGame ? stageFor(a) : a.bot ? 2 : a.remoteItem, time),
+      wire.playerState(
+        a,
+        a === sim.me ? sim.slot : sim.gunGame ? stageFor(a) : a.bot ? 2 : a.remoteItem,
+        sim.time,
+      ),
     ),
   }
 }
@@ -5512,20 +4124,20 @@ function adoptPose(a, s, snap = false) {
     a.rise = 0
     a.anim = null
   }
-  if (a !== me && s.actions > a.actions) {
+  if (a !== sim.me && s.actions > a.actions) {
     a.pulse = 1
     echoShot(a, s.item)
     a.shield = 0
   }
-  if (a !== me) a.actions = s.actions
+  if (a !== sim.me) a.actions = s.actions
   a.remoteItem = s.item
 }
 function guestMove(a, s) {
   const pose = wire.motion(s.pose, s.clock)
-  if (!pose || s.round !== round || a.bot) return
+  if (!pose || s.round !== sim.round || a.bot) return
   a.synced = true
   a.waiting = s.waiting === true
-  if (!a.hp || !s.alive || s.life !== a.d || countdown || phase !== 'active' || holdReason() !== -1)
+  if (!a.hp || !s.alive || s.life !== a.d || sim.countdown || sim.phase !== 'active' || holdReason() !== -1)
     return
   const seen = a.actions
   if (pose.actions < seen) return
@@ -5542,22 +4154,22 @@ function guestMove(a, s) {
       zone < 0 ||
       zone > 2 ||
       !Number.isFinite(clock) ||
-      Math.abs(clock - time) > 1.5
+      Math.abs(clock - sim.time) > 1.5
     )
       continue
     last = seq
     const b = partyActors[id]
     if (!b || !b.hp || b.team === a.team || b.d !== life || !a.hp) continue
-    if (gunGame ? item !== stageFor(a) : ![0, 1, 2].includes(item)) continue
+    if (sim.gunGame ? item !== stageFor(a) : ![0, 1, 2].includes(item)) continue
     damage(a, b, pointsFor(item, zone), zone === 2)
   }
 }
 function readParty(index, s, final) {
-  if (!party || !s || !Number.isFinite(s.clock) || !Number.isInteger(s.round)) return
-  if (party.host) return guestMove(partyActors[index], s)
+  if (!sim.party || !s || !Number.isFinite(s.clock) || !Number.isInteger(s.round)) return
+  if (sim.party.host) return guestMove(partyActors[index], s)
   if (
-    s.round < round ||
-    s.round > round + 1 ||
+    s.round < sim.round ||
+    s.round > sim.round + 1 ||
     !Number.isFinite(s.count) ||
     !Number.isInteger(s.hold) ||
     s.hold < -3 ||
@@ -5568,20 +4180,20 @@ function readParty(index, s, final) {
     return
   const incoming = s.actors.map((row) => wire.decodeState(row, s.clock, maxHP()))
   if (incoming.some((a) => !a)) return
-  const saved = party.returning?.progress
-  party.returning = null
-  const own = party.players[party.you].team
+  const saved = sim.party.returning?.progress
+  sim.party.returning = null
+  const own = sim.party.players[sim.party.you].team
   const relative = (winner) => (winner < 0 ? winner : +(winner !== own))
-  if (s.round !== round) {
-    if (gunGame) return
-    if (phase === 'active' && [-1, 0, 1].includes(s.previous)) finish(relative(s.previous))
+  if (s.round !== sim.round) {
+    if (sim.gunGame) return
+    if (sim.phase === 'active' && [-1, 0, 1].includes(s.previous)) finish(relative(s.previous))
     nextRound()
   }
-  time = clamp(s.clock, gunGame ? -86400 : 0, gunGame ? 0 : 90)
-  party.hold = s.hold
+  sim.time = clamp(s.clock, sim.gunGame ? -86400 : 0, sim.gunGame ? 0 : 90)
+  sim.party.hold = s.hold
   countIn(s.count)
   const advanced = []
-  const before = me.k
+  const before = sim.me.k
   for (let i = 0; i < incoming.length; i++) {
     const r = incoming[i],
       a = partyActors[i]
@@ -5589,24 +4201,24 @@ function readParty(index, s, final) {
       fallen = r.d > a.d
     const from = partyActors[r.from]
     if (saved) a.actions = r.pose.actions
-    if (gunGame && r.k > a.k && (!saved || a === me || r.k === stages.length)) advanced.push(a)
+    if (sim.gunGame && r.k > a.k && (!saved || a === sim.me || r.k === sim.stages.length)) advanced.push(a)
     a.k = r.k
     a.d = r.d
     if (a.bot !== r.bot && r.bot === true) {
       a.bot = true
       say(a.name.toUpperCase() + ' LEFT · BOT TAKES OVER')
     }
-    const respawn = gunGame && r.hp > 0 && (!was || fallen)
+    const respawn = sim.gunGame && r.hp > 0 && (!was || fallen)
     if (respawn) {
       spawn(a, i)
-      if (a === me) {
+      if (a === sim.me) {
         resetLoadout()
-        hintT = noticeT = 0
-        party.hits = []
+        sim.hintT = sim.noticeT = 0
+        sim.party.hits = []
         fx.tone(494, 0.17, 0.1)
       }
     }
-    if (a !== me || a.arriving) adoptPose(a, r.pose, a.arriving)
+    if (a !== sim.me || a.arriving) adoptPose(a, r.pose, a.arriving)
     a.hp = r.hp
     a.shield = clamp(r.shield, 0, 1.25)
     a.returnIn = clamp(r.respawn, 0, 2)
@@ -5617,11 +4229,17 @@ function readParty(index, s, final) {
       if (fallen && !r.hp) knockout(from, a, r.head === true)
     }
   }
-  if (saved && saved.k === me.k && saved.d === me.d && round === saved.prior.length + 1 && me.hp) {
-    if (!gunGame && [0, 1, 2].includes(saved.slot)) slot = saved.slot
+  if (
+    saved &&
+    saved.k === sim.me.k &&
+    saved.d === sim.me.d &&
+    sim.round === saved.prior.length + 1 &&
+    sim.me.hp
+  ) {
+    if (!sim.gunGame && [0, 1, 2].includes(saved.slot)) sim.slot = saved.slot
     for (const [name, values] of [
-      ['ammo', ammo],
-      ['stock', stock],
+      ['ammo', sim.ammo],
+      ['stock', sim.stock],
     ]) {
       const previous = saved[name]
       if (Array.isArray(previous))
@@ -5630,36 +4248,36 @@ function readParty(index, s, final) {
         })
     }
     if (Number.isFinite(saved.reload) && saved.reload > 0) {
-      me.duration = reloadDuration(weapons[slot])
-      reload = Math.min(saved.reload, me.duration)
+      sim.me.duration = reloadDuration(weapons[sim.slot])
+      sim.reload = Math.min(saved.reload, sim.me.duration)
     }
   }
-  if (me.k > before) {
-    S.kills += me.k - before
+  if (sim.me.k > before) {
+    S.kills += sim.me.k - before
     save()
   }
-  if (gunGame) {
+  if (sim.gunGame) {
     for (const a of advanced) {
-      const victim = feed.find((f) => f.a === a)?.b
+      const victim = sim.feed.find((f) => f.a === a)?.b
       racePoint(a, victim)
     }
-  } else if (phase === 'active' && [-1, 0, 1].includes(s.result)) finish(relative(s.result))
-  if (final && over) end()
+  } else if (sim.phase === 'active' && [-1, 0, 1].includes(s.result)) finish(relative(s.result))
+  if (final && sim.over) end()
 }
 function countIn(value) {
-  const before = Math.ceil(countdown)
-  countdown = clamp(value, 0, 3)
-  if (before !== Math.ceil(countdown)) fx.tone(countdown ? 505 : 980, 0.15)
+  const before = Math.ceil(sim.countdown)
+  sim.countdown = clamp(value, 0, 3)
+  if (before !== Math.ceil(sim.countdown)) fx.tone(sim.countdown ? 505 : 980, 0.15)
 }
 function waitingForParty() {
-  if (party.host) {
-    for (const c of party.links) {
+  if (sim.party.host) {
+    for (const c of sim.party.links) {
       if (
-        c.peer?.returning !== party.match &&
+        c.peer?.returning !== sim.party.match &&
         !partyActors[c.seat].synced &&
-        Date.now() - party.started > 16000
+        Date.now() - sim.party.started > 16000
       ) {
-        party.drop(c)
+        sim.party.drop(c)
         break
       }
     }
@@ -5668,39 +4286,39 @@ function waitingForParty() {
   return partnerPause
 }
 function partyTick(dt) {
-  if (phase === 'round') return party.host
-  if (countdown) {
-    if (party.host) countIn(countdown - dt)
-    fire = queued = false
+  if (sim.phase === 'round') return sim.party.host
+  if (sim.countdown) {
+    if (sim.party.host) countIn(sim.countdown - dt)
+    sim.fire = sim.queued = false
     return false
   }
-  if (party.host) {
-    for (const c of party.links) {
+  if (sim.party.host) {
+    for (const c of sim.party.links) {
       const a = partyActors[c.seat]
       if (a.hp) movePeer(a, dt, c.direct)
     }
     return true
   }
-  const fast = party.links[0].direct
+  const fast = sim.party.links[0].direct
   for (const a of partyActors) {
-    if (a !== me && a.hp) movePeer(a, dt, fast)
+    if (a !== sim.me && a.hp) movePeer(a, dt, fast)
   }
   player(dt)
-  if (!gunGame && !me.hp) spectate(people.filter((a) => !a.team && a.hp))
+  if (!sim.gunGame && !sim.me.hp) spectate(sim.people.filter((a) => !a.team && a.hp))
   return false
 }
 
 function publishState() {
-  if (!room || !duelMatch || !me || modal == 'end') return
-  const a = me
-  room.state = {
+  if (!sim.room || !duelMatch || !sim.me || sim.modal == 'end') return
+  const a = sim.me
+  sim.room.state = {
     mode: 'game',
     match: duelMatch,
-    round,
-    waiting: !!modal,
-    clock: round2(time),
-    count: round2(countdown),
-    result: duelRoundEnd,
+    round: sim.round,
+    waiting: !!sim.modal,
+    clock: round2(sim.time),
+    count: round2(sim.countdown),
+    result: sim.duelRoundEnd,
     prev: previousResult,
     pos: a.p.toArray().map(round2),
     yaw: round2(a.yaw),
@@ -5710,40 +4328,40 @@ function publishState() {
     surface: a.surface,
     // A fast second jump can hide the entire grounded interval between
     // two packets. Repeat the contact briefly, keyed by the round clock.
-    impact: a.impact && a.impact.at - time < 0.45 ? a.impact : undefined,
-    slot,
-    shots,
-    dealt,
-    critical,
-    health: people[1].hp,
+    impact: a.impact && a.impact.at - sim.time < 0.45 ? a.impact : undefined,
+    slot: sim.slot,
+    shots: sim.shots,
+    dealt: sim.dealt,
+    critical: sim.critical,
+    health: sim.people[1].hp,
     own: a.hp,
   }
 }
 function receiveFriend(s) {
-  if (!room) return
-  if (modal == 'code' && room.manual) waiting()
-  if (modal == 'lobby' || modal == 'loading') {
-    if (room.host || s.mode != 'game' || !room.state.ready) {
+  if (!sim.room) return
+  if (sim.modal == 'code' && sim.room.manual) waiting()
+  if (sim.modal == 'lobby' || sim.modal == 'loading') {
+    if (sim.room.host || s.mode != 'game' || !sim.room.state.ready) {
       lobbyStatus()
       return
     }
   }
   if (
-    !room.host &&
+    !sim.room.host &&
     s.mode == 'game' &&
     s.match === duelMatch + 1 &&
-    (modal == 'lobby' || modal == 'end') &&
-    room.state.ready
+    (sim.modal == 'lobby' || sim.modal == 'end') &&
+    sim.room.state.ready
   )
     launchDuel(s.match)
   if (!duelMatch || s.match !== duelMatch) return
-  if (modal == 'end') {
-    if (room.host && room.state.ready && s.mode == 'end' && s.ready) launchDuel(duelMatch + 1)
+  if (sim.modal == 'end') {
+    if (sim.room.host && sim.room.state.ready && s.mode == 'end' && s.ready) launchDuel(duelMatch + 1)
     return
   }
-  if (s.mode == 'end' && !room.host) {
-    if (phase == 'active' && [-1, 0, 1].includes(s.result)) finish(s.result < 0 ? -1 : 1 - s.result)
-    if (over) end()
+  if (s.mode == 'end' && !sim.room.host) {
+    if (sim.phase == 'active' && [-1, 0, 1].includes(s.result)) finish(s.result < 0 ? -1 : 1 - s.result)
+    if (sim.over) end()
     return
   }
   if (
@@ -5752,31 +4370,21 @@ function receiveFriend(s) {
     s.pos.length !== 3 ||
     !Number.isInteger(s.slot) ||
     !weapons[s.slot] ||
-    ![
-      ...s.pos,
-      s.clock,
-      s.count,
-      s.speed,
-      s.low,
-      s.yaw,
-      s.pitch,
-      s.shots,
-      s.dealt,
-      s.own,
-      s.health,
-    ].every(Number.isFinite)
+    ![...s.pos, s.clock, s.count, s.speed, s.low, s.yaw, s.pitch, s.shots, s.dealt, s.own, s.health].every(
+      Number.isFinite,
+    )
   )
     return
-  if (!room.host && s.round === round + 1) {
-    if (phase == 'active' && [-1, 0, 1].includes(s.prev)) finish(s.prev < 0 ? -1 : 1 - s.prev)
+  if (!sim.room.host && s.round === sim.round + 1) {
+    if (sim.phase == 'active' && [-1, 0, 1].includes(s.prev)) finish(s.prev < 0 ? -1 : 1 - s.prev)
     nextRound()
   }
-  if (s.round !== round) return
-  let other = people[1]
+  if (s.round !== sim.round) return
+  let other = sim.people[1]
   remotePose(other, s)
   partnerPause = !!s.waiting
-  if (!room.host) {
-    time = gunGame ? clamp(s.clock, -86400, 0) : clamp(s.clock, 0, 90)
+  if (!sim.room.host) {
+    sim.time = sim.gunGame ? clamp(s.clock, -86400, 0) : clamp(s.clock, 0, 90)
     countIn(s.count)
   }
   if (s.shots > lastShot) {
@@ -5784,55 +4392,57 @@ function receiveFriend(s) {
     lastShot = s.shots
     echoShot(other, s.slot)
   }
-  if (phase != 'active' || countdown > 0) return
-  if (room.host) {
+  if (sim.phase != 'active' || sim.countdown > 0) return
+  if (sim.room.host) {
     let amount = clamp(Math.round(s.dealt), 0, maxHP())
-    if (amount > receivedDamage && other.hp && me.hp) {
-      damage(other, me, amount - receivedDamage, !!s.critical)
+    if (amount > receivedDamage && other.hp && sim.me.hp) {
+      damage(other, sim.me, amount - receivedDamage, !!s.critical)
       receivedDamage = amount
     }
   } else {
-    if (s.health < me.hp)
-      damage(other, me, me.hp - clamp(Math.round(s.health), 0, maxHP()), !!s.critical)
-    if (s.own < other.hp) damage(me, other, other.hp - clamp(Math.round(s.own), 0, maxHP()), critical)
+    if (s.health < sim.me.hp)
+      damage(other, sim.me, sim.me.hp - clamp(Math.round(s.health), 0, maxHP()), !!s.critical)
+    if (s.own < other.hp)
+      damage(sim.me, other, other.hp - clamp(Math.round(s.own), 0, maxHP()), sim.critical)
     if ([-1, 0, 1].includes(s.result)) finish(s.result === -1 ? -1 : 1 - s.result)
   }
 }
 function duelWait() {
-  if (!room) return ''
-  if (Date.now() - room.seen > 3400) return 'RECONNECTING'
-  if (room.host && (room.peer?.match !== duelMatch || room.peer.round !== round)) return 'SYNCING'
+  if (!sim.room) return ''
+  if (Date.now() - sim.room.seen > 3400) return 'RECONNECTING'
+  if (sim.room.host && (sim.room.peer?.match !== duelMatch || sim.room.peer.round !== sim.round))
+    return 'SYNCING'
   return partnerPause ? 'FRIEND PAUSED' : ''
 }
 function updateDuel(dt) {
-  const b = people[1]
+  const b = sim.people[1]
   if (duelWait()) return
-  if (phase == 'round') {
-    if (room.host && (winTimer -= dt) <= 0) {
-      if (over) end()
+  if (sim.phase == 'round') {
+    if (sim.room.host && (sim.winTimer -= dt) <= 0) {
+      if (sim.over) end()
       else nextRound()
     }
     return
   }
-  if (countdown > 0) {
-    if (room.host) countIn(countdown - dt)
-    fire = queued = false
+  if (sim.countdown > 0) {
+    if (sim.room.host) countIn(sim.countdown - dt)
+    sim.fire = sim.queued = false
     return
   }
-  if (room.host) time -= dt
-  movePeer(b, dt, room.direct)
+  if (sim.room.host) sim.time -= dt
+  movePeer(b, dt, sim.room.direct)
   player(dt)
-  if (room.host && (!me.hp || !b.hp || (!gunGame && time <= 0)))
-    finish(me.hp === b.hp ? -1 : me.hp > b.hp ? 0 : 1)
+  if (sim.room.host && (!sim.me.hp || !b.hp || (!sim.gunGame && sim.time <= 0)))
+    finish(sim.me.hp === b.hp ? -1 : sim.me.hp > b.hp ? 0 : 1)
 }
 function rematch() {
   let id = duelMatch
-  room.state = { mode: 'end', match: id, round, result: duelRoundEnd, ready: false }
+  sim.room.state = { mode: 'end', match: id, round: sim.round, result: sim.duelRoundEnd, ready: false }
   $('go').onclick = () => {
-    room.state.ready = true
+    sim.room.state.ready = true
     $('go').disabled = true
     $('go').textContent = 'Waiting for friend'
-    if (room.host && room.peer?.mode == 'end' && room.peer.ready) launchDuel(id + 1)
+    if (sim.room.host && sim.room.peer?.mode == 'end' && sim.room.peer.ready) launchDuel(id + 1)
   }
 }
 $('duel').onclick = () => {
@@ -5940,33 +4550,34 @@ function codeMenu(start = '', message = '', retry = 0) {
 addEventListener('pagehide', () => {
   stopAlerts()
   duet.leave()
-  room?.close()
+  sim.room?.close()
   if (
-    party &&
-    !party.host &&
-    party.phase === 'game' &&
-    !over &&
-    reserve(party, roster, {
-      k: me.k,
-      d: me.d,
-      prior: me.results.slice(0, round - 1),
-      slot,
-      ammo,
-      stock,
-      reload,
+    sim.party &&
+    !sim.party.host &&
+    sim.party.phase === 'game' &&
+    !sim.over &&
+    reserve(sim.party, roster, {
+      k: sim.me.k,
+      d: sim.me.d,
+      prior: sim.me.results.slice(0, sim.round - 1),
+      slot: sim.slot,
+      ammo: sim.ammo,
+      stock: sim.stock,
+      reload: sim.reload,
     })
   )
     return
-  party?.close()
+  sim.party?.close()
 })
 addEventListener('pageshow', (event) => {
-  if (event.persisted && (party || room || modal === 'duet' || modal === 'return')) location.reload()
+  if (event.persisted && (sim.party || sim.room || sim.modal === 'duet' || sim.modal === 'return'))
+    location.reload()
 })
 const invitation = query.get('party') || query.get('duel')
 openLink(takeSeat(query.get('party')))
 async function openLink(seat) {
   await roster.restore()
-  if (phase !== 'menu' || modal || entering) return
+  if (sim.phase !== 'menu' || sim.modal || entering) return
   if (!invitation && query.has('code')) return codeLink(query.get('code'))
   if (!invitation) {
     const pair = query.get('duet')
@@ -6041,7 +4652,7 @@ function moved({ p, yaw, pitch, rise, before }) {
   }
 }
 function drawBetween(behind) {
-  const drawn = (ghost ? [...people, ghost] : people).filter((a) => a.before)
+  const drawn = (sim.ghost ? [...sim.people, sim.ghost] : sim.people).filter((a) => a.before)
   const at = drawn.map((a) => [a.p.clone(), a.yaw, a.pitch, a.rise])
   for (const a of drawn) {
     a.p.addScaledVector(a.before.p, -behind)
@@ -6065,9 +4676,9 @@ function frame(t) {
     soundPrompt = pending
     $('soundTip').hidden = !soundPrompt
   }
-  if (modal === 'couch' && !entering) pollCouch()
-  if (couch && !paused() && !entering) {
-    for (const seat of couch) {
+  if (sim.modal === 'couch' && !entering) pollCouch()
+  if (sim.couch && !paused() && !entering) {
+    for (const seat of sim.couch) {
       const lost = !seat.pad.read()
       // Pause once. The others can play on without that controller.
       if (lost && !seat.lost && !paused()) pause()
@@ -6076,26 +4687,28 @@ function frame(t) {
   } else
     controller.read(
       t,
-      entering || recovery.open || modal === 'couch' ? null : modal || (phase === 'menu' ? 'home' : ''),
+      entering || recovery.open || sim.modal === 'couch'
+        ? null
+        : sim.modal || (sim.phase === 'menu' ? 'home' : ''),
     )
-  if (modal === 'calibrate') drawSticks()
+  if (sim.modal === 'calibrate') drawSticks()
   let delta = Math.max(0, (t - last) / 1000),
     dt = Math.min(0.09, delta)
   last = t
-  if (phase == 'menu') {
-    if (modal === 'journal' && !document.hidden) {
+  if (sim.phase == 'menu') {
+    if (sim.modal === 'journal' && !document.hidden) {
       book.draw(t)
     }
-    if (!modal && !entering && !document.hidden) welcome.draw(t)
-    if (!modal && !reduced.matches && t - lastMenu > 32) {
+    if (!sim.modal && !entering && !document.hidden) welcome.draw(t)
+    if (!sim.modal && !reduced.matches && t - lastMenu > 32) {
       menuTick(t)
       lastMenu = t
     }
-  } else if (!modal) {
+  } else if (!sim.modal) {
     profile(delta)
     carry += dt
-    while (carry >= step && !modal) {
-      const cast = ghost ? [...people, ghost] : people
+    while (carry >= step && !sim.modal) {
+      const cast = sim.ghost ? [...sim.people, sim.ghost] : sim.people
       for (const a of cast) {
         a.before ??= { p: vec() }
         a.before.p.copy(a.p)
@@ -6108,12 +4721,12 @@ function frame(t) {
       carry -= step
     }
     drawBetween(1 - carry / step)
-  } else if (modal === 'puzzle' && !recovery.open) {
-    if (story?.inspect(dt) || repaint) paint(0)
-  } else if (repaint && focus?.anim && !recovery.open) paint(0)
+  } else if (sim.modal === 'puzzle' && !recovery.open) {
+    if (sim.story?.inspect(dt) || repaint) paint(0)
+  } else if (repaint && sim.focus?.anim && !recovery.open) paint(0)
   repaint = false
-  if (room && duelMatch) publishState()
-  if (party) party.snapshot = null
+  if (sim.room && duelMatch) publishState()
+  if (sim.party) sim.party.snapshot = null
   if (S.rate && !paused() && !partnerPause && !document.hidden && !recovery.open) {
     clock ??= pacer(renderer.getContext(), frame)
     clock.next(t, S.rate)
