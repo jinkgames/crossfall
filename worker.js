@@ -158,10 +158,18 @@ async function lookup(request, db, msg) {
   const now = Date.now()
   const run = (sql, ...params) => db.prepare(sql).bind(...params)
   const window = 'g:' + Math.floor(now / 60000) + ':' + caller(request)
-  const guesses = await run('SELECT hseq FROM duels WHERE id=?', window).first()
+  // Reserve a try before lookup so simultaneous requests share the same cap.
+  const attempt = await run(
+    `INSERT INTO duels(id,hkey,born,arena,htime,hseq) VALUES(?,'',?,0,?,1)
+     ON CONFLICT(id) DO UPDATE SET hseq=hseq+1 WHERE hseq<? RETURNING hseq`,
+    window,
+    now,
+    now,
+    guessLimit,
+  ).first()
   // Past the cap this caller's codes all wait until the minute ends, including
   // right ones and ?code= links. Say so plainly and when to try again.
-  if (guesses && guesses.hseq >= guessLimit)
+  if (!attempt)
     return reply(
       { error: 'Too many tries right now. Try again in a minute.', retry: Math.ceil((60000 - (now % 60000)) / 1000) },
       429,
@@ -178,13 +186,7 @@ async function lookup(request, db, msg) {
     'c:' + code,
     now - lifetime,
   ).first()
-  if (!row) {
-    await run(
-      "INSERT INTO duels(id,hkey,born,arena,htime,hseq) VALUES(?,'',?,0,?,1) ON CONFLICT(id) DO UPDATE SET hseq=hseq+1",
-      window,
-      now,
-      now,
-    ).run()
+  if (!row)
     return reply(
       {
         error:
@@ -192,7 +194,8 @@ async function lookup(request, db, msg) {
       },
       404,
     )
-  }
+  // A matching code also counts as correct when its party is full or busy.
+  await run('UPDATE duels SET hseq=hseq-1 WHERE id=?', window).run()
   return row.open ? reply({ party: row.lobby.slice(2) }) : reply({ error: full }, 409)
 }
 

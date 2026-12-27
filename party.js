@@ -1,4 +1,4 @@
-import { arenaMismatch, Room, roomID, roomRequest } from './link.js'
+import { arenaMismatch, Room, roomID, roomRequest, seatWindow } from './link.js'
 import { lineup, member, partySize, rules } from './party-rules.js'
 import { arenas } from './arenas.js'
 
@@ -33,6 +33,22 @@ export class Party {
       this.members.length === this.links.length + 1 &&
       this.members.every((m) => m.ready && m.route)
     )
+  }
+  get heldSeat() {
+    if (this.host) {
+      const link = this.links.find((c) => c.peer?.returning === this.match)
+      if (link) return [link.seat, Math.max(1, Math.ceil((link.seen + seatWindow - Date.now()) / 1000))]
+      return
+    }
+    // The host may go quiet during a reload. Age its last countdown locally.
+    const host = this.links[0]
+    const held = host.peer?.body?.held
+    if (!Array.isArray(held)) return
+    const [seat, seconds] = held
+    if (!Number.isInteger(seat) || !this.players[seat]) return
+    if (!Number.isInteger(seconds) || seconds <= 0 || seconds > seatWindow / 1000) return
+    const left = seconds - Math.floor((Date.now() - host.seen) / 1000)
+    if (left > 0) return [seat, left]
   }
   get route() {
     if (!this.links.length) return 'SOLO'

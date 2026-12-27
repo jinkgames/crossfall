@@ -173,7 +173,7 @@ export class Room {
       seq: ++this.seq,
     })
   }
-  consume(text, direct = false) {
+  consume(text, direct = false, age = 0) {
     if (
       this.closed ||
       !text ||
@@ -223,7 +223,7 @@ export class Room {
         this.rtt = this.rtt === undefined ? elapsed : this.rtt * 0.8 + elapsed * 0.2
     }
     if (direct) this.directTime = Date.now()
-    this.seen = Date.now()
+    this.seen = Date.now() - age
     this.last = s.seq
     if (!this.host && this.hp === null) {
       this.hp = [100, 200, 500].includes(s.maxHP) ? s.maxHP : 100
@@ -251,7 +251,9 @@ export class Room {
       if (response.signal && !this.remoteSignal) {
         this.signal(response.signal).catch(() => {})
       }
-      if (response.age < 10000) this.consume(response.state)
+      // A guest rejoining over the relay can receive a seconds-old seat countdown.
+      if (response.age < 10000)
+        this.consume(response.state, false, this.party && !this.host ? Math.max(0, response.age) : 0)
       this.failedAt = 0
     } catch (e) {
       this.failedAt ||= Date.now()
