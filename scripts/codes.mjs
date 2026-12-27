@@ -149,6 +149,9 @@ for (let i = 0; i < guessLimit - 1; i++) {
   await lookup(wrong[i], 404, guesser)
   assert.deepEqual(await lookup(eveCode, 200, guesser), { party: eve.id })
 }
+// With one try left, friends sharing an address can still join together.
+const together = await Promise.all([lookup(eveCode, 200, guesser), lookup(eveCode, 200, guesser)])
+assert.deepEqual(together, [{ party: eve.id }, { party: eve.id }])
 await lookup(wrong[guessLimit - 1], 404, guesser)
 // Capped: a right code (typed or from a ?code= link) gets a plain message
 // and how many seconds until the minute ends, so the page can retry.

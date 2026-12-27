@@ -158,34 +158,43 @@ async function lookup(request, db, msg) {
   const now = Date.now()
   const run = (sql, ...params) => db.prepare(sql).bind(...params)
   const window = 'g:' + Math.floor(now / 60000) + ':' + caller(request)
-  // Reserve a try before lookup so simultaneous requests share the same cap.
-  const attempt = await run(
-    `INSERT INTO duels(id,hkey,born,arena,htime,hseq) VALUES(?,'',?,0,?,1)
-     ON CONFLICT(id) DO UPDATE SET hseq=hseq+1 WHERE hseq<? RETURNING hseq`,
-    window,
-    now,
-    now,
-    guessLimit,
-  ).first()
-  // Past the cap this caller's codes all wait until the minute ends, including
-  // right ones and ?code= links. Say so plainly and when to try again.
-  if (!attempt)
+  const liveCode = `FROM duels c JOIN duels l ON l.id='p:'||c.guest AND l.hkey=c.hkey AND l.born>?
+                    WHERE c.id=? AND c.born>?`
+  const params = [now - lifetime, 'c:' + code, now - lifetime]
+  // Reserve, check and refund in one transaction. Two friends sharing the last
+  // try can both join without seeing each other's temporary reservation.
+  const [attempt, found] = await db.batch([
+    run(
+      `INSERT INTO duels(id,hkey,born,arena,htime,hseq) VALUES(?,'',?,0,?,1)
+       ON CONFLICT(id) DO UPDATE SET hseq=hseq+1 RETURNING hseq`,
+      window,
+      now,
+      now,
+    ),
+    run(
+      `SELECT l.id AS lobby, l.host='open' AND l.htime>? AND
+         (SELECT count(*) FROM duels WHERE id>l.id AND id<l.id||';' AND gtime>?) < ? AS open
+       ${liveCode} AND (SELECT hseq FROM duels WHERE id=?)<=?`,
+      now - 42000,
+      now - 42000,
+      partySize - 1,
+      ...params,
+      window,
+      guessLimit,
+    ),
+    run(
+      `UPDATE duels SET hseq=hseq-1 WHERE id=? AND (hseq>? OR EXISTS(SELECT 1 ${liveCode}))`,
+      window,
+      guessLimit,
+      ...params,
+    ),
+  ])
+  if (attempt.results[0].hseq > guessLimit)
     return reply(
       { error: 'Too many tries right now. Try again in a minute.', retry: Math.ceil((60000 - (now % 60000)) / 1000) },
       429,
     )
-  const row = await run(
-    `SELECT l.id AS lobby, l.host='open' AND l.htime>? AND
-       (SELECT count(*) FROM duels WHERE id>l.id AND id<l.id||';' AND gtime>?) < ? AS open
-     FROM duels c JOIN duels l ON l.id='p:'||c.guest AND l.hkey=c.hkey AND l.born>?
-     WHERE c.id=? AND c.born>?`,
-    now - 42000,
-    now - 42000,
-    partySize - 1,
-    now - lifetime,
-    'c:' + code,
-    now - lifetime,
-  ).first()
+  const row = found.results[0]
   if (!row)
     return reply(
       {
@@ -194,8 +203,6 @@ async function lookup(request, db, msg) {
       },
       404,
     )
-  // A matching code also counts as correct when its party is full or busy.
-  await run('UPDATE duels SET hseq=hseq-1 WHERE id=?', window).run()
   return row.open ? reply({ party: row.lobby.slice(2) }) : reply({ error: full }, 409)
 }
 
