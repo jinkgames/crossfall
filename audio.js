@@ -904,8 +904,11 @@ export function suspend() {
   for (const voice of voices) voice.stop()
   device.suspend().catch(() => {})
 }
-function wake() {
+function wake(gesture = false) {
   if (!volumeLevel || document.hidden || !device) return
+  // A gamepad can start a match before the browser admits audio.
+  const activated = navigator.userActivation?.hasBeenActive ?? gesture
+  if (!ctx && device.state !== 'running' && !activated) return
   wakeRequested = true
   if (waking) return waking
   if (!sleeping && device.state === 'running') {
@@ -935,14 +938,13 @@ export function init() {
   } catch {
     return
   }
-  // A gamepad can start a match before the browser admits audio.
   const unlock = (event) => {
-    if (event.isTrusted && !event.repeat) wake()
+    if (event.isTrusted && !event.repeat) wake(true)
   }
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
     addEventListener(type, unlock, true)
   awaitingInput = device.state !== 'running'
-  if (!awaitingInput || navigator.userActivation?.hasBeenActive) return wake()
+  return wake()
 }
 function connect(device) {
   awaitingInput = false

@@ -4793,13 +4793,14 @@ function frame(t) {
     console.error(error)
     carry = 0
     last = t
-    if (++frameFailures < 3) return requestAnimationFrame(frame)
-    repaint = false
-    panel('error', 'Game interrupted', '<p>Close this message to return to the menu.</p>', () => {
+    if (++frameFailures > 3) return
+    if (frameFailures === 3) {
+      // Leave the match now so controller polling survives a replacement dialog.
+      repaint = false
       home()
-      frameFailures = 0
-      requestAnimationFrame(frame)
-    })
+      panel('error', 'Game interrupted', '<p>Close this message to return to the menu.</p>')
+    }
+    requestAnimationFrame(frame)
   }
 }
 function tickFrame(t) {

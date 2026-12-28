@@ -114,22 +114,26 @@ function finger(el, { down, move, up }) {
   })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     el.addEventListener(type, (e) => {
-      if (!fingers.delete(e.pointerId) || fingers.size) return
-      up?.(e)
+      if (!fingers.delete(e.pointerId)) return
+      up?.(e, fingers.size)
       send()
     })
 }
+let stickPointer
 finger($('padStick'), {
   move(e, [x, y]) {
     const dx = (e.clientX - x) / 56,
       dy = (e.clientY - y) / 56,
       n = Math.max(1, Math.hypot(dx, dy))
-    lean(dx / n, dy / n)
+    lean(dx / n, dy / n, e.pointerId)
     send()
   },
-  up: () => lean(0, 0),
+  up(e) {
+    if (stickPointer === e.pointerId) lean(0, 0)
+  },
 })
-function lean(x, y) {
+function lean(x, y, pointerId) {
+  stickPointer = pointerId
   input.x = +x.toFixed(3)
   input.y = +y.toFixed(3)
   input.sprint = y < -0.9
@@ -153,7 +157,8 @@ for (const [id, bit] of Object.entries(bits))
       $(id).classList.add('on')
     },
     move: drag,
-    up() {
+    up(e, remaining) {
+      if (remaining) return
       input.held &= ~(1 << bit)
       $(id).classList.remove('on')
     },

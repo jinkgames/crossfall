@@ -62,15 +62,33 @@ assert.equal(pad.sprint, false)
 assert.deepEqual([pad.move.x, pad.move.rawX, pad.look.y, pad.look.rawY], [0, 0, 0, 0])
 
 const sent = []
+let stick
 Room.prototype.open = async () => {}
-Room.prototype.push = function () { sent.push(this.source().held) }
+Room.prototype.push = function () {
+  const { held, x, y, sprint } = this.source()
+  sent.push(held)
+  stick = [x, y, sprint]
+}
 Room.prototype.close = () => sent.push('closed')
 await import('../pad.js')
 await document.getElementById('padJoin').onclick()
-function finger(type, pointerId) {
-  const event = Object.assign(new Event(type), { pointerId })
-  document.getElementById('padFire').dispatchEvent(event)
+function finger(type, pointerId, id = 'padFire', clientY = 100) {
+  const event = Object.assign(new Event(type), { pointerId, clientX: 100, clientY })
+  document.getElementById(id).dispatchEvent(event)
 }
+finger('pointerdown', 6, 'padStick')
+finger('pointerdown', 7, 'padStick')
+finger('pointermove', 7, 'padStick', 44)
+assert.deepEqual(stick, [0, -1, true])
+finger('pointerup', 7, 'padStick')
+assert.deepEqual(stick, [0, 0, false])
+finger('pointermove', 6, 'padStick', 128)
+finger('pointerdown', 8, 'padStick')
+finger('pointercancel', 8, 'padStick')
+assert.deepEqual(stick, [0, 0.5, false])
+finger('pointercancel', 6, 'padStick')
+assert.deepEqual(stick, [0, 0, false])
+
 finger('pointerdown', 1)
 finger('pointerdown', 2)
 finger('pointerup', 1)

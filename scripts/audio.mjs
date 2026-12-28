@@ -37,17 +37,28 @@ const device = {
 }
 globalThis.window = { AudioContext: class { constructor() { return device } } }
 globalThis.document = { hidden: false }
-globalThis.addEventListener = () => {}
-Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: true } })
+const gestures = new Map()
+globalThis.addEventListener = (type, handler) => gestures.set(type, handler)
+Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false } })
 fx.air(true, 2)
-const denied = fx.init()
+// Gamepad input can start the game and keep arriving before the first key or tap.
 fx.init()
+fx.init()
+gestures.get('click')({ isTrusted: false })
+assert(fx.awaitingInput)
+assert.equal(attempts, 0)
+navigator.userActivation.hasBeenActive = true
+gestures.get('keydown')({ isTrusted: true, repeat: false })
+assert.equal(attempts, 1)
+const denied = fx.init()
 assert.equal(attempts, 1)
 gate.reject(new Error('blocked'))
 await denied
 assert(fx.awaitingInput)
 fx.tone()
 assert.equal(sources.length, 0)
+gestures.get('pointerup')({ isTrusted: true })
+assert.equal(attempts, 2)
 const cold = fx.init()
 device.state = 'running'
 fx.tone()
