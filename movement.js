@@ -6,7 +6,8 @@ export function movement(sim, footSound) {
   function overlap(b, x, z, r) {
     return x > b.min.x - r && z > b.min.z - r && x < b.max.x + r && z < b.max.z + r
   }
-  const stepHeight = 0.265
+  const stepHeight = 0.265,
+    height = 1.78
   // A metre of stairs can include three separate treads. Check the same
   // step clearance as move() at quarter-metre intervals along the climb.
   function connected(a, b) {
@@ -25,7 +26,7 @@ export function movement(sim, footSound) {
         z = lerp(a.z, b.z, t)
       let floor = 0
       for (const q of sim.blocks)
-        if (q.min.y < y + 1.78 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
+        if (q.min.y < y + height && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
       if (Math.abs(floor - y) > stepHeight) return false
       y = floor
     }
@@ -41,7 +42,7 @@ export function movement(sim, footSound) {
         z = lerp(a.z, b.z, i / n)
       let floor = 0
       for (const q of sim.blocks) {
-        if (q.min.y < y + 1.77 && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
+        if (q.min.y < y + height && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
       }
       if (floor - y > stepHeight || (downhill ? b.y - floor : y - floor) > stepHeight) return false
       y = floor
@@ -176,14 +177,27 @@ export function movement(sim, footSound) {
       let v = axis == 'x' ? x : z
       if (!v) continue
       p[axis] += v * dt
+      let edge = p[axis]
       for (let b of sim.blocks)
-        if (overlap(b, p.x, p.z, r) && b.min.y < p.y + 1.77 && b.max.y > p.y + 0.001) {
-          if (b.max.y - p.y < stepHeight && a.vy <= 0) {
-            p.y = b.max.y
-            continue
-          }
-          p[axis] = v > 0 ? b.min[axis] - r : b.max[axis] + r
+        if (overlap(b, p.x, p.z, r) && b.min.y < p.y + height && b.max.y > p.y + 0.001) {
+          const stop = v > 0 ? b.min[axis] - r : b.max[axis] + r
+          if (a.vy <= 0 && b.max.y <= startY + stepHeight)
+            edge = v > 0 ? Math.min(edge, stop) : Math.max(edge, stop)
+          else p[axis] = stop
         }
+      // A wall can push us off a tread or back under a lintel. Measure
+      // the gap at the resolved position before stepping up.
+      if (v > 0 ? p[axis] > edge : p[axis] < edge) {
+        let floor = p.y,
+          ceiling = Infinity
+        for (const b of sim.blocks)
+          if (overlap(b, p.x, p.z, r)) {
+            if (b.min.y >= p.y + height) ceiling = Math.min(ceiling, b.min.y)
+            else floor = Math.max(floor, b.max.y)
+          }
+        if (floor + height <= ceiling) p.y = floor
+        else p[axis] = edge
+      }
     }
     let old = p.y
     // Integrate the arc over the whole step. Using only the final
@@ -196,7 +210,7 @@ export function movement(sim, footSound) {
       surface = 'stone'
     const lead = Math.min(0.06, 0.26 / Math.max(1, Math.hypot(x, z)))
     for (let b of sim.blocks)
-      if (overlap(b, p.x, p.z, r - 0.00001)) {
+      if (overlap(b, p.x, p.z, r)) {
         if (b.max.y <= old + 0.002 && b.max.y > ahead && overlap(b, p.x + x * lead, p.z + z * lead, 0))
           ahead = b.max.y
         if (b.max.y <= old + 0.002 && b.max.y > center && overlap(b, p.x, p.z, 0)) center = b.max.y
@@ -204,8 +218,8 @@ export function movement(sim, footSound) {
           floor = b.max.y
           surface = b.surface
         }
-        if (old + 1.78 <= b.min.y && p.y + 1.78 > b.min.y) {
-          p.y = b.min.y - 1.78
+        if (old + height <= b.min.y && p.y + height > b.min.y) {
+          p.y = b.min.y - height
           a.vy = 0
         }
       }

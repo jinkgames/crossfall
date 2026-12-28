@@ -449,7 +449,7 @@ export function createMatch({
         weapons[next].name.toUpperCase() +
         ' · ' +
         sim.me.k +
-        ' — ' +
+        ' – ' +
         sim.people[1].k +
         '</small>'
       if (a === sim.me) fx.promote(sim.me.k, sim.stages.length)
@@ -555,7 +555,7 @@ export function createMatch({
         (j < 0 ? 'DRAW' : j ? 'ROUND LOST' : 'ROUND WON') +
         '<small>' +
         sim.side[0] +
-        ' — ' +
+        ' – ' +
         sim.side[1] +
         '</small>'
     fx.round(j, sim.over)
@@ -731,7 +731,7 @@ export function createMatch({
   }
   function player(dt) {
     let a = sim.me
-    if (!a.hp) return
+    if (!a.hp || !(dt > 0)) return
     const k = a.kit
     k.active = Math.max(0, k.active - dt)
     if (sim.story?.cut) {
@@ -1064,6 +1064,7 @@ export function createMatch({
     sim.mouseKick *= Math.exp(-dt * 9)
   }
   function update(dt) {
+    if (!(dt > 0)) return
     if (sim.party && waitingForParty()) return
     for (let a of sim.people) {
       if (a.shield > 0 && (!sim.party || !sim.countdown)) a.shield = Math.max(0, a.shield - dt)

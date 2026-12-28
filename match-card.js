@@ -196,7 +196,7 @@ function printCircuit(canvas, images, player, route, times, course) {
       c.stroke()
     }
     type(arenas[stop.map].name.toUpperCase(), 16, 145, 40, time ? ice : muted, 'Barlow', 222)
-    type(time ? watch(time) : '—', 16, 215, 41, time ? accent : muted, 'Plex', 224)
+    type(time ? watch(time) : '–', 16, 215, 41, time ? accent : muted, 'Plex', 224)
     c.restore()
   })
   for (let x = 51; x < 1392; x += 21) rect(muted, x, 733, 10, 2)

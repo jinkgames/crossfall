@@ -223,6 +223,66 @@ for (let m of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
   console.log('jump', sim.me.p.toArray())
   assert(sim.me.p.y > 1)
   if (m === 1) {
+    sim.round = 0
+    nextRound()
+    const a = sim.me
+    sim.keys = { KeyS: true }
+    player(0)
+    update(0)
+    assert(sim.people.every((p) => p.speed === 0 && p.p.toArray().every(Number.isFinite)))
+    // Push against the south wall, then slide along it.
+    const steps = []
+    fx.step = (_, pan, surface, foot) => steps.push(foot)
+    a.p.set(0, 0, 27.19)
+    const phase = a.walk
+    run(1)
+    assert.equal(a.walk, phase)
+    assert.equal(a.speed, 0)
+    assert.deepEqual(steps, [])
+    sim.keys.KeyD = true
+    run(1)
+    assert.equal(a.p.z, 27.19)
+    assert(a.p.x > 2.5 && steps.length > 0)
+    delete fx.step
+
+    // The first bridge tread starts at z = 7.98. Five micrometres of
+    // overlap is enough for support, with the eye still at ground level.
+    nextRound()
+    sim.keys = { KeyW: true }
+    a.p.set(8, 0, 8.29 + 0.033495)
+    a.vz = -4.02
+    player(1 / 120)
+    assert.equal(a.p.y, 3 / 14)
+    assert.equal(a.vy, 0)
+    assert(Math.abs(a.p.y - a.rise) < 0.001)
+
+    // A 20 cm sill leaves 1.78 m of clearance only at the higher lintel.
+    const sill = new T.Box3(vec(1, 0, -1), vec(2, 0.2, 1))
+    sill.surface = 'wood'
+    for (const clearance of [1.9799, 1.9801]) {
+      const lintel = new T.Box3(vec(0, clearance, -1), vec(2, 3, 1))
+      for (const blocks of [[lintel, sill], [sill, lintel]]) {
+        nextRound()
+        sim.blocks = blocks
+        a.p.set(0.689, 0, 0)
+        sim.keys = { KeyD: true }
+        run(0.1)
+        if (clearance < 1.98) assert.deepEqual(a.p.toArray(), [0.69, 0, 0])
+        else assert(a.p.x > 0.9 && a.p.y === 0.2)
+      }
+    }
+    // The wall stops the player just before their head clears the lintel.
+    const wall = new T.Box3(vec(1.01, 0, -1), vec(2, 3, 1))
+    const lintel = new T.Box3(vec(-1, 1.9, -1), vec(0.4, 3, 1))
+    for (const blocks of [[sill, wall, lintel], [wall, sill, lintel]]) {
+      nextRound()
+      sim.blocks = blocks
+      a.p.set(0.68, 0, 0)
+      a.vx = 4.8
+      player(1 / 120)
+      assert.deepEqual(a.p.toArray(), [0.69, 0, 0])
+    }
+    sim.blocks = w.blocks
     // The original 60 Hz walk covered 3.884 m in its first second at
     // this spawn. The jump from rest peaked at 1.317 m.
     for (const hz of [120, 240, 480]) {

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const calls = []
+let sceneSize
 const targets = new Set([0])
 const gpu = {
   geometry(id, view) {
@@ -11,6 +12,7 @@ const gpu = {
   },
   target(id, w, h, d, samples) {
     assert(w > 0 && h > 0)
+    if (id === 1) sceneSize = [w, h]
     targets.add(id)
   },
   pass(i, id, ...args) {
@@ -53,10 +55,18 @@ for (const { grade } of arenas)
     if (scattering) assert.deepEqual(calls[1].slice(0, 3), [4, 7, 1])
     assert.equal(calls.at(-1)[1], 0)
   }
+// A minimized window can pass through a single backing pixel and return
+// at a different scale. Each HDR frame needs a full-size world target.
+for (const size of [[1280, 720], [1, 1], [1, 381], [960, 540]]) {
+  sceneSize = null
+  mod.frame(...size, 2, 1, 1, 1)
+  assert.deepEqual(sceneSize, size)
+}
 for (const invalid of [
   [640, 360, 2, 99],
   [640, 360, 2, -1],
   [0, 360, 2, 2],
+  [640, 0, 2, 2],
 ]) {
   calls.length = 0
   mod.frame(...invalid, 1, 1)

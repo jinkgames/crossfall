@@ -238,6 +238,7 @@ const controller = gamepad(
     if (disconnected && !sim.room && !sim.party) pause()
   },
   padPress,
+  fx.init,
 )
 const {
   sim,
@@ -722,6 +723,8 @@ function resume() {
     roster.settle()
     warmTrip()
   } else {
+    // Loading can finish after focus has already left the menu.
+    if (document.hidden || (!document.hasFocus() && !sim.room && !sim.party)) return pause()
     last = renderTime = performance.now()
     lock()
     fx.air(true, sim.mapID)
@@ -811,6 +814,7 @@ function photo() {
 }
 function pause() {
   if (sim.phase == 'menu') return
+  fx.suspend()
   panel(
     'pause',
     'Paused',
@@ -1793,8 +1797,9 @@ addEventListener('keydown', (e) => {
   if (paused()) return
   if (['Enter', 'Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault()
   if (!sim.me.hp && (k === 'ArrowLeft' || k === 'ArrowRight')) e.preventDefault()
+  if (e.repeat) return
   sim.keys[k] = true
-  if (!e.repeat) pressKey(k)
+  pressKey(k)
 })
 function pressKey(k) {
   if (k == 'Escape' || k == 'KeyP') {
@@ -1855,14 +1860,16 @@ addEventListener('keyup', (e) => {
   releaseKey(e.code)
 })
 addEventListener('blur', () => {
-  if (!paused()) {
-    if (sim.room || sim.party) resetInput()
-    else pause()
+  if (!paused() && !sim.room && !sim.party) pause()
+  else {
+    resetInput()
+    fx.suspend()
   }
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) fx.score()
-  if (document.hidden && !paused()) pause()
+  if (!document.hidden) return
+  if (!paused()) pause()
+  else fx.suspend()
 })
 document.addEventListener('pointerlockchange', () => {
   if (pointer()) {
@@ -2205,7 +2212,7 @@ function score() {
         '</td><td>' +
         a.d +
         '</td><td>' +
-        (a.hp || '—') +
+        (a.hp || '–') +
         '</td></tr>'
     out += '</table>'
   }
@@ -3105,7 +3112,7 @@ function hud(self, a) {
           ' <span style="font:0.61em Barlow;color:#ccdbde">/ ' +
           (sim.gunGame ? '∞' : sim.stock[sim.slot]) +
           '</span>'
-        : '—'
+        : '–'
       : sim.focus.name,
   )
   const canCycle =
@@ -3291,7 +3298,7 @@ function splitHud() {
       ammo:
         self && sim.slot
           ? sim.ammo[sim.slot] + '<small> / ' + (sim.gunGame ? '∞' : sim.stock[sim.slot]) + '</small>'
-          : '—',
+          : '–',
     },
     sim.focus.hp / maxHP(),
     self ? sim.injury * 0.7 : 0,
@@ -3362,9 +3369,18 @@ let lastMenu = 0,
   slow = 0,
   trial = null,
   retry = 4,
+  displayRatio,
   maxRatio = 1
+function resolution(ratio) {
+  // Three floors both dimensions, even during a resize through one CSS pixel.
+  ratio = Math.max(ratio, 1 / Math.min(width, height))
+  const size = renderer.getSize(new T.Vector2())
+  if (size.width !== width || size.height !== height || renderer.getPixelRatio() !== ratio)
+    renderer.setDrawingBufferSize(width, height, ratio)
+  $('fps').title = view.width + ' x ' + view.height + ' at ' + +renderer.getPixelRatio().toFixed(4) + 'x'
+}
 function profile(dt) {
-  if (dt > 0.5) return
+  if (dt <= 0 || dt > 0.5) return
   frames++
   period += dt
   if (period >= 1) {
@@ -3389,18 +3405,18 @@ function profile(dt) {
         if (trial) {
           // This particular upgrade tipped the scene over budget. Return
           // to the last stable size and leave longer gaps between probes.
-          if (r !== trial.r) renderer.setPixelRatio(trial.r)
+          if (r !== trial.r) resolution(trial.r)
           skipCinema = trial.skipCinema
           trial = null
           retry = Math.min(20, retry * 3)
         } else if (r > minimum + 0.015 * unit) {
-          renderer.setPixelRatio(Math.max(minimum, r * 0.85))
+          resolution(Math.max(minimum, r * 0.85))
         } else if (composer?.mode) skipCinema = true
         slow = 0
       } else if (slow <= -retry && (skipCinema ? slow <= -10 : r < maxRatio - 0.015 * unit)) {
         trial = { r, skipCinema, age: 0 }
         if (skipCinema) skipCinema = false
-        else renderer.setPixelRatio(Math.min(maxRatio, r + 0.08 * unit))
+        else resolution(Math.min(maxRatio, r + 0.08 * unit))
         slow = 0
       }
     }
@@ -3420,12 +3436,11 @@ function quality() {
   $('fps').hidden = true
   skipCinema = false
   if (!renderer) return
-  maxRatio = Math.min(devicePixelRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))
+  displayRatio = devicePixelRatio || 1
+  maxRatio = Math.min(displayRatio, mobile ? 1.4 : 1.6, Math.sqrt(2150000 / (width * height)))
   const ratio =
     S.quality == 1 ? Math.min(maxRatio, 0.84) : S.quality == 0 ? Math.min(maxRatio, 1.1) : maxRatio
-  const size = renderer.getSize(new T.Vector2())
-  if (size.width !== width || size.height !== height || renderer.getPixelRatio() !== ratio)
-    renderer.setDrawingBufferSize(width, height, ratio)
+  resolution(ratio)
   repaint = true
   trial = null
   retry = 4
@@ -4671,6 +4686,7 @@ function drawBetween(behind) {
 let clock,
   soundPrompt = false
 function frame(t) {
+  if (renderer && displayRatio !== (devicePixelRatio || 1)) quality()
   const pending = fx.awaitingInput && !S.mute && S.vol > 0
   if (pending !== soundPrompt) {
     soundPrompt = pending
