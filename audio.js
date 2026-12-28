@@ -42,6 +42,7 @@ let rail,
   songs,
   indoors = false,
   running = false,
+  sleeping = false,
   nextHover = 0
 const bank = new Map(),
   rooms = [],
@@ -79,7 +80,7 @@ function panTo(node, p) {
 // A fresh bus gives map changes a short crossfade. Schedule every source's
 // release on the audio clock so background timer throttling cannot strand it.
 function mix(time) {
-  const play = running && volumeLevel && ambience
+  const play = running && !sleeping && volumeLevel && ambience
   if (bed && play && zone === activeZone) {
     fade(bed, ambience, time)
     return
@@ -87,7 +88,7 @@ function mix(time) {
   if (bed) {
     clearTimeout(songs)
     fade(bed, 0, 0.09)
-    for (const node of loops) node.stop(ctx.currentTime + 0.72)
+    for (const node of loops) node.stop(ctx.currentTime + (sleeping ? 0 : 0.72))
     loops.length = 0
     bed = scenery = null
   }
@@ -873,13 +874,26 @@ function impulse(indoor) {
   return b
 }
 export let awaitingInput = false
+export function suspend() {
+  if (!ctx || sleeping) return
+  sleeping = true
+  ensemble?.stop()
+  mix()
+  for (const voice of voices) voice.stop()
+  ctx.suspend().catch(() => {})
+}
+function wake(device) {
+  if (!volumeLevel || document.hidden) return
+  if (sleeping || device.state !== 'running') device.resume().catch(() => {})
+  if (sleeping) {
+    sleeping = false
+    mix(0.14)
+  }
+}
 export function init() {
   // Opening the audio device can block the first gesture on a cold browser.
-  if (!volumeLevel || awaitingInput) return
-  if (ctx) {
-    if (ctx.state !== 'running') ctx.resume().catch(() => {})
-    return
-  }
+  if (!volumeLevel || awaitingInput || document.hidden) return
+  if (ctx) return wake(ctx)
   let device
   try {
     device = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })
@@ -887,11 +901,11 @@ export function init() {
     return
   }
   // Browsers can suspend the same device again after the first unlock.
-  const wake = (event) => {
-    if (event.isTrusted && volumeLevel && device.state !== 'running') device.resume().catch(() => {})
+  const unlock = (event) => {
+    if (event.isTrusted && !event.repeat) wake(device)
   }
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
-    addEventListener(type, wake, true)
+    addEventListener(type, unlock, true)
   // A gamepad can start a match before the browser admits audio. Wait to
   // connect the buses so earlier cues cannot pile up at audio time zero.
   if (
@@ -998,7 +1012,7 @@ function synth(layers, limit = 48000) {
   return b
 }
 function play(id, layers, v = 1, p = 0, rate = 1, delay = 0, dry = false, blocked = false) {
-  if (!ctx || !volumeLevel || v < 0.008 || (dry && !cues)) return
+  if (!ctx || sleeping || !volumeLevel || v < 0.008 || (dry && !cues)) return
   if (voices.size >= 48 || (voices.size >= 32 && v < 0.4)) return
   if (!bank.has(id)) bank.set(id, synth(layers))
   const s = ctx.createBufferSource(),
@@ -1035,7 +1049,7 @@ export function tone(f = 610, d = 0.08, v = 0.12, l = 0) {
 // Story cues use the interface bus so a silent score does not hide
 // puzzle feedback. The score itself shares the master peak limiter.
 export function score(index = -1, progress = 0, elapsed = 0) {
-  if (!ctx || !volumeLevel || !music || index < 0 || (index < 6 && !running)) {
+  if (!ctx || sleeping || !volumeLevel || !music || index < 0 || (index < 6 && !running)) {
     ensemble?.stop()
     return
   }

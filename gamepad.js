@@ -170,7 +170,7 @@ export function standard(pad) {
 export const controllers = () =>
   navigator.getGamepads ? [...navigator.getGamepads()].map(standard).filter((p) => p?.connected) : []
 
-export function gamepad(settings, onLeave, press) {
+export function gamepad(settings, onLeave, press, wake) {
   let index = -1,
     check = !!navigator.getGamepads,
     previous = 0,
@@ -240,8 +240,10 @@ export function gamepad(settings, onLeave, press) {
         return
       }
       const a = pad.axes
+      const idle = !center && !move.x && !move.y && !look.x && !look.y
       stick(move, settings.padDead * 0.01, a[0], a[1])
       stick(look, settings.padDead * 0.01, a[2], a[3], true)
+      if (down || (idle && (move.x || move.y || look.x || look.y))) wake()
       if (!state.active) {
         if (
           !down &&

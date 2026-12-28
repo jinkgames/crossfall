@@ -381,7 +381,7 @@ export function journal({
         (read
           ? '<p>' +
             job.message +
-            '</p><p class="signature">— ' +
+            '</p><p class="signature">– ' +
             job.name +
             '</p><small class="fineprint">Hat earned · ' +
             prize(i) +

@@ -76,7 +76,7 @@ export function tour({ warm, panel, action, option, resume, postcards, S, diffic
         image.src = postcards[map]
       }
       $('courseNumber').textContent = stop.number
-      $('bestTime').textContent = best ? watch(best) : '—'
+      $('bestTime').textContent = best ? watch(best) : '–'
       time.value = times.get(stop) ?? ''
       time.oninput = () => {
         times.set(stop, time.value)
