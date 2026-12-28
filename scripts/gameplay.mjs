@@ -1,5 +1,7 @@
 // Use the same simulation routines as the game, with rendering and audio stubbed out.
 import * as T from 'three'
+import { yawDelta } from '../math.js'
+import { profile } from '../progress.js'
 import * as race from '../race.js'
 import { weapons } from '../armory.js'
 import assert from 'node:assert/strict'
@@ -27,6 +29,9 @@ const {
   route,
   tread,
   canSee,
+  wall,
+  walkable,
+  shoulderSpace,
   animateActor,
 } = createMatch({
   scene,
@@ -39,6 +44,20 @@ const {
   rnd: () => (seed = (seed * 16807) % 2147483647) / 2147483647,
 })
 Object.assign(sim, { money: 800, primary: 2, perk: [0, 0] })
+// Crossing the camera seam is a small turn in either direction.
+assert(Math.abs(yawDelta(3.1, -3.1) - 0.08318530718) < 1e-10)
+assert(Math.abs(yawDelta(-3.1, 3.1) + 0.08318530718) < 1e-10)
+// The guide may follow descending steps but must route around a ledge.
+sim.blocks = [new T.Box3(vec(-2, 0, -1), vec(0, 1, 1))]
+assert.equal(walkable(vec(-1, 1, 0), vec(2, 0, 0), true), false)
+sim.blocks[0].max.y = 0.2
+assert.equal(walkable(vec(-1, 0.2, 0), vec(2, 0, 0), true), true)
+const low = vec(3, 0.01, 0),
+  down = vec(0, -1, 0)
+assert.equal(wall(low, down, 2, 0.15), 0)
+assert.equal(shoulderSpace(low, down, 2, 0.15).free, 0)
+assert.deepEqual(shoulderSpace(low, down, -1, 0.15), { free: 0, safe: 0 })
+
 for (let m of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
   sim.mapID = m
   let w = world(new T.Scene(), m)
@@ -473,3 +492,33 @@ for (let m of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     }
   }
 }
+
+// Leave the mill bells, reopen them, then receive a stale and a duplicate completion.
+const { delivery } = await import('../delivery.js')
+const { dispatches } = await import('../dispatches.js')
+const inspections = []
+dispatches[2].steps[2].play = (callbacks) => {
+  inspections.push(callbacks)
+  return {}
+}
+document.getElementById = () => dummy
+const playerSave = profile({ post: 10 })
+const courier = { p: vec(), low: 0 }
+const story = delivery({
+  chapter: 2, S: playerSave, save() {}, panel() {}, resume() {}, reduced: { matches: true },
+  wall: () => Infinity, route: () => [], walkable: () => true,
+})
+story.open({ scene, weaponScene: new T.Scene(), level: {}, me: courier, releaseMesh() {} })
+courier.p.set(0, 3, -1)
+story.update(1, false, true)
+inspections[0].exit()
+story.update(1, false, true)
+inspections[0].done()
+assert.equal(playerSave.post, 10)
+inspections[1].done()
+inspections[1].done()
+assert.equal(playerSave.post, 11)
+inspections[1].exit()
+courier.p.set(...dispatches[2].home)
+story.update(1, false, true)
+assert.equal(playerSave.post, 12)

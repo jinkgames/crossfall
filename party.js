@@ -42,7 +42,7 @@ export class Party {
     }
     // The host may go quiet during a reload. Age its last countdown locally.
     const host = this.links[0]
-    const held = host.peer?.body?.held
+    const held = host?.peer?.body?.held
     if (!Array.isArray(held)) return
     const [seat, seconds] = held
     if (!Number.isInteger(seat) || !this.players[seat]) return

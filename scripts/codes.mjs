@@ -183,6 +183,13 @@ await lookup(wrong[guessLimit], 404, guesser)
 await send({ action: 'party-code' }, 400)
 await send({ action: 'party-create', id: 'x', key: 'y' }, 400)
 
+// No new room creations to clean up after a lookup-only interval.
+clock += 3600001
+await lookup(eveCode, 404, guesser)
+const remaining = DB.prepare('SELECT id FROM duels WHERE born < ?').bind(clock - 3600000)
+for (let i = 0; i < 5 && remaining.first(); i++) await lookup(wrong[0], 404, guesser)
+assert.equal(remaining.first(), undefined)
+
 Date.now = realNow
 console.log(
   'PASS • 4-digit room codes: issue, lookup, leading zeros, busy space, unique, full, close, silent host, hour limit, guess cap',

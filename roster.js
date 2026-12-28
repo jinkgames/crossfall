@@ -17,6 +17,25 @@ function get(store, name) {
     return null
   }
 }
+// Keep the original bytes recoverable before replacing an unreadable slot.
+// If storage is full, leave the damaged save in place and retry next time.
+function saveSlot(i, value) {
+  const name = key(i)
+  try {
+    const raw = window.localStorage.getItem(name)
+    if (raw !== null) {
+      let player
+      try {
+        player = JSON.parse(raw)
+      } catch {}
+      if (!player || typeof player !== 'object' || Array.isArray(player))
+        window.localStorage.setItem(name + '-corrupt', raw)
+    }
+    return set(local, name, value)
+  } catch {
+    return false
+  }
+}
 function set(store, name, value) {
   try {
     if (value === null) window[store].removeItem(name)
@@ -164,7 +183,7 @@ export class Roster {
     if (this.row || this.loading || this.arriving || this.stale || !equal(get(local, key(slot)), before))
       throw new Error('This slot changed in another tab. Check your profiles and try again.')
     const next = { ...device(this.settings), ...profile(player) }
-    if (!set(local, key(slot), next))
+    if (!saveSlot(slot, next))
       throw new Error('Could not save to this device. Check local storage and retry.')
     this.select(slot)
   }
@@ -194,14 +213,13 @@ export class Roster {
       const next = { ...prefs, ...profile(this.settings) }
       if (this.stored && equal(current, next)) return
       this.slots[this.slot] = next
-      this.stored = set(local, key(this.slot), next)
+      this.stored = saveSlot(this.slot, next)
       return
     }
     if (!equal(this.savedDevice, prefs)) {
       const before = get(local, key(this.slot)) || this.slots[this.slot]
       this.slots[this.slot] = { ...profile(before), ...prefs }
-      set(local, key(this.slot), this.slots[this.slot])
-      this.savedDevice = prefs
+      if (saveSlot(this.slot, this.slots[this.slot])) this.savedDevice = prefs
     }
     const next = profile(this.settings)
     if (!this.sent && equal(next, this.base)) {

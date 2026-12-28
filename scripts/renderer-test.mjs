@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { stops } from '../journey.js'
 import { arenas, slug } from '../arenas.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -137,8 +139,10 @@ for (const map of arenas.map(slug)) {
 console.log('PASS • indexed batches, all first-person models, embedded arena previews')
 
 const { world } = await import('../world.js')
-for (const map of arenas.keys()) {
-  const { root, animate } = world(new T.Scene(), map, true)
+const journey = new Set(stops.map((stop) => stop.map))
+for (const map of new Set([...arenas.keys(), ...journey])) {
+  assert(arenas[map], 'missing journey arena ' + map)
+  const { root, animate } = world(new T.Scene(), map, !journey.has(map))
   animate?.(1.7)
   root.updateMatrixWorld(true)
   let meshes = 0
@@ -157,3 +161,30 @@ for (const map of arenas.keys()) {
   assert(meshes > 0)
 }
 console.log('PASS • animated scene transforms, vertex positions and indices in all arenas')
+
+// Reference bake from the original two passes, including both solid and open cells.
+const { bakeRadiance } = await import('../radiance.js')
+const block = new T.Box3(new T.Vector3(-2, 0, -2), new T.Vector3(2, 4, 2))
+const light = bakeRadiance([block])
+assert.equal(
+  createHash('sha256').update(light.image.data).digest('hex'),
+  '2a06f74f8f3994f81d75b76f8bcec04dc51674f48a98a7800483a89e2ff466d6',
+)
+
+const { fireflies } = await import('../fireflies.js')
+const { vision } = await import('../vision.js')
+for (const wish of [0, 2, 3]) {
+  const scene = new T.Scene()
+  const motes = !wish && fireflies(scene)
+  const show = wish ? vision(scene, wish) : (_, k) => motes.draw({ t: 0, at: k && new T.Vector3() })
+  const batches = []
+  scene.traverse((o) => { if (o.isInstancedMesh) batches.push(o) })
+  show(true, 0.5)
+  assert(batches.some((o) => o.count > 0))
+  const uploads = batches.map((o) => [o.instanceMatrix.version, o.instanceColor?.version])
+  show(true, 0)
+  for (const [i, o] of batches.entries()) {
+    assert.equal(o.count, 0)
+    assert.deepEqual([o.instanceMatrix.version, o.instanceColor?.version], uploads[i])
+  }
+}

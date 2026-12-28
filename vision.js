@@ -160,7 +160,7 @@ function woods(parent) {
       const p = trees[seed.variant]
       p.setMatrixAt(p.count++, branch.matrix)
     }
-    for (const tree of trees) tree.instanceMatrix.needsUpdate = true
+    for (const tree of trees) if (tree.count) tree.instanceMatrix.needsUpdate = true
   }
 }
 function comet(parent) {
@@ -222,6 +222,6 @@ function comet(parent) {
       o.updateMatrix()
       stars.setMatrixAt(stars.count++, o.matrix)
     }
-    stars.instanceMatrix.needsUpdate = true
+    if (stars.count) stars.instanceMatrix.needsUpdate = true
   }
 }

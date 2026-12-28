@@ -27,12 +27,17 @@ assert.equal(r.sleeping, true)
 assert.equal(requests, 1)
 r.startUpdates()
 try {
-  r.dc.readyState = 'closed'
+  r.dc.send = () => {
+    throw new Error('channel closing')
+  }
   for (let i = 0; i < 30 && requests === 1; i++) await wait(20)
   assert.equal(r.direct, false)
   assert.equal(requests, 2)
   assert.equal(r.sleeping, false)
   assert.deepEqual(errors, [])
+  r.seen = Date.now() - 36000
+  for (let i = 0; i < 30 && !errors.length; i++) await wait(20)
+  assert.deepEqual(errors, ['Your friend disconnected.'])
 } finally {
   r.manual = true
   r.close()
@@ -134,3 +139,24 @@ assert.equal(first.readCode(reply).sdp, guest.localSignal)
 const legacy = btoa(JSON.stringify({map: 3, sdp: guest.localSignal}))
 assert.equal(first.readCode(legacy).map, 3)
 console.log('PASS • direct replies stay with their host and earlier codes still work')
+
+// Invalid replies and failed descriptions leave the relay free to deliver a retry.
+const pending = Promise.withResolvers()
+first.pc = { setRemoteDescription: () => pending.promise }
+for (const bad of ['null', '{}', first.localSignal, '{"type":"answer","sdp":1}'])
+  await first.signal(bad)
+assert(!first.remoteSignal)
+const rejected = first.signal(guest.localSignal)
+pending.reject(new Error('invalid SDP'))
+await assert.rejects(rejected, /invalid SDP/)
+assert(!first.remoteSignal)
+const late = Promise.withResolvers()
+first.pc = { setRemoteDescription: () => late.promise }
+const old = first.signal(guest.localSignal)
+first.generation = 7
+first.pc = { setRemoteDescription: async () => {} }
+const newerReply = JSON.stringify({ type: 'answer', sdp: 'v=0\r\ns=New\r\n', generation: 7 })
+await first.signal(newerReply)
+late.reject(new Error('old connection'))
+await assert.rejects(old, /old connection/)
+assert.equal(first.remoteSignal, newerReply)

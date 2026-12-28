@@ -188,6 +188,8 @@ async function lookup(request, db, msg) {
       guessLimit,
       ...params,
     ),
+    // One lookup adds at most one row. Drain expired rows through duels_born in small batches.
+    run('DELETE FROM duels WHERE id IN (SELECT id FROM duels WHERE born<? LIMIT 16)', now - lifetime),
   ])
   if (attempt.results[0].hseq > guessLimit)
     return reply(

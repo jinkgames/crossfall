@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { motion } from '../party-state.js'
 import { Party } from '../party.js'
 import app from '../worker.js'
 import { lineup, member, rules } from '../party-rules.js'
@@ -33,6 +34,14 @@ assert.deepEqual(
 
 // A returning guest sees the last host update even if the host then goes quiet.
 const party = new Party(roomID(), {}, { start() {}, write() {} })
+assert.equal(party.heldSeat, undefined)
+const landing = [1, 2, 3, 0, 0, 0, 4, 5, 1, 0, 12, 2, 0, 0]
+assert.equal(motion(landing, 12).surface, 'air')
+assert.equal(motion(landing, 12).impact.surface, 'stone')
+for (const bad of [-1, 0.5, 6]) {
+  assert.equal(motion(landing.slice(0, 10).with(7, bad), 12), null)
+  assert.equal(motion(landing.with(13, bad), 12), null)
+}
 const linkToHost = new Room(roomID(), 0, 'Reef', (s) => party.fromHost(s), assert.fail)
 linkToHost.party = party.id
 party.links.push(linkToHost)

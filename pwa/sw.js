@@ -35,11 +35,19 @@ self.addEventListener('fetch', (event) => {
   const page = request.mode === 'navigate' && (url.href === home || url.href === home + 'index.html')
   if (page) {
     event.respondWith(
-      fetch(request).catch(
-        async () => (await caches.match(home, { cacheName: release })) || Response.error(),
-      ),
+      (async () => {
+        const response = await fetch(request).catch(() => null)
+        if (response?.status === 200 && !response.redirected) {
+          const copy = response.clone()
+          event.waitUntil(
+            caches.open(release).then((cache) => cache.put(home, copy)).catch(() => {}),
+          )
+        }
+        if (response && response.status < 500) return response
+        return (await caches.match(home, { cacheName: release })) || response || Response.error()
+      })(),
     )
-  } else if (files.includes(request.url) && request.url !== home) {
-    event.respondWith(caches.match(request, { cacheName: release }).then((hit) => hit || fetch(request)))
+  } else if (files.includes(url.href) && url.href !== home) {
+    event.respondWith(caches.match(url.href, { cacheName: release }).then((hit) => hit || fetch(request)))
   }
 })

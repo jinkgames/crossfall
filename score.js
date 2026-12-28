@@ -137,6 +137,7 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
         start,
         duration,
       )
+      let remaining = 2
       for (const detune of [-4, 3]) {
         const src = ctx.createOscillator()
         src.setPeriodicWave(strings)
@@ -145,6 +146,10 @@ export function conductor(ctx, master, synth, gain, fade, panTo) {
         src.detune.linearRampToValueAtTime(detune * 0.48, start + duration * 0.53)
         src.detune.linearRampToValueAtTime(detune * 1.23, start + duration)
         src.connect(amp)
+        src.onended = () => {
+          src.disconnect()
+          if (!--remaining) amp.disconnect()
+        }
         src.start(start)
         src.stop(start + duration)
       }

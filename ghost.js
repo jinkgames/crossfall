@@ -1,10 +1,11 @@
+import { yawDelta } from './math.js'
+
 // A finished run, small enough to travel inside a challenge link. Each sample is
 // four bytes: where the player stood and which way they faced.
 const most = 240
 const turn = Math.PI * 2
 const pack = (v, low, high) => Math.round(Math.max(0, Math.min(1, (v - low) / (high - low))) * 255)
 const unpack = (n, low, high) => low + (n / 255) * (high - low)
-const heading = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 export function recorder() {
   let every = 1,
@@ -62,7 +63,7 @@ export function ghostRun(text) {
         x: from.x + (to.x - from.x) * k,
         y: from.y + (to.y - from.y) * k,
         z: from.z + (to.z - from.z) * k,
-        yaw: from.yaw + heading(from.yaw, to.yaw) * k,
+        yaw: from.yaw + yawDelta(from.yaw, to.yaw) * k,
         speed: speed > 9 ? 0 : speed,
       }
     },

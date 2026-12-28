@@ -142,6 +142,7 @@ export function fireflies(parent) {
             Math.sin(a + t),
           )
         }
+      if (!flock.count) return
       flock.instanceMatrix.needsUpdate = true
       if (flock.instanceColor) flock.instanceColor.needsUpdate = true
     },

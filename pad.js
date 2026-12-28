@@ -49,9 +49,16 @@ $('padJoin').onclick = async () => {
     if (next === link) drop('That screen is not accepting phones. Scan its code again.')
   }
 }
-addEventListener('pagehide', () => link?.close())
-document.addEventListener('visibilitychange', () => {
+addEventListener('pagehide', () => {
   release()
+  send()
+  link?.close()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    release()
+    send()
+  }
   stayAwake()
 })
 function stayAwake() {
@@ -88,8 +95,10 @@ function show(s) {
 
 // Touch. Fingers slide freely, so follow each from where it landed.
 const send = () => link?.push()
+const touches = []
 function finger(el, { down, move, up }) {
   const fingers = new Map()
+  touches.push(fingers)
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault()
     try {
@@ -106,21 +115,25 @@ function finger(el, { down, move, up }) {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     el.addEventListener(type, (e) => {
       if (!fingers.delete(e.pointerId)) return
-      up?.(e)
+      up?.(e, fingers.size)
       send()
     })
 }
+let stickPointer
 finger($('padStick'), {
   move(e, [x, y]) {
     const dx = (e.clientX - x) / 56,
       dy = (e.clientY - y) / 56,
       n = Math.max(1, Math.hypot(dx, dy))
-    lean(dx / n, dy / n)
+    lean(dx / n, dy / n, e.pointerId)
     send()
   },
-  up: () => lean(0, 0),
+  up(e) {
+    if (stickPointer === e.pointerId) lean(0, 0)
+  },
 })
-function lean(x, y) {
+function lean(x, y, pointerId) {
+  stickPointer = pointerId
   input.x = +x.toFixed(3)
   input.y = +y.toFixed(3)
   input.sprint = y < -0.9
@@ -144,12 +157,14 @@ for (const [id, bit] of Object.entries(bits))
       $(id).classList.add('on')
     },
     move: drag,
-    up() {
+    up(e, remaining) {
+      if (remaining) return
       input.held &= ~(1 << bit)
       $(id).classList.remove('on')
     },
   })
 function release() {
+  for (const fingers of touches) fingers.clear()
   input.held = 0
   lean(0, 0)
   for (const id of Object.keys(bits)) $(id).classList.remove('on')
