@@ -34,7 +34,7 @@ export function movement(sim, footSound) {
   }
   // Shortcuts between route nodes need support underfoot, even when
   // a destination is clearly visible across a gap in a balcony.
-  function walkable(a, b, downhill = false) {
+  function walkable(a, b) {
     const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 5))
     let y = a.y
     for (let i = 1; i <= n; i++) {
@@ -44,7 +44,7 @@ export function movement(sim, footSound) {
       for (const q of sim.blocks) {
         if (q.min.y < y + height && q.max.y > floor && overlap(q, x, z, 0.31)) floor = q.max.y
       }
-      if (floor - y > stepHeight || (downhill ? b.y - floor : y - floor) > stepHeight) return false
+      if (Math.abs(floor - y) > stepHeight) return false
       y = floor
     }
     return Math.abs(b.y - y) <= stepHeight
@@ -251,11 +251,14 @@ export function movement(sim, footSound) {
       if (Math.abs(a.rise) < 0.00001 && Math.abs(a.riseRate) < 0.001) a.rise = a.riseRate = 0
     }
   }
-  function eye(a) {
-    return vec(a.p.x, a.p.y + 1.62 - a.low * 0.54, a.p.z)
+  function eye(a, out = vec()) {
+    return out.set(a.p.x, a.p.y + 1.62 - a.low * 0.54, a.p.z)
   }
   const ray = new T.Ray(),
     point = vec(),
+    sight = vec(),
+    target = vec(),
+    padding = vec(),
     clearance = new T.Box3()
   function wall(start, dir, d = 95, margin = 0) {
     ray.set(start, dir)
@@ -265,11 +268,11 @@ export function movement(sim, footSound) {
       if (ray.intersectBox(bounds, point)) d = Math.min(d, start.distanceTo(point))
     }
     if (dir.y < 0) d = Math.min(d, (margin - start.y) / dir.y)
-    return d
+    return Math.max(0, d)
   }
   function canSee(a, b) {
-    let p = eye(a),
-      v = eye(b).sub(p)
+    const p = eye(a, sight),
+      v = eye(b, target).sub(p)
     v.y -= 0.18
     let d = v.length()
     return wall(p, v.normalize(), d) >= d - 0.01
@@ -288,7 +291,7 @@ export function movement(sim, footSound) {
   function shoulderSpace(origin, axis, distance, margin) {
     // Extra width on a wide monitor needs horizontal clearance. Using the
     // diagonal vertically can engulf the starting point under a low roof.
-    const padding = vec(margin, Math.min(margin, 0.125), margin)
+    padding.set(margin, Math.min(margin, 0.125), margin)
     let free = distance * 1.4,
       safe = distance
     const span = free + padding.length()
@@ -308,7 +311,7 @@ export function movement(sim, footSound) {
       }
     }
     if (axis.y < 0) free = Math.min(free, (padding.y - origin.y) / axis.y)
-    return { free, safe }
+    return { free: Math.max(0, free), safe: Math.max(0, safe) }
   }
 
   return {

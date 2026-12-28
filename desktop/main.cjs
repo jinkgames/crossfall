@@ -62,8 +62,8 @@ function showGame() {
     title: 'Crossfall',
     width: w,
     height: Math.min(Math.round(w * 0.625), Math.floor(height * 0.92)),
-    minWidth: 720,
-    minHeight: 450,
+    minWidth: Math.min(720, width),
+    minHeight: Math.min(450, height),
     backgroundColor: '#09151d',
     show: false,
     webPreferences: {

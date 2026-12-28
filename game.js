@@ -15,7 +15,7 @@ import { pacer } from './pacing.js'
 import { couchLobby, seatHud, tiles } from './couch.js'
 import { phoneHost } from './phones.js'
 import { shadows } from './sun.js'
-import { clamp, lerp, sin, cos, PI, round2 } from './math.js'
+import { clamp, lerp, sin, cos, PI, round2, yawDelta } from './math.js'
 import { atmosphere, breeze } from './terrain.js'
 import { cuffs, reach, dial, canopy, damp } from './finish.js'
 import { cinema, warmVolumes } from './cinema.js'
@@ -355,6 +355,16 @@ const padKeys = [
   'KeyE',
 ]
 
+function projection(camera) {
+  const { fov, aspect, near, far } = camera
+  const last = (camera.userData.projection ??= {})
+  if (last.fov === fov && last.aspect === aspect && last.near === near && last.far === far) return
+  camera.updateProjectionMatrix()
+  last.fov = fov
+  last.aspect = aspect
+  last.near = near
+  last.far = far
+}
 function size() {
   width = Math.max(1, innerWidth)
   height = Math.max(1, innerHeight)
@@ -365,7 +375,7 @@ function size() {
   $('glass').key = ''
   for (let c of [cam, handCam]) {
     c.aspect = width / height
-    c.updateProjectionMatrix()
+    projection(c)
   }
   if (renderer) quality()
   if (sim.couch) splitScreen()
@@ -396,14 +406,20 @@ function dispose(p) {
   p.traverse(releaseMesh)
   scene.remove(p)
 }
+class WebGLUnavailable extends Error {}
+let cast = []
 function init() {
   if (!renderer) {
-    renderer = new T.WebGLRenderer({
-      canvas: view,
-      antialias: !mobile && S.quality !== 1,
-      alpha: false,
-      powerPreference: 'high-performance',
-    })
+    try {
+      renderer = new T.WebGLRenderer({
+        canvas: view,
+        antialias: !mobile && S.quality !== 1,
+        alpha: false,
+        powerPreference: 'high-performance',
+      })
+    } catch (cause) {
+      throw new WebGLUnavailable('Cannot create the WebGL renderer', { cause })
+    }
     renderer.autoClear = false
     renderer.shadowMap.enabled = true
     renderer.shadowMap.autoUpdate = false
@@ -462,7 +478,7 @@ function init() {
   if (!sim.story) for (let i = 0; i < 3; i++) loadModel(i)
   decals.count = 0
   // Include both teams in the loading pass, even if they spawn behind cover.
-  for (let a of sim.ghost ? [...sim.people, sim.ghost] : sim.people) {
+  for (const a of cast) {
     if (a.proxy) {
       a.proxy.material.dispose()
       scene.remove(a.root)
@@ -481,6 +497,7 @@ function init() {
       (_, i) => newAgent(sim.room && i ? soloRules().size : i),
     )
   sim.ghost = sim.circuitRun?.ghost ? { ...newAgent(1), run: sim.circuitRun.ghost, goal: vec() } : null
+  cast = sim.ghost ? [...sim.people, sim.ghost] : sim.people
   // A room or circuit stop owns this arena. Only the menu changes the
   // player's saved selection, even when a result or setting is persisted.
   const arena = sim.room?.map ?? sim.party?.rules.map ?? sim.story?.map ?? soloRules().map
@@ -640,7 +657,7 @@ function enableAudio() {
 }
 function fullscreen() {
   try {
-    if (document.fullscreenElement) document.exitFullscreen()
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     else if (document.documentElement.requestFullscreen)
       document.documentElement.requestFullscreen().catch(() => {})
     else document.documentElement.webkitRequestFullscreen?.()
@@ -709,6 +726,7 @@ function leave() {
 function paused() {
   return sim.modal || sim.phase == 'menu'
 }
+let dialogOpener
 function resume() {
   stopAlerts()
   if (sim.modal === 'journal') book.close()
@@ -718,7 +736,8 @@ function resume() {
   $('dialog').classList.remove('lens')
   if (sim.party) sim.party.snapshot = null
   if (sim.room && duelMatch && sim.me && sim.phase != 'menu') sim.room.state.waiting = false
-  document.activeElement?.blur()
+  if (dialogOpener?.isConnected) dialogOpener.focus({ preventScroll: true })
+  dialogOpener = null
   if (sim.phase === 'menu') {
     roster.settle()
     warmTrip()
@@ -731,6 +750,7 @@ function resume() {
   }
 }
 function panel(id, title, body, back = resume) {
+  if ($('dialog').hidden) dialogOpener = document.activeElement
   welcome.close()
   if (sim.modal === 'journal') book.close()
   if (sim.modal !== id && !reduced.matches)
@@ -760,6 +780,7 @@ function panel(id, title, body, back = resume) {
     body
   $('panel').scrollTop = 0
   $('back').onclick = back
+  $('panel').focus({ preventScroll: true })
 }
 const action = (id, txt) => '<button class="primary" id="' + id + '">' + txt + '</button>'
 const option = (id, txt) => '<button class="opt" id="' + id + '">' + txt + '</button>'
@@ -900,12 +921,12 @@ function home() {
   }
   if (sim.room || sim.party) disconnect()
   sim.phase = 'menu'
+  $('home').hidden = false
   resume()
   leave()
   fx.air(false)
   resetInput()
   $('hud').hidden = true
-  $('home').hidden = false
   refresh()
 }
 function opts(k, arr) {
@@ -1866,8 +1887,12 @@ addEventListener('blur', () => {
     fx.suspend()
   }
 })
+function wakeAudio() {
+  if (!document.hidden && !paused()) fx.init()
+}
+addEventListener('focus', wakeAudio)
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return
+  if (!document.hidden) return wakeAudio()
   if (!paused()) pause()
   else fx.suspend()
 })
@@ -1983,7 +2008,7 @@ pad('swap', () => cycle(sim.me.hp ? -1 : 1))
 // The overlay has no depth buffer. Ask the arena whether a wall covers a point.
 // The margin keeps a mark on the near face of a wall in view.
 function inView(p) {
-  const v = p.clone().sub(cam.position),
+  const v = sightRay.subVectors(p, cam.position),
     d = v.length()
   return wall(cam.position, v.divideScalar(d), d) > d - 0.05
 }
@@ -2062,6 +2087,28 @@ function start(event, explore = false) {
   )
 }
 function enterMatch(explore) {
+  try {
+    loadMatch(explore)
+  } catch (error) {
+    console.error(error)
+    const graphics = error instanceof WebGLUnavailable
+    // A partial arena must be rebuilt even when retrying the same map.
+    sim.mapID = -1
+    sim.phase = 'menu'
+    repaint = false
+    if (sim.couch && !sim.active) sim.couch = sim.couchRules = null
+    $('dialog').inert = false
+    panel(
+      'error',
+      graphics ? 'WebGL unavailable' : 'Could not load arena',
+      graphics
+        ? '<p>Open Crossfall in a current browser with hardware acceleration enabled.</p>'
+        : '<p>Return to the menu and try again or choose another arena.</p>',
+      home,
+    )
+  }
+}
+function loadMatch(explore) {
   setScenic(false)
   sim.roaming = explore
   const mode = sim.circuitRun
@@ -2077,18 +2124,7 @@ function enterMatch(explore) {
     sim.circuitRun.best = S.records[sim.circuitRun.stop.record]
     sim.circuitRun.path = recorder()
   }
-  try {
-    init()
-  } catch (e) {
-    console.error(e)
-    panel(
-      'error',
-      'WebGL unavailable',
-      '<p>Open Crossfall in a current browser with hardware acceleration enabled.</p>',
-      home,
-    )
-    return
-  }
+  init()
   // Bake the close-up shading before play. A first promotion would
   // otherwise spend an entire frame constructing a new model.
   if (sim.gunGame) sim.stages.forEach(loadModel)
@@ -2317,19 +2353,27 @@ function end() {
       start()
     }
 }
+// Scratch vectors live only for one synchronous view or ray test.
+const cameraOrigin = vec(),
+  cameraAxis = vec(),
+  cameraHinge = vec(),
+  offset = vec(),
+  sightRay = vec(),
+  downAxis = vec(0, -1, 0),
+  upAxis = vec(0, 1, 0)
 function shoulderView(actor, strength, narrow, dt) {
   const rig = actor.anim
   if (sim.scenic || sim.spy || !actor.hp || (!strength && !rig.arm)) {
     rig.arm = rig.stow = 0
     return false
   }
-  const origin = cam.position.clone()
-  const forward = cam.getWorldDirection(vec())
+  const origin = cameraOrigin.copy(cam.position)
+  const forward = cam.getWorldDirection(cameraAxis)
   let reach = wall(origin, forward, 60)
   const pitch = actor === sim.me ? actor.pitch : rig.pitch
   const down = T.MathUtils.smoothstep(-pitch, 0.24, 1.18)
   const up = T.MathUtils.smoothstep(pitch, 0.54, 1.33)
-  const hinge = vec(
+  const hinge = cameraHinge.set(
     (sim.story ? 0.95 : 0.51) * Math.sqrt(narrow) + 0.62 * down + 0.2 * up + 0.06 * rig.low,
     (sim.story ? 0.41 : 0.18) + 0.21 * (1 - narrow) + 0.16 * down + 0.21 * up + 0.1 * rig.low,
     (sim.story ? 2.51 : 1.38) - 0.56 * down - 0.42 * up,
@@ -2371,10 +2415,10 @@ function shoulderView(actor, strength, narrow, dt) {
   }
   for (const target of sim.people) {
     if (!target.hp || target.team === actor.team) continue
-    const delta = target.p.clone().sub(origin)
+    const delta = offset.subVectors(target.p, origin)
     const d = forward.dot(delta) + forward.y * (1.15 - target.low * 0.35)
     if (d <= 0 || d >= reach) continue
-    const hit = origin.clone().addScaledVector(forward, d).sub(target.p)
+    const hit = offset.copy(origin).addScaledVector(forward, d).sub(target.p)
     if (hit.y > 0 && hit.y < 1.88 && Math.hypot(hit.x, hit.z) < 0.4) reach = d
   }
   cam.position.copy(origin).addScaledVector(hinge, limit)
@@ -2407,27 +2451,55 @@ function render() {
 // A paused resize, lens preview or photo can redraw the current instant
 // without advancing the weather, interpolating poses or playing sounds.
 function paint(dt) {
-  if (!sim.couch) return view3D(dt)
-  const full = [width, height]
-  renderer.setScissorTest(true)
-  eachPlayer(({ rect }) => {
-    ;({ w: width, h: height } = rect)
-    const bottom = full[1] - rect.y - height
-    renderer.setViewport(rect.x, bottom, width, height)
-    renderer.setScissor(rect.x, bottom, width, height)
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(rect.x, rect.y, width, height)
-    ctx.clip()
-    ctx.translate(rect.x, rect.y)
-    view3D(dt)
-    ctx.restore()
-  })
-  renderer.setScissorTest(false)
-  ;[width, height] = full
-}
-function view3D(dt) {
   if (sim.story?.present(renderer, width / height)) return
+  const dynamicShadows =
+    S.quality === 1 || skipCinema || (mobile && S.quality !== 2)
+      ? 0
+      : S.quality === 2 && !mobile
+        ? 1536
+        : 1024
+  const fullWidth = width,
+    fullHeight = height
+  const back = sim.active
+  try {
+    // Pose the first view before baking. Later seats still pose their own
+    // bodies, but share this frame's full silhouettes in light space.
+    if (sim.couch) {
+      enter(sim.couch[0])
+      width = sim.active.rect.w
+      height = sim.active.rect.h
+    }
+    const first = prepareView(dt, dynamicShadows)
+    movingShade(sim.people, sun, dynamicShadows)
+    if (!sim.couch) return view3D(dt, first)
+    renderer.setScissorTest(true)
+    for (const seat of sim.couch) {
+      enter(seat)
+      const { x, y } = seat.rect
+      const bottom = fullHeight - y - height
+      renderer.setViewport(x, bottom, width, height)
+      renderer.setScissor(x, bottom, width, height)
+      ctx.save()
+      try {
+        ctx.beginPath()
+        ctx.rect(x, y, width, height)
+        ctx.clip()
+        ctx.translate(x, y)
+        view3D(dt, seat === sim.couch[0] ? first : prepareView(dt, dynamicShadows))
+      } finally {
+        ctx.restore()
+      }
+    }
+  } finally {
+    if (sim.couch) {
+      width = fullWidth
+      height = fullHeight
+      enter(back)
+      renderer.setScissorTest(false)
+    }
+  }
+}
+function prepareView(dt, dynamicShadows) {
   if (sim.focus.proxy) cuffs.copy(sim.focus.proxy.material.userData.thread)
   const { yaw, pitch } = sim.focus === sim.me ? sim.me : sim.focus.anim
   if (dt && (!sim.couch || sim.active === sim.couch[0]))
@@ -2449,7 +2521,7 @@ function view3D(dt) {
     stride = sim.focus.walk,
     wave = -cos(stride - 0.88),
     bounce = -cos(2 * stride - 1.14)
-  cam.position.copy(eye(sim.focus))
+  eye(sim.focus, cam.position)
   const breath = sin(sim.focus.anim.breath) * 0.0042 * (1 - aiming) * (1 - speed * 0.9) * amount
   const lean = sim.focus.anim.lean * speed * amount * (1 - aiming)
   const rig = sim.focus.anim
@@ -2473,23 +2545,21 @@ function view3D(dt) {
     sim.spy ? 20 : (Math.atan(Math.tan((fieldAngle() * PI) / 360) / magnification()) * 360) / PI,
     aiming,
   )
-  cam.updateProjectionMatrix()
+  projection(cam)
   const shoulder = shoulderView(
     sim.focus,
     S[sim.story ? 'courierView' : 'shoulder'] ? 1 - T.MathUtils.smoothstep(aiming, 0, 0.84) : 0,
     narrow,
     dt,
   )
-  if (sim.story?.cut) sim.story.shot(cam)
+  if (sim.story?.cut) {
+    sim.story.shot(cam)
+    // Puzzle cameras set their own field of view and projection.
+    cam.userData.projection.fov = cam.fov
+  }
   const progress = sim.reload && self ? 1 - sim.reload / sim.me.duration : 0
   const smooth = T.MathUtils.smoothstep
   const tilt = smooth(progress, 0, 0.24) * (1 - smooth(progress, 0.66, 1))
-  const dynamicShadows =
-    S.quality === 1 || skipCinema || (mobile && S.quality !== 2)
-      ? 0
-      : S.quality === 2 && !mobile
-        ? 1536
-        : 1024
   // Looking down puts the eyes a little ahead of the feet. Move only the
   // wearer's rig so the aim ray, collision capsule and camera stay put.
   const lowerEdge = (cam.fov * PI) / 360 - pitch
@@ -2501,29 +2571,23 @@ function view3D(dt) {
   // The first-person body has no head or arms. Keep it hidden until
   // the camera is back at eye level, including while changing views.
   const boots = !rig.arm && leanOver > 0 && lowerEdge > 1.14
-  for (let a of sim.ghost ? [...sim.people, sim.ghost] : sim.people) {
+  const axis = cam.getWorldDirection(cameraAxis)
+  for (const a of cast) {
     const wearer = a === sim.focus && boots
     a.root.visible = !sim.story?.cut && (a != sim.focus || shoulder || wearer) && (a.hp > 0 || a.dying > 0)
     let distance = a.p.distanceTo(cam.position)
     if (a.root.visible && distance > 4) {
-      let axis = cam.getWorldDirection(vec())
-      if (axis.dot(a.p.clone().sub(cam.position)) < -2) a.root.visible = false
+      if (axis.dot(offset.subVectors(a.p, cam.position)) < -2) a.root.visible = false
       else if (distance > 8) {
         // Skip only if both sides and both heights are fully behind a solid.
         let dx = cos(yaw) * 0.48,
           dz = -sin(yaw) * 0.48
         a.root.visible = false
-        for (let offset of [
-          [dx, 1.88, dz],
-          [-dx, 1.88, -dz],
-          [dx, 0.08, dz],
-          [-dx, 0.08, -dz],
-          [0, 1, 0],
-        ]) {
-          let v = vec(...offset)
-              .add(a.p)
-              .sub(cam.position),
-            d = v.length()
+        for (let i = 0; i < 5; i++) {
+          const side = i === 4 ? 0 : i % 2 ? -1 : 1
+          const h = i === 4 ? 1 : i < 2 ? 1.88 : 0.08
+          const v = offset.set(dx * side, h, dz * side).add(a.p).sub(cam.position)
+          const d = v.length()
           if (wall(cam.position, v.normalize(), d) > d - 0.55) {
             a.root.visible = true
             break
@@ -2552,13 +2616,14 @@ function view3D(dt) {
     }
     if (a.surface === 'air') {
       a.root.position.y -= a.rise
-      const origin = a.root.position.clone().add(vec(0, 0.04, 0))
-      const floor = origin.y - wall(origin, vec(0, -1, 0))
+      const origin = offset.copy(a.root.position)
+      origin.y += 0.04
+      const floor = origin.y - wall(origin, downAxis)
       // The simulation stops on elimination. Complete the jump visually.
       if (out && !reduced.matches) {
         const t = out * exitTime
         const lift = t * (a.vy - 0.5 * gravity * t)
-        if (lift > 0) a.root.position.y += Math.min(lift, Math.max(0, wall(origin, vec(0, 1, 0)) - 1.74))
+        if (lift > 0) a.root.position.y += Math.min(lift, Math.max(0, wall(origin, upAxis) - 1.74))
         else a.root.position.y = Math.max(floor, a.root.position.y + lift)
         a.anim.descent = Math.max(0, gravity * t - a.vy)
       }
@@ -2602,8 +2667,12 @@ function view3D(dt) {
     sim.story?.cut ||
     shoulder ||
     (self && (!sim.me.hp || sim.spy || (aiming > 0.82 && magnification() >= 3)))
+  if (!hide) {
+    handCam.fov = 58 + (1 - narrow) * 14
+    projection(handCam)
+  }
   if (sim.story)
-    sim.story.paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic: sim.scenic })
+    sim.story.paint({ dt, cam, narrow, motion, wave, run, rig, amount, hide, scenic: sim.scenic })
   else if (!hide) {
     // Independent support arm motion. Keep the elbow anchored while the wrist
     // releases, arcs below the frame, returns and settles into the grip.
@@ -2619,8 +2688,6 @@ function view3D(dt) {
     const near = rig.standOff * amount * Math.max(0, 1 - aiming * 1.03) * (1 - run) * (1 - tilt)
     const kick = k ? (self ? sim.recoil : sim.focus.pulse * 0.023 * amount) : 0
     const tap = k ? 0 : tagSweep(sim.focus.pulse) * (reduced.matches ? 0.24 : 1)
-    handCam.fov = 58 + (1 - narrow) * 14
-    handCam.updateProjectionMatrix()
     hand.scale.setScalar(lerp(0.89, 1, aiming))
     hand.position.set(
       lerp(0.232 * narrow, 0, aiming) +
@@ -2697,7 +2764,7 @@ function view3D(dt) {
       fill.color.setRGB(0.41 + pool * 1.4, 0.63 + pool * 0.39 + stop * 0.62, 1.04 + stop * 0.72)
       fill.groundColor.setRGB(0.21 + pool * 1.25, 0.28 + pool * 0.48 + stop * 0.74, 0.43 + stop)
     }
-    const shade = !canopy.value && wall(eye(sim.focus), sun.position.clone().normalize(), 48) < 38
+    const shade = !canopy.value && wall(eye(sim.focus, cameraOrigin), offset.copy(sun.position).normalize(), 48) < 38
     const key =
       level.root.userData.foreground?.(cam.position, fill) ??
       (sim.mapID === 3 ? 1.65 : sim.mapID === 2 ? 4.2 : 3.65)
@@ -2706,7 +2773,9 @@ function view3D(dt) {
     lamp.color.copy(sun.color)
     if (flash.visible && !reduced.matches) lamp.color.r += glow * 0.66
   }
-  movingShade(sim.people, sun, dynamicShadows)
+  return { self, aiming, boots, hide }
+}
+function view3D(dt, { self, aiming, boots, hide }) {
   if (sim.mapID === 3 && !reduced.matches && S.lens === 2) {
     const exposed = !level.root.userData.sheltered(cam.position)
     sim.lensWater = lerp(sim.lensWater, exposed ? 0.93 : 0, 1 - Math.exp(-dt * (exposed ? 0.68 : 0.36)))
@@ -2722,17 +2791,20 @@ function view3D(dt) {
   level.root.userData.reflect?.(renderer, scene, cam, S.quality === 1 || !!sim.couch)
   // The full silhouette still belongs in shadows and wet reflections.
   if (boots) sim.me.head.visible = sim.me.arms.visible = false
-  composer.draw(
-    !hide,
-    sim.mapID,
-    S.quality,
-    S.lens,
-    mobile,
-    skipCinema,
-    weatherTime,
-    sim.lensWater * (1 - 0.93 * aiming),
-  )
-  if (boots) sim.me.head.visible = sim.me.arms.visible = true
+  try {
+    composer.draw(
+      !hide,
+      sim.mapID,
+      S.quality,
+      S.lens,
+      mobile,
+      skipCinema,
+      weatherTime,
+      sim.lensWater * (1 - 0.93 * aiming),
+    )
+  } finally {
+    if (boots) sim.me.head.visible = sim.me.arms.visible = true
+  }
   if (!sim.scenic) {
     if (sim.story) sim.story.hud(cam, ctx, mobile, controller.active)
     else hud(self, aiming)
@@ -2779,7 +2851,7 @@ function showGlass(kind, opacity) {
   layer.hidden = !kind
   if (!kind) return
   layer.style.opacity = opacity
-  const key = [kind, width, height].join()
+  const key = kind + ',' + width + ',' + height
   if (key === layer.key) return
   layer.key = key
   const glass = layer.getContext('2d')
@@ -2831,6 +2903,11 @@ function showGlass(kind, opacity) {
   glass.textAlign = 'center'
   glass.fillText(kind + '×', m + radius * 0.45, n + radius * 0.54)
 }
+const streakStart = vec(),
+  streakEnd = vec(),
+  segmentStart = vec(),
+  segmentEnd = vec(),
+  labels = []
 function hud(self, a) {
   let w = width,
     h = height,
@@ -2845,14 +2922,14 @@ function hud(self, a) {
     ctx.lineTo(X, Y)
     ctx.stroke()
   }
-  const labels = []
+  let labelCount = 0
   ctx.font = (h < 460 ? '13px' : '16px') + ' Barlow, sans-serif'
   ctx.textAlign = 'center'
   ctx.shadowColor = '#000c'
   ctx.shadowBlur = 1
   for (let b of sim.people)
     if (b.hp && b != sim.focus && (b.team === sim.me.team || b.shield || (sim.gunGame && !stageFor(b)))) {
-      let f = eye(b)
+      const f = eye(b, offset)
       f.y += 0.55
       f.project(cam)
       if (f.z > 1 || f.z < 0) continue
@@ -2864,9 +2941,14 @@ function hud(self, a) {
       const label = sim.gunGame ? (b.shield ? 'SHIELD' : 'EDGE') : b.name
       const half = Math.ceil(ctx.measureText(label).width / 2) + 4
       // Keep team markers in place when their names would cover one another or the reticle.
-      const obscured = labels.some(
-        (tag) => Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23,
-      )
+      let obscured = false
+      for (let i = 0; i < labelCount; i++) {
+        const tag = labels[i]
+        if (Math.abs(tag.x - x) < half + tag.half && Math.abs(tag.y - y) < 23) {
+          obscured = true
+          break
+        }
+      }
       const center = Math.abs(x - m) < half + 14 && Math.abs(y - n) < 26
       ctx.fillStyle = '#95e7ff'
       if (visible && !obscured && !center && x > half && x < w - half && y > 54) {
@@ -2874,7 +2956,10 @@ function hud(self, a) {
         ctx.fillRect(x - half, y - 14, half * 2, 17)
         ctx.fillStyle = sim.gunGame ? (b.shield ? '#e2f6ff' : '#ffad56') : '#a6eaff'
         ctx.fillText(label, x, y)
-        labels.push({ x, y, half })
+        const tag = (labels[labelCount++] ??= {})
+        tag.x = x
+        tag.y = y
+        tag.half = half
       }
       if (sim.gunGame || (Math.abs(x - m) < 11 && Math.abs(y + 7 - n) < 11)) continue
       ctx.beginPath()
@@ -2885,12 +2970,12 @@ function hud(self, a) {
       ctx.fill()
     }
   for (let s of sim.streaks) {
-    let t = s.end.clone().project(cam)
+    const t = streakEnd.copy(s.end).project(cam)
     if (t.z > 1 || t.z < 0) continue
     let x = m * (1 + t.x),
       y = n * (1 - t.y)
     ctx.globalAlpha = Math.min(1, s.t * 14)
-    let from = s.p.clone().project(cam)
+    const from = streakStart.copy(s.p).project(cam)
     if (from.z < 1 && from.z > 0 && Math.abs(from.x) < 3) {
       // Draw each unbroken stretch that no wall hides.
       const steps = 24
@@ -2899,14 +2984,15 @@ function hud(self, a) {
         const seen =
           i < steps &&
           inView(
-            from
-              .clone()
+            offset
+              .copy(from)
               .lerp(t, lerp(0.2, 1, (i + 0.5) / steps))
               .unproject(cam),
           )
         if (seen) start ??= i
         else if (start !== null) {
-          const [a, b] = [start, i].map((k) => from.clone().lerp(t, lerp(0.2, 1, k / steps)))
+          const a = segmentStart.copy(from).lerp(t, lerp(0.2, 1, start / steps))
+          const b = segmentEnd.copy(from).lerp(t, lerp(0.2, 1, i / steps))
           line(m * (1 + a.x), n * (1 - a.y), m * (1 + b.x), n * (1 - b.y), s.c, 1.4)
           start = null
         }
@@ -2940,7 +3026,7 @@ function hud(self, a) {
   if (self && sim.me.hp && k.active > 0 && k.utility === 0)
     for (const other of sim.people) {
       if (!other.team || !other.hp || !canSee(sim.me, other)) continue
-      const pt = eye(other)
+      const pt = eye(other, offset)
       pt.y += 0.47
       pt.project(cam)
       if (pt.z > 1 || pt.z < 0) continue
@@ -3034,7 +3120,7 @@ function hud(self, a) {
     ctx.globalAlpha = 1
   }
   if (self && sim.injury > 0 && sim.me.from) {
-    let v = sim.me.from.clone().sub(sim.me.p),
+    let v = offset.subVectors(sim.me.from, sim.me.p),
       ang = Math.atan2(v.x, -v.z) + sim.me.yaw - PI / 2
     ctx.beginPath()
     ctx.arc(m, n, Math.min(m, n) * 0.48, ang - 0.32, ang + 0.32)
@@ -3256,7 +3342,7 @@ function splitScreen() {
   })
   for (const c of [cam, handCam]) {
     c.aspect = rects[0].w / rects[0].h
-    c.updateProjectionMatrix()
+    projection(c)
   }
 }
 function closeSplit() {
@@ -4591,7 +4677,11 @@ addEventListener('pageshow', (event) => {
 const invitation = query.get('party') || query.get('duel')
 openLink(takeSeat(query.get('party')))
 async function openLink(seat) {
-  await roster.restore()
+  try {
+    await roster.restore()
+  } catch (error) {
+    console.warn('Could not restore player', error)
+  }
   if (sim.phase !== 'menu' || sim.modal || entering) return
   if (!invitation && query.has('code')) return codeLink(query.get('code'))
   if (!invitation) {
@@ -4656,36 +4746,63 @@ const step = 1 / 120
 let carry = 0
 function moved({ p, yaw, pitch, rise, before }) {
   before.p.subVectors(p, before.p)
-  before.yaw = yaw - before.yaw
+  before.yaw = yawDelta(before.yaw, yaw)
   before.pitch = pitch - before.pitch
   // The part of a stair the view has yet to climb. It moves with the height.
   before.rise = rise - before.rise
-  // A respawn or a full turn is a cut. Don't draw the way there.
+  // A respawn or a sharp turn is a cut. Don't draw the way there.
   if (before.p.lengthSq() > 1 || Math.abs(before.yaw) > 1) {
     before.p.set(0, 0, 0)
     before.yaw = before.pitch = before.rise = 0
   }
 }
 function drawBetween(behind) {
-  const drawn = (sim.ghost ? [...sim.people, sim.ghost] : sim.people).filter((a) => a.before)
-  const at = drawn.map((a) => [a.p.clone(), a.yaw, a.pitch, a.rise])
-  for (const a of drawn) {
+  for (const a of cast) {
+    if (!a.before) continue
+    const { current } = a.before
+    current.p.copy(a.p)
+    current.yaw = a.yaw
+    current.pitch = a.pitch
+    current.rise = a.rise
     a.p.addScaledVector(a.before.p, -behind)
     a.yaw -= a.before.yaw * behind
     a.pitch -= a.before.pitch * behind
     a.rise -= a.before.rise * behind
   }
-  render()
-  drawn.forEach((a, i) => {
-    a.p.copy(at[i][0])
-    a.yaw = at[i][1]
-    a.pitch = at[i][2]
-    a.rise = at[i][3]
-  })
+  try {
+    render()
+  } finally {
+    for (const a of cast) {
+      if (!a.before) continue
+      const { current } = a.before
+      a.p.copy(current.p)
+      a.yaw = current.yaw
+      a.pitch = current.pitch
+      a.rise = current.rise
+    }
+  }
 }
 let clock,
   soundPrompt = false
+let frameFailures = 0
 function frame(t) {
+  try {
+    tickFrame(t)
+    frameFailures = 0
+  } catch (error) {
+    console.error(error)
+    carry = 0
+    last = t
+    if (++frameFailures < 3) return requestAnimationFrame(frame)
+    repaint = false
+    panel('error', 'Game interrupted', '<p>Close this message to return to the menu.</p>', () => {
+      home()
+      frameFailures = 0
+      requestAnimationFrame(frame)
+    })
+  }
+}
+function tickFrame(t) {
   if (renderer && displayRatio !== (devicePixelRatio || 1)) quality()
   const pending = fx.awaitingInput && !S.mute && S.vol > 0
   if (pending !== soundPrompt) {
@@ -4724,9 +4841,8 @@ function frame(t) {
     profile(delta)
     carry += dt
     while (carry >= step && !sim.modal) {
-      const cast = sim.ghost ? [...sim.people, sim.ghost] : sim.people
       for (const a of cast) {
-        a.before ??= { p: vec() }
+        a.before ??= { p: vec(), current: { p: vec() } }
         a.before.p.copy(a.p)
         a.before.yaw = a.yaw
         a.before.pitch = a.pitch

@@ -127,7 +127,12 @@ export class Room {
   }
   // Send the current state now, over the direct link.
   push() {
-    if (this.dc?.readyState == 'open' && this.dc.bufferedAmount < 9000) this.dc.send(this.packet())
+    if (this.dc?.readyState !== 'open' || this.dc.bufferedAmount >= 9000) return
+    try {
+      this.dc.send(this.packet())
+    } catch {
+      this.directTime = 0
+    }
   }
   startUpdates() {
     this.tick = setInterval(() => {
@@ -372,12 +377,18 @@ export class Room {
   }
   async signal(text) {
     const pc = this.pc
-    let s = parse(text)
-    if (s?.generation !== this.generation) return
+    const s = parse(text)
+    if (!pc || !s || s.generation !== this.generation) return
+    if (s.type !== (this.host ? 'answer' : 'offer') || typeof s.sdp !== 'string' || !s.sdp.trim()) return
     this.remoteSignal = text
-    if (!pc) return
-    if (s?.type !== (this.host ? 'answer' : 'offer') || typeof s.sdp != 'string') return
-    await pc.setRemoteDescription(s)
+    try {
+      await pc.setRemoteDescription(s)
+    } catch (error) {
+      if (pc === this.pc && s.generation === this.generation && this.remoteSignal === text)
+        this.remoteSignal = null
+      throw error
+    }
+    if (pc !== this.pc || this.closed) return
     if (!this.host) await this.describe(pc, await pc.createAnswer())
   }
   detach() {

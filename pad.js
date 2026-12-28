@@ -49,9 +49,16 @@ $('padJoin').onclick = async () => {
     if (next === link) drop('That screen is not accepting phones. Scan its code again.')
   }
 }
-addEventListener('pagehide', () => link?.close())
-document.addEventListener('visibilitychange', () => {
+addEventListener('pagehide', () => {
   release()
+  send()
+  link?.close()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    release()
+    send()
+  }
   stayAwake()
 })
 function stayAwake() {
@@ -88,8 +95,10 @@ function show(s) {
 
 // Touch. Fingers slide freely, so follow each from where it landed.
 const send = () => link?.push()
+const touches = []
 function finger(el, { down, move, up }) {
   const fingers = new Map()
+  touches.push(fingers)
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault()
     try {
@@ -105,7 +114,7 @@ function finger(el, { down, move, up }) {
   })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     el.addEventListener(type, (e) => {
-      if (!fingers.delete(e.pointerId)) return
+      if (!fingers.delete(e.pointerId) || fingers.size) return
       up?.(e)
       send()
     })
@@ -150,6 +159,7 @@ for (const [id, bit] of Object.entries(bits))
     },
   })
 function release() {
+  for (const fingers of touches) fingers.clear()
   input.held = 0
   lean(0, 0)
   for (const id of Object.keys(bits)) $(id).classList.remove('on')

@@ -365,18 +365,21 @@ export function bakeRadiance(blocks, arena = 0, levelRoot = null) {
   }
 
   // Pass 1 & 2: Two occlusion-aware 3D diffuse multi-bounce propagation passes
+  const offs = new Int32Array(6)
   for (let bounce = 0; bounce < 2; bounce++) {
     const retain = bounce === 0 ? 0.42 : 0.36
     const spread = bounce === 0 ? 0.58 : 0.62
     for (let y = 0; y < Y; y++) {
-      const ym = y > 0 ? -P : 0,
-        yp = y + 1 < Y ? P : 0
+      offs[4] = y > 0 ? -P : 0
+      offs[5] = y + 1 < Y ? P : 0
       for (let z = 0; z < Z; z++) {
-        const zm = z > 0 ? -X : 0,
-          zp = z + 1 < Z ? X : 0
+        offs[2] = z > 0 ? -X : 0
+        offs[3] = z + 1 < Z ? X : 0
         for (let x = 0; x < X; x++) {
           const i = idx(x, y, z)
           const o = i * 3
+          offs[0] = x > 0 ? -1 : 0
+          offs[1] = x + 1 < X ? 1 : 0
           if (occ[i]) {
             // Solid voxels store average of adjacent open faces so trilinear filtering
             // near walls/floors never bleeds black into lit surfaces!
@@ -384,9 +387,6 @@ export function bakeRadiance(blocks, arena = 0, levelRoot = null) {
               sg = 0,
               sb = 0,
               w = 0
-            const xm = x > 0 ? -1 : 0,
-              xp = x + 1 < X ? 1 : 0
-            const offs = [xm, xp, zm, zp, ym, yp]
             for (let k = 0; k < 6; k++) {
               const ni = i + offs[k]
               if (ni === i || occ[ni]) continue
@@ -410,9 +410,6 @@ export function bakeRadiance(blocks, arena = 0, levelRoot = null) {
             sg = 0,
             sb = 0,
             w = 0
-          const xm = x > 0 ? -1 : 0,
-            xp = x + 1 < X ? 1 : 0
-          const offs = [xm, xp, zm, zp, ym, yp]
           for (let k = 0; k < 6; k++) {
             const ni = i + offs[k]
             if (ni === i || occ[ni]) continue

@@ -28,13 +28,20 @@ export function seatPad(source, settings, press) {
     sprint: false,
     reset() {
       move.x = move.y = look.x = look.y = 0
+      move.rawX = move.rawY = look.rawX = look.rawY = 0
       pad.crouch = pad.sprint = false
       // A button held through a menu must not fire on the way back.
       resting = true
     },
     read() {
       const input = source(previous)
-      if (!input) return false
+      if (!input) {
+        const released = resting ? 0 : previous
+        previous = 0
+        pad.reset()
+        for (let i = 0; i < 16; i++) if (released & (1 << i)) press(i, false)
+        return false
+      }
       const { held, axes: a } = input
       const edges = held ^ previous
       previous = held

@@ -3,6 +3,7 @@ import { weapons } from './armory.js'
 // Movement takes most of a host packet. Keep the ten changing numbers
 // compact and send a landing only for the first half second of contact.
 const surface = ['stone', 'wood', 'metal', 'grass', 'wet', 'air']
+const validSurface = (i) => Number.isInteger(i) && i >= 0 && i < surface.length
 const round = (x) => Math.round(x * 100) / 100
 export function pose(a, item, clock) {
   const p = a.p
@@ -28,6 +29,8 @@ export function motion(data, clock) {
     return null
   const [x, y, z, yaw, pitch, low, speed, floor, item, actions, at, force, height, kind] = data
   if (
+    !validSurface(floor) ||
+    (data.length === 14 && !validSurface(kind)) ||
     !Number.isSafeInteger(actions) ||
     actions < 0 ||
     !Number.isInteger(item) ||

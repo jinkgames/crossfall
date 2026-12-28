@@ -21,9 +21,8 @@ export function postRoute(me, route, wall, walkable) {
   function rebuild(p, goal) {
     const { x, y, z } = goal
     trail.length = 0
-    // A step off a wagon is fine when the goal is on the ground.
-    // Never take that shortcut across a gap on the way up.
-    if (y + 0.7 < p.y && p.distanceToSquared(goal) < 121 && walkable(p, goal, true)) {
+    // Take the direct descent only when every step has support.
+    if (y + 0.7 < p.y && p.distanceToSquared(goal) < 121 && walkable(p, goal)) {
       waypoint.copy(goal)
       trail.push(goal)
       return

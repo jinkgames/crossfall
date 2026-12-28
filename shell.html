@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Crossfall · Elimination &amp; Gun Game</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23ff832e' d='M1 5h46l-5 8H6zM8 17h15l-4 7h-7zm20 0h12L24 44l-6-10z'/%3E%3C/svg%3E">
 <style>
@@ -6,7 +6,7 @@
 @font-face{font-family:Barlow;src:url(data:font/woff2;base64,@barlow-condensed)}
 @font-face{font-family:Plex;src:url(data:font/woff2;base64,@ibm-plex-mono)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
-body{margin:0;background:#101a1e;color:#faf9f2;font:20px Barlow,Arial,sans-serif;overflow:hidden;--orange:#ff761e;--edge:max(5.2vw,env(safe-area-inset-left));--cyan:#71dafa;--red:#ff754d}
+body{margin:0;background:#101a1e;color:#faf9f2;font:20px Barlow,Arial,sans-serif;overflow:hidden;--orange:#ff761e;--edge-left:max(5.2vw,env(safe-area-inset-left));--edge-right:max(5.2vw,env(safe-area-inset-right));--cyan:#71dafa;--red:#ff754d}
 [hidden]{display:none!important}canvas,.screen{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 button,input{color:inherit;font:inherit;border:0;border-radius:0;outline-offset:3px;letter-spacing:inherit}button{cursor:pointer;background:transparent;display:inline-flex;align-items:center;justify-content:center;text-transform:uppercase;gap:.65em;padding:0;transition:.16s}
 button:active{transform:scale(.96)}svg{width:1.18em;height:1.18em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -14,14 +14,14 @@ b{font-weight:400;color:var(--orange)}.mono,small{font:500 12px Plex,monospace;t
 #home{background:#152124 url(data:image/jpeg;base64,@cover) center 32%/cover}
 /* Only the controls should intercept taps where the title or footer overlap. */
 #dust,#title,footer{pointer-events:none}
-.head,footer{position:absolute;left:var(--edge);right:var(--edge);display:flex;align-items:center;justify-content:space-between}
+.head,footer{position:absolute;left:var(--edge-left);right:var(--edge-right);display:flex;align-items:center;justify-content:space-between}
 .head{top:max(5.4%,env(safe-area-inset-top))}.head>div{display:flex;gap:10px}
 .icon{background:#101a20be;border:1px solid #ffffff50;width:45px;height:45px;font-size:18px;backdrop-filter:blur(8px)}
 #player{gap:13px;text-align:left;font-size:21px;letter-spacing:.9px;text-shadow:0 1px 6px #0009}
 #player>svg:first-child{width:46px;height:46px;color:var(--orange);stroke:none;fill:currentColor}
 #player>svg:last-child{width:15px;opacity:.7}
 #player small{display:block;color:#bec9ca;font-size:11px;margin-bottom:1px}
-#hero{position:absolute;left:calc(var(--edge) + .4vw);top:49%;transform:translateY(-50%);width:max-content}
+#hero{position:absolute;left:calc(var(--edge-left) + .4vw);top:49%;transform:translateY(-50%);width:max-content}
 #title{font:normal min(12.35vw,20vh) Anton,Impact,sans-serif;transform:skew(-8deg);margin:0 0 .13em -.015em;line-height:1.13;letter-spacing:-.035em;background:linear-gradient(#fff,#edeae1);background-clip:text;-webkit-background-clip:text;color:transparent;filter:drop-shadow(1px 4px 6px #0003)}
 #mode{display:flex;align-items:center;gap:13px;text-shadow:0 1px 5px #000a;font-size:clamp(14px,1.36vw,23px);letter-spacing:.13em;color:#f1f1ea}
 #mode i,.accent{width:32px;height:15px;transform:skew(-24deg);background:repeating-linear-gradient(90deg,var(--orange) 0 7px,transparent 7px 11px);display:inline-block}
@@ -391,7 +391,7 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 #recovery small{color:#ffb57a}
 #recovery h2{margin:.18em 0 .4em}
 #recovery::backdrop{background:#041016eb}
-#entry{z-index:20;background:#0a1419;display:flex;flex-direction:column;justify-content:flex-end;padding:var(--edge);isolation:isolate}
+#entry{z-index:20;background:#0a1419;display:flex;flex-direction:column;justify-content:flex-end;padding:5.2vw var(--edge-right) 5.2vw var(--edge-left);isolation:isolate}
 #entry img,#entry:before{inset:0;position:absolute;width:100%;height:100%;object-fit:cover;z-index:-2;filter:blur(4px);transform:scale(1.05)}
 #entry:before{z-index:-1;content:'';background:linear-gradient(25deg,#02080cee,transparent 82%)}
 #entry small{color:#ffb57a;letter-spacing:.17em}
@@ -1643,6 +1643,6 @@ button.primary:focus-visible{outline:3px solid white;outline-offset:-5px}
 <div id="hero"><h1 id="title">CROSSFALL</h1><div id="mode"><i></i><span id="format"></span><b>/</b><span id="rulesName">TEAM ELIMINATION</span></div>
 <div id="menu"><button id="play" class="primary" data-icon="play"><span id="playWord">Play now</span></button><button class="plain" id="duel" data-icon="duel">Play with friends</button><button class="plain" id="joinCode" data-icon="keypad">Join with room code</button><button class="plain" id="couch" data-icon="split">Same screen</button><button class="plain" id="setup" data-icon="layers">Match setup <span id="newMode">Gun Game</span></button><button class="plain" id="story"><svg viewBox="0 0 32 26" aria-hidden="true"><path d="M1 4l12 6 5 7 7-14 6 6-5-2-7 15-8 2z" fill="#ffe2a1"/><path d="M1 4l17 13-7 7zm13 9l1-12 4 10-1 6z" fill="#c68e42"/></svg><span id="storyWord">Story</span><span id="storyLabel">The Lost Hours</span></button><button class="plain" id="controls" data-icon="pad">Controls</button><button class="plain" id="settings" data-icon="gear">Settings</button></div></div>
 <footer><div id="stats" class="mono"></div><button id="mapCard"><img id="thumb" alt=""><div><small>Current map</small><strong id="mapName"></strong></div><span data-icon="swap"></span></button></footer></div>
-<div id="dialog" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="screen" hidden><section class="panel" id="panel"></section></div>
+<div id="dialog" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="screen" hidden><section class="panel" id="panel" tabindex="-1"></section></div>
 <script>/*SCRIPT*/</script>
 </body></html>

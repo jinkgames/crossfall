@@ -47,6 +47,7 @@ let rail,
 const bank = new Map(),
   rooms = [],
   voices = new Set(),
+  accents = new Set(),
   loops = []
 const random = Math.random,
   tau = Math.PI * 2
@@ -77,16 +78,27 @@ function panTo(node, p) {
   stereo.connect(node)
   return stereo
 }
-// A fresh bus gives map changes a short crossfade. Schedule every source's
-// release on the audio clock so background timer throttling cannot strand it.
+function audible() {
+  return ctx?.state === 'running' && !sleeping && volumeLevel
+}
+function accent(node) {
+  accents.add(node)
+  node.onended = () => {
+    accents.delete(node)
+    node.disconnect()
+  }
+}
+// Release accents immediately and let the old loops crossfade on the audio clock.
 function mix(time) {
-  const play = running && !sleeping && volumeLevel && ambience
+  const play = running && audible() && ambience
   if (bed && play && zone === activeZone) {
     fade(bed, ambience, time)
     return
   }
   if (bed) {
     clearTimeout(songs)
+    for (const node of accents) node.stop()
+    accents.clear()
     fade(bed, 0, 0.09)
     for (const node of loops) node.stop(ctx.currentTime + (sleeping ? 0 : 0.72))
     loops.length = 0
@@ -300,6 +312,7 @@ function observatory() {
         trill.buffer = bank.get('cricket')
         trill.playbackRate.value = pitch + 0.024 * random()
         trill.connect(garden.bus)
+        accent(trill)
         trill.start(now + delay)
         delay += 0.124 + 0.081 * random()
       }
@@ -582,7 +595,9 @@ function atmosphere(map) {
     }
   }
   if (map === 3 || map === 4) {
+    const currentBed = bed
     const call = () => {
+      if (bed !== currentBed) return
       const harbor = map === 4
       const bus = harbor ? gullPan : rain
       playAmbient(
@@ -654,6 +669,7 @@ function forest(p, yaw, perches) {
     voice.buffer = bank.get('wren')
     voice.playbackRate.value = rate + random() * 0.09
     voice.connect(volume)
+    accent(voice)
     voice.start(now + delay)
   }
   nextSong = now + 5.4 + random() * 8.7
@@ -662,6 +678,7 @@ function forest(p, yaw, perches) {
 // thunderclap can each span hundreds of thousands of samples. Their noise
 // layers can all read the same looping buffer at different offsets.
 function playAmbient(bus, pan, layers, rate = 1, volume = 1) {
+  if (!audible() || !bed) return
   const output = panTo(bus, pan),
     now = ctx.currentTime
   for (const [offset, duration, f, to, level, texture, attack] of layers) {
@@ -692,6 +709,7 @@ function playAmbient(bus, pan, layers, rate = 1, volume = 1) {
     }
     frequency.setValueAtTime(f * rate, start)
     frequency.exponentialRampToValueAtTime(to * rate, end)
+    accent(voice)
     if (texture) voice.start(start, random() * noise.duration)
     else voice.start(start)
     voice.stop(end)
@@ -767,7 +785,7 @@ function waterfront(p, yaw, gull, buoys) {
 // The train and the listener share the same scene coordinates. A single
 // moving stereo bus carries the motor, wheel rhythm and pitched rail hiss.
 export function listen(p, yaw, scene, stamina = 100) {
-  if (!bed || ctx.currentTime < acousticTick) return
+  if (!audible() || !bed || ctx.currentTime < acousticTick) return
   acousticTick = ctx.currentTime + 0.039
   if (stamina < 36 && ctx.currentTime > nextBreath) {
     const effort = (36 - stamina) / 36
@@ -785,6 +803,7 @@ export function listen(p, yaw, scene, stamina = 100) {
     breath.buffer = bank.get('exhale')
     breath.playbackRate.value = 0.93 + random() * 0.11 + effort * 0.085
     breath.connect(gain(bed, 0.24 + 0.48 * effort))
+    accent(breath)
     breath.start()
     nextBreath = ctx.currentTime + 1.37 - 0.32 * effort
   }
@@ -841,6 +860,7 @@ export function listen(p, yaw, scene, stamina = 100) {
     click.buffer = bank.get('wheel')
     click.playbackRate.value = 0.97 + random() * 0.06
     click.connect(rail)
+    accent(click)
     click.start()
   }
 }
@@ -874,58 +894,58 @@ function impulse(indoor) {
   return b
 }
 export let awaitingInput = false
+let device, waking, wakeRequested
 export function suspend() {
-  if (!ctx || sleeping) return
+  wakeRequested = false
+  if (!device || (sleeping && !waking)) return
   sleeping = true
   ensemble?.stop()
-  mix()
+  if (ctx) mix()
   for (const voice of voices) voice.stop()
-  ctx.suspend().catch(() => {})
+  device.suspend().catch(() => {})
 }
-function wake(device) {
-  if (!volumeLevel || document.hidden) return
-  if (sleeping || device.state !== 'running') device.resume().catch(() => {})
-  if (sleeping) {
-    sleeping = false
-    mix(0.14)
+function wake() {
+  if (!volumeLevel || document.hidden || !device) return
+  wakeRequested = true
+  if (waking) return waking
+  if (!sleeping && device.state === 'running') {
+    if (!ctx) connect(device)
+    return
   }
+  sleeping = true
+  waking = device.resume()
+    .then(() => {
+      if (!wakeRequested || document.hidden || device.state !== 'running') return
+      sleeping = awaitingInput = false
+      if (!ctx) connect(device)
+      else mix(0.14)
+    }, () => {
+      awaitingInput = true
+    })
+    .finally(() => {
+      waking = null
+    })
+  return waking
 }
 export function init() {
-  // Opening the audio device can block the first gesture on a cold browser.
-  if (!volumeLevel || awaitingInput || document.hidden) return
-  if (ctx) return wake(ctx)
-  let device
+  if (!volumeLevel || document.hidden) return
+  if (device) return wake()
   try {
     device = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })
   } catch {
     return
   }
-  // Browsers can suspend the same device again after the first unlock.
+  // A gamepad can start a match before the browser admits audio.
   const unlock = (event) => {
-    if (event.isTrusted && !event.repeat) wake(device)
+    if (event.isTrusted && !event.repeat) wake()
   }
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
     addEventListener(type, unlock, true)
-  // A gamepad can start a match before the browser admits audio. Wait to
-  // connect the buses so earlier cues cannot pile up at audio time zero.
-  if (
-    device.state === 'suspended' &&
-    !navigator.userActivation?.hasBeenActive &&
-    !device.startRendering
-  ) {
-    awaitingInput = true
-    const ready = () => {
-      if (device.state !== 'running') return
-      awaitingInput = false
-      device.removeEventListener('statechange', ready)
-      connect(device)
-    }
-    device.addEventListener('statechange', ready)
-    return
-  }
-  connect(device)
+  awaitingInput = device.state !== 'running'
+  if (!awaitingInput || navigator.userActivation?.hasBeenActive) return wake()
 }
 function connect(device) {
+  awaitingInput = false
   ctx = device
   const limiter = ctx.createDynamicsCompressor()
   limiter.threshold.value = -9
@@ -1012,7 +1032,7 @@ function synth(layers, limit = 48000) {
   return b
 }
 function play(id, layers, v = 1, p = 0, rate = 1, delay = 0, dry = false, blocked = false) {
-  if (!ctx || sleeping || !volumeLevel || v < 0.008 || (dry && !cues)) return
+  if (!audible() || v < 0.008 || (dry && !cues)) return
   if (voices.size >= 48 || (voices.size >= 32 && v < 0.4)) return
   if (!bank.has(id)) bank.set(id, synth(layers))
   const s = ctx.createBufferSource(),
@@ -1049,7 +1069,7 @@ export function tone(f = 610, d = 0.08, v = 0.12, l = 0) {
 // Story cues use the interface bus so a silent score does not hide
 // puzzle feedback. The score itself shares the master peak limiter.
 export function score(index = -1, progress = 0, elapsed = 0) {
-  if (!ctx || sleeping || !volumeLevel || !music || index < 0 || (index < 6 && !running)) {
+  if (!audible() || !music || index < 0 || (index < 6 && !running)) {
     ensemble?.stop()
     return
   }

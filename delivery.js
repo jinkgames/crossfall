@@ -67,11 +67,14 @@ export function delivery({
     }
     guide.release()
   }
-  let puzzle,
+  let puzzle, inspection,
     elapsed = 0
   function inspect(target) {
+    const token = (inspection = {})
     const exit = () => {
-      puzzle.close?.()
+      if (inspection !== token) return
+      inspection = null
+      puzzle?.close?.()
       puzzle = null
       elapsed = 0
       document.getElementById('hud').hidden = false
@@ -79,6 +82,8 @@ export function delivery({
       resume()
     }
     const done = () => {
+      if (inspection !== token || token.done || !objects.includes(target)) return
+      token.done = true
       collect(target)
       refresh(0)
     }
@@ -289,10 +294,12 @@ export function delivery({
     finish(obj)
   }
   function finish(obj) {
+    const index = objects.indexOf(obj)
+    if (index < 0) return
     const { actor, at } = obj
     if (task.keep) garden.push(actor)
     else if (actor !== keeper) hide(actor.root)
-    objects.splice(objects.indexOf(obj), 1)
+    objects.splice(index, 1)
     if (--active > 0) {
       if (task.passages) say(task.passages[task.points.length - active - 1], task.voice, 3.75)
       return
@@ -372,7 +379,7 @@ export function delivery({
     if (task.hint && age - dt < 10 && age >= 10 && !subtitle) say(task.hint, task.narrator)
     me.pulse = tending ? 0.92 : Math.sin((pi * pulse) / 0.674) ** 4
   }
-  function paint({ dt, cam, handCam, narrow, motion, wave, run, rig, amount, hide, scenic }) {
+  function paint({ dt, cam, narrow, motion, wave, run, rig, amount, hide, scenic }) {
     const quiet = reduced.matches
     if (dt && !puzzle && !document.hidden) fx.score(duet ? 9 : chapter, step)
     const { yaw } = me
@@ -442,8 +449,6 @@ export function delivery({
     const { hand, light: lamp } = wrist
     hand.visible = !hide
     if (hide) return
-    handCam.fov = 58 + (1 - narrow) * 14
-    handCam.updateProjectionMatrix()
     hand.scale.setScalar(0.524 * Math.min(1, 0.54 + 0.652 * cam.aspect))
     const up = me.pulse * 0.076
     hand.position.set(
@@ -514,6 +519,7 @@ export function delivery({
       })
     },
     close() {
+      inspection = null
       puzzle?.close?.()
       duet?.link?.close()
       hud?.close()
